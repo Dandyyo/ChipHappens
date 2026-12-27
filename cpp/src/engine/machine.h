@@ -1,0 +1,207 @@
+// Simulering: Macro B-tolk og baneberegning
+#pragma once
+#include <array>
+#include <map>
+#include <memory>
+#include <optional>
+#include <set>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+#include "index.h"
+#include "timing.h"
+
+namespace nc {
+
+using V3 = std::array<double, 3>;
+using M3 = std::array<V3, 3>;
+
+struct Limits {  // endebegrensninger: X (diameter på dreiemaskiner) og Y
+  bool x = false, y = false, m = false;  // m: maskinkoordinater
+  double x0 = NIL, x1 = NIL, y0 = NIL, y1 = NIL;
+};
+
+struct Opt {
+  bool calc = true, skip = true;
+  double rapid = 20000;
+  V3 home{0, 0, 200};
+  long long maxBlocks = 1500000, maxSteps = 3000000;
+  std::string links, tail;
+  std::vector<std::pair<std::string, double>> start;  // startverdier: nummer eller navn
+  int prog = -1;      // startlinje for program, -1 = første
+  bool tcpT = false;
+  std::optional<Limits> lim;
+  TimeCfg tm;         // tidsmodell
+  bool legacyTime = false;  // gammel tidsberegning (for sammenligning med JS)
+  double tc = 0, tf = 100;  // gammel: verktøyskifte (s) og matefaktor (%)
+};
+
+struct Step {
+  uint8_t t = 0;      // 0 ilgang 1 mating 2 G2 3 G3 4 gjenge
+  bool ref = false, tin = false;
+  uint8_t lim = 0;    // bitmaske X=1 Y=2
+  int a = 0, b = 0;   // punktindekser
+  int line = 0, doc = 0;
+  double T = 0, F = 0, S = 0, len = 0, dt = 0;
+  std::string w;      // nullpunkt-tekst
+  double B = NIL, C = 0;
+  bool hasV = false; V3 v{0, 0, 0};
+  int hd = 1, sp = 1, k = 0;
+  int ti = -1;        // verktøyindeks
+  // tidsmodell
+  double rate = 0;    // programmert fart mm/min (0 for ilgang)
+  V3 dm{0, 0, 0};     // maskinforflytning X Y Z (X i radius)
+  double dB = 0, dC = 0;  // rotasjon i grader
+  bool tcp = false;
+  double t1 = 0;      // klokketid ved slutten av steget (min)
+};
+struct Tool {
+  double T = 0; int line = 0, hd = 1, sp = 1; double B = NIL; int doc = 0;
+  double rap = 0, cut = 0, other = 0; int n = 0; double zmin = 1e300;
+};
+struct Hist {
+  std::string key; VK n;
+  std::vector<int> i; std::vector<double> x;
+  double min = 1e300, max = -1e300; int w = 0; double last = NIL;
+};
+struct OutLine { std::string t; int line, doc; };
+
+struct Machine : Ctx {
+  Machine(const std::vector<const Doc*>& docs, int main, const Opt& opt);
+  bool run(long long n = 1LL << 60);   // true når ferdig
+  double valueAt(const std::string& key, int t) const;  // NaN = tom, *found=false hvis ikke satt
+  bool valueAtFound(const std::string& key, int t, double& out) const;
+  struct BB { V3 lo, hi; };
+  std::optional<BB> bounds(int fltMode = 0, double fltV = 0) const;  // 0 alle, 1 verktøy k, 2 spindel
+  void finish();  // tidsberegning etter kjøring
+
+  Opt opt;
+  std::vector<IndexP> all;
+  const Index* ix = nullptr;
+  std::string ctl;
+  bool maz = false, itx = false, mt = false, tl_ = true, lathe = false, dia = true, atc = false;
+  // resultater
+  std::vector<double> pts;
+  std::vector<Step> steps;
+  std::vector<int> tl, td, ts, tf;   // spor: linje, dokument, steg, nivå per blokk
+  std::vector<Prob> probs;
+  std::unordered_map<std::string, Hist> hist;
+  std::vector<std::string> histOrder;
+  std::vector<OutLine> out;
+  std::vector<Tool> tools;
+  std::vector<TimeEvent> events;
+  TimeSum tsum;
+  double time = 0;   // minutter
+  long long count = 0;
+  bool done = false;
+  bool alarm = false;
+
+  // Ctx
+  double get(const VK& k) override;
+  void warn(const std::string& msg) override { warn(msg, "info", true); }
+  void warn(const std::string& msg, const std::string& sev, bool once = true);
+
+ private:
+  struct Loc { std::array<double, 34> v; Loc() { v.fill(NIL); } };
+  struct Frame {
+    const Index* ix; const Prog* p; int pc; std::shared_ptr<Loc> loc; int kind; long long l = 1;
+    std::vector<std::pair<int, double>> args; int start = -1; int ie = -1;
+  };
+  struct Mod {
+    int mot = 0, plane = 18, abs = 90, unit = 21, comp = 40, len = 490, fm = 95, ret = 98, wcs = 54, wp = 0, css = 97;
+    double F = 0, S = 0, T = 0, D = 0, H = 0, smax = 0, M = NIL, N = NIL;
+  };
+  struct Rot { M3 m; V3 c; bool o = false, twp = false, al = false; };
+  struct Scl { V3 c, k; };
+  struct Cyc { int g = 0; double init = NIL, R = NIL, Z = NIL, Q = NIL, P = NIL; };
+  struct Lc { double r = NIL, d = NIL, e = NIL, i = NIL, k = NIL, ret = NIL, tm = NIL, tq = NIL, tr = NIL; bool hasT = false; V3 t{0, 0, 0}; };
+  struct G12 { double y; int pl; };
+  struct Head {
+    V3 mp, p; std::array<double, 4> abc; Mod mod; int tool; bool cm; double cl; int ci;
+    std::optional<Cyc> cyc; double pend; std::optional<Rot> rot; bool dia; Lc lc;
+  };
+  struct Pt { double x, y, z, r; bool hasR; };
+  struct Cap { int t; std::vector<Pt> list; int line; };
+  struct Modal { long long o; std::vector<std::pair<int, double>> loc; long long l; };
+  struct ArcR { std::vector<Pt> l; bool lin = false; bool ok = true; };
+
+  std::map<int, bool> tail;
+  bool tin = false;
+  std::map<int, Head> heads;
+  int head = 1, sp = 1;
+  bool cm = false;
+  double cl = 0;
+  std::unordered_map<long long, double> v;
+  std::unordered_map<std::string, double> vs;
+  std::unordered_map<std::string, long long> names;
+  V3 hm, mp, p, sh{0, 0, 0}, g52{0, 0, 0};
+  std::array<double, 4> abc{0, NIL, 0, 0};
+  int ci = 2;
+  std::unordered_set<std::string> seen;
+  Mod mod;
+  std::optional<Rot> rot;
+  std::optional<Scl> scl;
+  std::optional<std::array<double, 3>> mir;
+  bool polar = false; double pr = NIL, pa = NIL;
+  double pend = 0;
+  std::optional<Cyc> cyc;
+  Lc lc;
+  std::map<int, long long> linksG, linksM;
+  std::vector<Frame> fr;
+  std::optional<Modal> modal;
+  std::vector<Cap>* cap = nullptr;
+  int line = 0; const Block* cur = nullptr;
+  double t1 = 0, t2 = 0;
+  std::optional<V3> skipP;
+  std::optional<G12> g12;
+  double cyl = NIL;
+  std::set<std::string> lseen;
+  std::optional<V3> refw;
+  int tool = -1;
+  std::array<double, 4> lastRot{0, NIL, 0, 0};
+  TimeState tstate;
+
+  double ang() const { return abc[ci]; }
+  bool tcpFix() const { return mod.len > 431 && mod.len < 440 && !(itx && !opt.tcpT); }
+  double xs() const { return dia ? 2 : 1; }
+  bool cOn() const { return tl_ && cm && !g12 && !(rot && rot->twp) && !tcpFix(); }
+  Frame& top() { return fr.back(); }
+  std::string key(const VK& n);
+  double axv(const V3& q, int i) const;
+  void set(VK n, double val, bool silent = false);
+  double off(int i);
+  std::array<int, 3> axes() const;
+  V3 fwd(const V3& q);
+  V3 inv(const V3& m);
+  void sync() { p = inv(mp); }
+  double roll(double t, double c, bool abs) const;
+  void emit(int t, const std::vector<Pt>& list, bool ref = false, int ln = -1);
+  uint8_t limit(const Pt& c, const V3& m1, bool ref);
+  double tilt() const;
+  bool vec(double a, V3& out) const;
+  void swap(int h);
+  int mkTool(double T, int line, int kind);
+  void arc(bool cw, const V3& tgt, const double* W, const bool* has);
+  ArcR arcPts(bool cw, V3 s, V3 tgt, const double* W, const bool* has);
+  void step();
+  void jump(double n);
+  void call(long long o, const std::vector<std::pair<int, double>>* locals, int kind, long long l = 1);
+  void args(const std::vector<std::pair<int, double>>& locals);
+  void ret(double pn = NIL);
+  void block(const Block& b, int i);
+  void doStmts(const Block& b, const Stmts& s);
+  void print(const Block& b);
+  void words(const Block& b, const std::vector<Word>& ws);
+  bool gcodes(const std::vector<int>& G, double* W, bool* has, bool* dec);
+  bool drill(double* W, bool* has, bool* dec, std::array<int, 3>* dummy);
+  struct Contour { std::vector<Cap> cap; int i0, i1; };
+  Contour contour(double P, double Q);
+  void turn(int g, double* W, bool* has, bool* dec);
+  void skipTo(const Contour& k);
+  void event(int kind, double sec);
+  friend struct TimePlanner;
+};
+
+}  // namespace nc

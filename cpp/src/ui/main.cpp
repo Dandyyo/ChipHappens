@@ -1,0 +1,377 @@
+// NC Editor – hovedprogram (Windows og Linux)
+#include <GLFW/glfw3.h>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <cstdlib>
+
+#include "../../gen/embedded.h"
+#include "app.h"
+#include "files.h"
+#include "gl.h"
+#include "imgui.h"
+#include "imgui_impl_glfw.h"
+#include "imgui_impl_opengl3.h"
+#include "imgui_internal.h"
+#include "lang.h"
+#include "png.h"
+#include "theme.h"
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
+using namespace nc;
+
+static App* gApp = nullptr;
+static std::vector<std::string> gDropped;
+static ImVec2 gPlotMin, gPlotMax;
+static std::string gShotPath;
+
+void App::applyTheme() {
+  bool dark = O.theme == "dark";
+  if (O.theme == "auto") {
+#ifdef _WIN32
+    DWORD v = 1, sz = sizeof v;
+    if (RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize", L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &v, &sz) == ERROR_SUCCESS) dark = v == 0;
+#else
+    const char* g = std::getenv("GTK_THEME");
+    dark = g && lower(g).find("dark") != std::string::npos;
+#endif
+  }
+  TH.set(dark);
+  TH.apply(scale);
+  ImGui::GetStyle().FontSizeBase = 15;
+  ImGui::GetStyle().FontScaleMain = scale;
+  plot.refresh();
+}
+
+void App::init(const std::vector<std::string>& args) {
+  cfgDir = files::configDir();
+  data = json::parse(std::string((const char*)data_json));
+  lang::init(data);
+  loadSettings();
+  ImGuiIO& io = ImGui::GetIO();
+  ImFontConfig cfg;
+  cfg.FontDataOwnedByAtlas = false;
+  fUi = io.Fonts->AddFontFromMemoryTTF((void*)font_ui, font_ui_len, 0, &cfg);
+  ImFontConfig mc = cfg;
+  mc.MergeMode = true;  // symboler som mangler i Barlow
+  io.Fonts->AddFontFromMemoryTTF((void*)font_mono, font_mono_len, 0, &mc);
+  fUiB = io.Fonts->AddFontFromMemoryTTF((void*)font_ui_bold, font_ui_bold_len, 0, &cfg);
+  io.Fonts->AddFontFromMemoryTTF((void*)font_mono, font_mono_len, 0, &mc);
+  fMono = io.Fonts->AddFontFromMemoryTTF((void*)font_mono, font_mono_len, 0, &cfg);
+  io.FontDefault = fUi;
+  applyTheme();
+  plot.init();
+  std::vector<std::string> files;
+  for (size_t i = 0; i < args.size(); i++) {
+    if (args[i] == "--test" && i + 1 < args.size()) { testScript = args[++i]; continue; }
+    if (args[i] == "--shot" && i + 1 < args.size()) { gShotPath = args[++i]; continue; }
+    if (!args[i].empty() && args[i][0] == '-') continue;
+    files.push_back(args[i]);
+  }
+  loadSession();
+  if (!files.empty()) openFiles(files);
+  refresh(true);
+}
+
+void App::shutdown() {
+  saveSession();
+  saveSettings();
+  gen++;
+  if (worker.joinable()) worker.join();
+}
+
+void App::frameUI() {
+  ImGuiIO& io = ImGui::GetIO();
+  frame++;
+  pollSim();
+  if (!gDropped.empty()) { auto d = gDropped; gDropped.clear(); openFiles(d); }
+  // avspilling
+  if (playing && sim) {
+    auto& m = *sim->m;
+    playAcc += io.DeltaTime * std::pow(10.0, O.speed);
+    int k = (int)playAcc;
+    if (k) {
+      playAcc -= k;
+      int t = tpos;
+      bool hit = false;
+      for (int i = 0; i < k && t < (int)m.tl.size(); i++) {
+        t++;
+        for (auto& d : docs) if (d->id == m.td[t - 1] && d->bps.count(m.tl[t - 1])) hit = true;
+        if (hit) break;
+      }
+      setT(t, true);
+      if (hit) { stop(); msg("Stoppunkt på linje " + std::to_string(m.tl[t - 1] + 1)); }
+      if (t >= (int)m.tl.size()) stop();
+    }
+  }
+  // globale hurtigtaster
+  bool modal = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+  if (!modal) {
+    bool c = io.KeyCtrl || io.KeySuper, s = io.KeyShift;
+    auto P = [](ImGuiKey k) { return ImGui::IsKeyPressed(k, false); };
+    if (c && P(ImGuiKey_O)) openDialog();
+    else if (c && P(ImGuiKey_S)) save(cur(), s);
+    else if (c && P(ImGuiKey_F)) { if (findOn && !ImGui::IsAnyItemActive()) findClose(); else findOpen(); }
+    else if (c && P(ImGuiKey_H)) findOpen();
+    else if (c && P(ImGuiKey_G)) openDlg("goto");
+    else if (c && P(ImGuiKey_N)) newDoc();
+    else if (c && P(ImGuiKey_Backslash)) setSplit(!O.split);
+    else if (P(ImGuiKey_F3)) findGo(s ? -1 : 1);
+    else if (P(ImGuiKey_F5)) play();
+    else if (P(ImGuiKey_F7) && cmp.on) goDiff(cmp.i + (s ? -1 : 1));
+    else if (P(ImGuiKey_F9)) cycleDlg();
+    else if (ImGui::IsKeyPressed(ImGuiKey_F10, true)) stepBy(s ? -1 : 1);
+    else if (P(ImGuiKey_Escape) && findOn) findClose();
+  }
+  // tittel
+  {
+    static std::string last;
+    std::string t = (cur()->text.dirty() ? "● " : "") + cur()->name + " – NC Editor";
+    if (t != last) { glfwSetWindowTitle((GLFWwindow*)window, t.c_str()); last = t; }
+  }
+  ImGui::SetNextWindowPos(ImVec2(0, 0));
+  ImGui::SetNextWindowSize(io.DisplaySize);
+  ImGui::Begin("##main", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse);
+  toolbar();
+  float statusH = ImGui::GetFrameHeight() + 10 * scale;
+  float H = ImGui::GetContentRegionAvail().y - statusH;
+  float W = ImGui::GetContentRegionAvail().x;
+  float sw = O.side ? std::max(200.f, std::min(O.sideW * scale, W * 0.5f)) : 0;
+  float pw = O.plot ? std::max(260.f * scale, std::min(W * O.plotW, W - sw - 300 * scale)) : 0;
+  if (O.side) {
+    sidePanel(sw, H);
+    ImGui::SameLine(0, 0);
+    float v = O.sideW;
+    ImGui::PushID("sp1");
+    if (([&] { ImGui::InvisibleButton("s", ImVec2(6 * scale, H)); bool a = ImGui::IsItemActive(); if (ImGui::IsItemHovered() || a) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW); ImVec2 p0 = ImGui::GetItemRectMin(), p1 = ImGui::GetItemRectMax(); ImGui::GetWindowDrawList()->AddLine(ImVec2((p0.x + p1.x) / 2, p0.y), ImVec2((p0.x + p1.x) / 2, p1.y), a ? TH.acc : TH.ln); return a; })()) {
+      v += io.MouseDelta.x / scale; O.sideW = std::max(200.f, std::min(900.f, v));
+    }
+    if (ImGui::IsItemDeactivated()) saveSettings();
+    ImGui::PopID();
+    ImGui::SameLine(0, 0);
+  }
+  float ew = W - sw - (O.side ? 6 * scale : 0) - (O.plot ? pw + 6 * scale : 0);
+  ImGui::BeginChild("edarea", ImVec2(ew, H), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+  editors(ew, H);
+  ImGui::EndChild();
+  if (O.plot) {
+    ImGui::SameLine(0, 0);
+    ImGui::PushID("sp2");
+    ImGui::InvisibleButton("s", ImVec2(6 * scale, H));
+    bool a = ImGui::IsItemActive();
+    if (ImGui::IsItemHovered() || a) ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+    { ImVec2 p0 = ImGui::GetItemRectMin(), p1 = ImGui::GetItemRectMax(); ImGui::GetWindowDrawList()->AddLine(ImVec2((p0.x + p1.x) / 2, p0.y), ImVec2((p0.x + p1.x) / 2, p1.y), a ? TH.acc : TH.ln); }
+    if (a) O.plotW = std::max(0.2f, std::min(0.75f, O.plotW - io.MouseDelta.x / W));
+    if (ImGui::IsItemDeactivated()) saveSettings();
+    ImGui::PopID();
+    ImGui::SameLine(0, 0);
+    gPlotMin = ImGui::GetCursorScreenPos();
+    plotPanel(pw, H);
+    gPlotMax = ImVec2(gPlotMin.x + pw, gPlotMin.y + H);
+  }
+  statusBar();
+  dialogs();
+  ImGui::End();
+  if (!testScript.empty()) runTest();
+}
+
+/* ---------- Testmodus: skriptede steg med skjermbilder ---------- */
+static std::vector<std::pair<std::string, ImVec4>> gPending;  // skjermbilder som skal tas etter tegning
+static ImGuiKey pendingUp = ImGuiKey_None;
+void App::runTest() {
+  // skript: én handling per linje, utført med noen bilders mellomrom
+  static std::vector<std::string> steps;
+  static int si = 0, wait = 0;
+  if (steps.empty()) {
+    std::string t;
+    if (!files::read(testScript, t)) { std::fprintf(stderr, "finner ikke testskript\n"); quit = true; return; }
+    steps = splitLines(t);
+  }
+  if (pendingUp != ImGuiKey_None) { ImGui::GetIO().AddKeyEvent(pendingUp, false); pendingUp = ImGuiKey_None; }
+  if (wait > 0) { wait--; return; }
+  if (pending || (worker.joinable() && !sim)) return;  // vent på simulering
+  while (si < (int)steps.size()) {
+    std::string s = trim(steps[si++]);
+    if (s.empty() || s[0] == ';') continue;
+    auto sp = s.find(' ');
+    std::string cmd = s.substr(0, sp), arg = sp == std::string::npos ? "" : trim(s.substr(sp + 1));
+    std::fprintf(stderr, "test: %s\n", s.c_str());
+    if (cmd == "open") openFiles({arg});
+    else if (cmd == "shot") { gPending.push_back({arg, ImVec4(0, 0, 0, 0)}); wait = 1; return; }
+    else if (cmd == "plotshot") { gPending.push_back({arg, ImVec4(gPlotMin.x, gPlotMin.y, gPlotMax.x, gPlotMax.y)}); wait = 1; return; }
+    else if (cmd == "dlg") { if (arg == "cycle") cycleDlg(); else openDlg(arg); wait = 4; return; }
+    else if (cmd == "close") { dlg.clear(); ImGui::CloseCurrentPopup(); wait = 2; return; }
+    else if (cmd == "split") setSplit(arg == "1");
+    else if (cmd == "cmp") { if (arg == "1") startCmp(); else endCmp(); }
+    else if (cmd == "view") { O.view[cur()->vk()] = arg; plot.layout(arg); plot.refresh(); }
+    else if (cmd == "goto") gotoLine(std::atoi(arg.c_str()) - 1);
+    else if (cmd == "tab") O.tab = arg;
+    else if (cmd == "theme") { O.theme = arg; applyTheme(); }
+    else if (cmd == "pos") setT(std::atoi(arg.c_str()), true);
+    else if (cmd == "find") { findOpen(); findQ = arg; findGo(1); }
+    else if (cmd == "nofind") findClose();
+    else if (cmd == "lim") { auto p = splitLines(arg); LimSet L; std::vector<std::string> v; std::string c; for (char ch : arg + " ") { if (ch == ' ') { v.push_back(c); c.clear(); } else c += ch; } if (v.size() >= 4) { L.x0 = v[0] == "-" ? "" : v[0]; L.x1 = v[1] == "-" ? "" : v[1]; L.y0 = v[2] == "-" ? "" : v[2]; L.y1 = v[3] == "-" ? "" : v[3]; } O.lim[cur()->ctl] = L; refresh(); }
+    else if (cmd == "nolim") { O.lim.erase(cur()->ctl); refresh(); }
+    else if (cmd == "stock") { Stock k; k.cyl = true; k.d = 120; k.l = 80; k.z = 1; cur()->stock = k; plotExtra(); plot.fit(); }
+    else if (cmd == "type") { ed().focused = true; ed().insert(arg); changed(cur()); }
+    else if (cmd == "undo") { ed().undo(); changed(cur()); }
+    else if (cmd == "pick") { for (auto& d : docs) if (d->name == arg) pick(act, d.get()); }
+    else if (cmd == "pane") act = std::atoi(arg.c_str());
+    else if (cmd == "plot") O.plot = arg == "1";
+    else if (cmd == "side") O.side = arg == "1";
+    else if (cmd == "wait") { wait = std::atoi(arg.c_str()); return; }
+    else if (cmd == "time") { if (sim) std::fprintf(stderr, "TID %s %.4f\n", cur()->name.c_str(), sim->m->time); }
+    else if (cmd == "probs") { int f = 0; for (auto& p : allProbs()) if (p.sev == "feil") f++; std::fprintf(stderr, "FEIL %d\n", f); }
+    else if (cmd == "saveas") { cur()->path = arg; cur()->name = files::baseName(arg); cur()->mtime = -1; save(cur()); }
+    else if (cmd == "line") { auto k = arg.find(' '); int l = std::atoi(arg.substr(0, k).c_str()) - 1; std::string want = k == std::string::npos ? "" : arg.substr(k + 1); std::string got = l >= 0 && l < (int)cur()->text.lines.size() ? cur()->text.lines[l] : "<mangler>"; std::fprintf(stderr, "%s linje %d: «%s»\n", got == want ? "OK" : "AVVIK", l + 1, got.c_str()); }
+    else if (cmd == "dirty") std::fprintf(stderr, "ENDRET %d\n", (int)cur()->text.dirty());
+    else if (cmd == "key") { ed().focused = true; ImGuiKey k = arg == "enter" ? ImGuiKey_Enter : arg == "bs" ? ImGuiKey_Backspace : arg == "del" ? ImGuiKey_Delete : arg == "home" ? ImGuiKey_Home : arg == "end" ? ImGuiKey_End : ImGuiKey_None; ImGui::GetIO().AddKeyEvent(k, true); pendingUp = k; }
+    else if (cmd == "quit") { quit = true; return; }
+    wait = 3;
+    return;
+  }
+  quit = true;
+}
+
+static void takeShots(int fbw, int fbh) {
+  for (auto& [path, r] : gPending) {
+    std::vector<unsigned char> px((size_t)fbw * fbh * 4);
+    glPixelStorei(GL_PACK_ALIGNMENT, 1);
+    glReadPixels(0, 0, fbw, fbh, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+    float sx = fbw / ImGui::GetIO().DisplaySize.x;
+    int x0 = 0, y0 = 0, x1 = fbw, y1 = fbh;
+    if (r.z > r.x) { x0 = (int)(r.x * sx); y0 = (int)(r.y * sx); x1 = (int)(r.z * sx); y1 = (int)(r.w * sx); }
+    x0 = std::max(0, x0); y0 = std::max(0, y0); x1 = std::min(fbw, x1); y1 = std::min(fbh, y1);
+    int w = x1 - x0, h = y1 - y0;
+    std::vector<unsigned char> out((size_t)w * h * 4);
+    for (int y = 0; y < h; y++) std::memcpy(&out[(size_t)y * w * 4], &px[((size_t)(fbh - 1 - (y0 + y)) * fbw + x0) * 4], (size_t)w * 4);
+    for (size_t i = 3; i < out.size(); i += 4) out[i] = 255;
+    bool ok = writePng(path, w, h, out.data());
+    std::fprintf(stderr, "skjermbilde %s %s\n", path.c_str(), ok ? "ok" : "feilet");
+  }
+  gPending.clear();
+}
+
+bool Plot::savePng(const std::string& path) {
+  gPending.push_back({path, ImVec4(gPlotMin.x, gPlotMin.y, gPlotMax.x, gPlotMax.y)});
+  return true;
+}
+
+int main(int argc, char** argv) {
+  std::vector<std::string> args;
+#ifdef _WIN32
+  {  // argumenter som UTF-8
+    int n = 0;
+    LPWSTR* w = CommandLineToArgvW(GetCommandLineW(), &n);
+    for (int i = 1; i < n; i++) {
+      int l = WideCharToMultiByte(CP_UTF8, 0, w[i], -1, nullptr, 0, nullptr, nullptr);
+      std::string s(l > 0 ? l - 1 : 0, 0);
+      WideCharToMultiByte(CP_UTF8, 0, w[i], -1, &s[0], l, nullptr, nullptr);
+      args.push_back(s);
+    }
+    LocalFree(w);
+  }
+#else
+  for (int i = 1; i < argc; i++) args.push_back(argv[i]);
+#endif
+  glfwSetErrorCallback([](int c, const char* d) { std::fprintf(stderr, "GLFW %d: %s\n", c, d); });
+  if (!glfwInit()) return 1;
+  glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+  glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+  glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+#ifdef __APPLE__
+  glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
+#endif
+  App app;
+  gApp = &app;
+  app.cfgDir = files::configDir();
+  app.loadSettings();
+  glfwWindowHint(GLFW_MAXIMIZED, app.O.winMax ? GLFW_TRUE : GLFW_FALSE);
+  bool test = std::find(args.begin(), args.end(), "--test") != args.end();
+  if (test) { app.O.winW = 1500; app.O.winH = 920; }
+  GLFWwindow* win = glfwCreateWindow(app.O.winW, app.O.winH, "NC Editor", nullptr, nullptr);
+  if (!win) {
+    std::fprintf(stderr, "Kunne ikke lage OpenGL 3.3-vindu\n");
+#ifdef _WIN32
+    MessageBoxW(nullptr, L"NC Editor trenger OpenGL 3.3. Oppdater grafikkdriveren.", L"NC Editor", MB_ICONERROR);
+#endif
+    return 1;
+  }
+  if (app.O.winX >= 0 && app.O.winY >= 0 && !app.O.winMax && !test) glfwSetWindowPos(win, app.O.winX, app.O.winY);
+  app.window = win;
+  glfwMakeContextCurrent(win);
+  glfwSwapInterval(1);
+  ncglLoad();
+  IMGUI_CHECKVERSION();
+  ImGui::CreateContext();
+  ImGuiIO& io = ImGui::GetIO();
+  io.IniFilename = nullptr;
+  io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableKeyboard;
+  io.ConfigWindowsMoveFromTitleBarOnly = true;
+  float xs = 1, ys = 1;
+  glfwGetWindowContentScale(win, &xs, &ys);
+#ifdef __linux__
+  xs = 1;  // Linux: GLFW gir bildepunkter, skaleres med innstillingen
+#endif
+  app.scale = std::max(1.0f, xs) * app.O.ui;
+  ImGui_ImplGlfw_InitForOpenGL(win, true);
+  ImGui_ImplOpenGL3_Init("#version 330 core");
+  app.init(args);
+  glfwSetDropCallback(win, [](GLFWwindow*, int n, const char** p) { for (int i = 0; i < n; i++) gDropped.push_back(p[i]); });
+  glfwSetWindowCloseCallback(win, [](GLFWwindow* w) {
+    App& a = *gApp;
+    std::vector<Document*> dirty;
+    for (auto& d : a.docs) if (d->text.dirty() && !d->path.empty()) dirty.push_back(d.get());
+    if (!dirty.empty() && a.testScript.empty()) {  // ulagrede filer: spør først (nye filer ligger i økten)
+      glfwSetWindowShouldClose(w, GLFW_FALSE);
+      a.closingApp = true;
+      a.closeQueue = dirty;
+      a.openDlg("save");
+    }
+  });
+  float lastScale = app.O.ui;
+  while (!glfwWindowShouldClose(win) && !app.quit) {
+    if (app.playing || app.pending || app.changedAt >= 0 || !app.testScript.empty() || app.worker.joinable()) glfwPollEvents();
+    else glfwWaitEventsTimeout(0.5);
+    if (app.O.ui != lastScale) {  // ny størrelse på grensesnittet
+      app.scale = std::max(1.0f, xs) * app.O.ui;
+      app.applyTheme();
+      lastScale = app.O.ui;
+    }
+    ImGui_ImplOpenGL3_NewFrame();
+    ImGui_ImplGlfw_NewFrame();
+    ImGui::NewFrame();
+    app.frameUI();
+    ImGui::Render();
+    int fw, fh;
+    glfwGetFramebufferSize(win, &fw, &fh);
+    glViewport(0, 0, fw, fh);
+    ImVec4 bg = col4(TH.bg);
+    glClearColor(bg.x, bg.y, bg.z, 1);
+    glClear(GL_COLOR_BUFFER_BIT);
+    ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+    if (!gPending.empty()) takeShots(fw, fh);
+    glfwSwapBuffers(win);
+    if (!gShotPath.empty() && app.frame == 40) { gPending.push_back({gShotPath, ImVec4(0, 0, 0, 0)}); }
+    if (!gShotPath.empty() && app.frame > 42) app.quit = true;
+  }
+  // husk vindusstørrelse
+  app.O.winMax = glfwGetWindowAttrib(win, GLFW_MAXIMIZED);
+  if (!app.O.winMax) { glfwGetWindowSize(win, &app.O.winW, &app.O.winH); glfwGetWindowPos(win, &app.O.winX, &app.O.winY); }
+  app.shutdown();
+  ImGui_ImplOpenGL3_Shutdown();
+  ImGui_ImplGlfw_Shutdown();
+  ImGui::DestroyContext();
+  glfwDestroyWindow(win);
+  glfwTerminate();
+  return 0;
+}
+
+#ifdef _WIN32
+int WINAPI WinMain(HINSTANCE, HINSTANCE, LPSTR, int) { return main(__argc, __argv); }
+#endif

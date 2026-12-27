@@ -1,0 +1,191 @@
+// NC Editor: applikasjonstilstand og handlinger
+#pragma once
+#include <atomic>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <set>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "../engine/analyze.h"
+#include "../engine/machine.h"
+#include "../../third_party/json/json.hpp"
+#include "editor.h"
+#include "plot.h"
+
+using json = nlohmann::json;
+
+struct LimSet { bool on = true; std::string sys = "w"; std::string x0, x1, y0, y1; };
+
+struct Settings {
+  bool calc = true, skip = true;
+  double hx = 0, hy = 0, hz = 200;
+  std::string links, tail = "M21=frem, M22=tilbake";
+  float fs = 14, ui = 1.0f;
+  std::string eol = "crlf", mach = "auto", theme = "auto";
+  std::map<std::string, std::string> start;     // startverdier: "500" -> "1.5"
+  std::map<std::string, std::string> view{{"m", "4"}, {"d", "4"}};
+  bool side = true, plot = true, split = false, rap = true, tcpT = false;
+  std::string tab = "nav", flt = "alt";
+  int col = 0;
+  std::set<std::string> kinds{"tool"};
+  std::map<std::string, LimSet> lim;
+  std::map<std::string, nc::TimeCfg> time;
+  float speed = 1.2f;
+  float sideW = 300, plotW = 0.44f;
+  std::vector<std::string> recent;
+  int winW = 1500, winH = 920, winX = -1, winY = -1; bool winMax = false;
+  nc::TimeCfg tm(const std::string& ctl) const { auto it = time.find(ctl); return it == time.end() ? nc::timeDefaults(ctl) : it->second; }
+};
+
+struct Document {
+  int id = 0;
+  std::string name, path, enc = "utf8", eol = "crlf";
+  TextDoc text;
+  std::string ctl = "maz";
+  bool autoCtl = true;
+  std::optional<Stock> stock;
+  std::set<int> bps;
+  int prog = -1;
+  int64_t mtime = -1;
+  std::string vk() const { return nc::isMT(ctl) ? "m" : "d"; }
+};
+
+struct SimResult {
+  long long gen = 0;
+  int docId = 0;
+  std::vector<std::unique_ptr<nc::Doc>> snap;
+  std::shared_ptr<nc::Machine> m;
+  std::shared_ptr<nc::Analysis> ana;
+  std::map<std::pair<int, int>, std::vector<int>> lineMap;  // (dok, linje) -> steg
+  std::string key;
+  std::string error;
+  double ms = 0;
+};
+
+struct Pane { EditorView ed; Document* d = nullptr; };
+
+struct App {
+  App();
+  ~App();
+  Settings O;
+  std::vector<std::unique_ptr<Document>> docs;
+  Pane panes[2];
+  int act = 0;
+  int uid = 1;
+  json data;   // oppslag, sykluser, eksempler
+  ImFont *fUi = nullptr, *fUiB = nullptr, *fMono = nullptr;
+  Plot plot;
+  std::string cfgDir;
+  bool quit = false, wantClose = false;
+  float scale = 1;
+  void* window = nullptr;
+  std::vector<std::string> testShots; int testStep = -1; std::string testScript; int frame = 0;
+
+  // simulering
+  std::shared_ptr<SimResult> sim;      // gjeldende
+  std::shared_ptr<SimResult> pending;
+  std::mutex mu;
+  std::thread worker;
+  std::atomic<long long> gen{0};
+  long long wantGen = 0;
+  double changedAt = -1;
+  std::string simStatus;
+  std::map<std::string, std::shared_ptr<SimResult>> simCache;
+  std::vector<std::string> simOrder;
+  int tpos = 0;
+  bool playing = false; double playAcc = 0;
+  std::vector<int> hlSteps;
+  int fk = 0;
+
+  // sammenligning
+  std::vector<uint8_t> dk[2];   // differanse per linje: 1 endret, 2 slettet, 3 lagt til
+  struct Cmp { std::vector<nc::DiffBlock> b; int i = -1; bool on = false, n = false, ws = false, cm = false, plotWas = true; } cmp;
+  // søk
+  bool findOn = false; std::string findQ, findR; bool findCase = false, findRe = false; std::string findInfo; bool findFocus = false;
+  // meldinger
+  std::string msgText; double msgUntil = 0;
+  std::string hoverText; ImVec2 hoverPos; double hoverAt = -1; int hoverPane = -1;
+  std::string plotPos;
+  std::vector<std::pair<Document*, int>> hist;
+  // sidepanel
+  std::string nq, vq, vf = "alle", rq;
+  std::set<std::string> refOpen;
+  // dialoger
+  std::string dlg;            // åpen dialog
+  json dlgState;
+  std::vector<Document*> closeQueue;  // dokumenter som skal lukkes etter spørsmål
+  bool closingApp = false;
+
+  void init(const std::vector<std::string>& args);
+  void frameUI();
+  void shutdown();
+  // dokumenter
+  Document* addDoc(const std::string& name, const std::string& text, const std::string& path = "", const std::string& enc = "utf8", const std::string& eol = "", const std::string& ctl = "", bool fresh = false);
+  Document* cur() { return panes[act].d; }
+  EditorView& ed() { return panes[act].ed; }
+  void show(int pane, Document* d);
+  void pick(int pane, Document* d);
+  void closeDoc(Document* d, bool force = false);
+  void removeDoc(Document* d);
+  void openFiles(const std::vector<std::string>& paths);
+  void openDialog();
+  bool save(Document* d, bool as = false);
+  void newDoc();
+  void setCtl(Document* d, const std::string& c);
+  nc::Doc engineDoc(const Document& d) const;
+  void changed(Document* d);
+  void addRecent(const std::string& p);
+  // simulering
+  void refresh(bool force = false);
+  void pollSim();
+  void ready();
+  nc::Opt simOpt(const Document& d) const;
+  std::optional<nc::Limits> limOpt(const std::string& ctl) const;
+  void plotExtra();
+  void setT(int t, bool jump = false);
+  void play();
+  void stop() { playing = false; }
+  void stepBy(int n) { stop(); setT(tpos + n, true); }
+  int toolAt();
+  void setFlt(bool fit);
+  std::vector<nc::Prob> allProbs();
+  // navigasjon
+  void gotoLine(int line, Document* d = nullptr, int col = 0, bool noHist = false);
+  void back();
+  void hopTool(int k);
+  bool goDef(Pos p, bool click);
+  std::string describe(Document* d, Pos p);
+  double varVal(const nc::VK& n, Document* d, int line, bool& found);
+  void cursorMoved();
+  // søk
+  void findOpen(); void findClose(); void findGo(int dir); void findReplace(bool all);
+  // sammenligning
+  void startCmp(); void endCmp(); void doDiff(); void goDiff(int i); void copyDiff(int to);
+  // tekstoperasjoner
+  void applyLines(const std::vector<std::string>& ls, const std::string& msg);
+  void partOp(const std::function<std::vector<std::string>(const std::vector<std::string>&)>& f);
+  std::pair<int, int> selRange(bool& has);
+  void toggleSkip(); void toggleComment();
+  void waitCheck();
+  void syncWait(const std::string& m, int line);
+  // innstillinger og økt
+  void loadSettings(); void saveSettings(); void loadSession(); void saveSession();
+  void msg(const std::string& t, double sec = 5);
+  void applyTheme();
+  void setSplit(bool on);
+  // grensesnitt
+  void toolbar(); void statusBar(); void sidePanel(float w, float h); void plotPanel(float w, float h); void editors(float w, float h);
+  void navTab(); void varTab(); void refTab(); void probTab();
+  void dialogs();
+  void openDlg(const std::string& name, json st = json::object());
+  void cycleDlg(const std::string& g = "");
+  void timeReport();
+  bool handleKey(int key, bool ctrl, bool shift, bool alt);
+  void runTest();
+};
+
+std::string dur(double minutes);
