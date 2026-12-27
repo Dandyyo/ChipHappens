@@ -31,7 +31,7 @@ void init(const json& data) {
       int dots = 0;
       for (char ch : num) { if (ch == '.') dots++; else if (ch < '0' || ch > '9') ok = false; }
       if (!ok || dots > 1 || (dots && num.size() - num.find('.') != 2)) continue;
-      double v = std::stod(num);
+      double v = std::strtod(num.c_str(), nullptr);
       char b[32]; std::snprintf(b, 32, "%g", v);
       std::string k = std::string(1, c[0]) + b + cls(t);
       if (!R.count(k)) R[k] = e;

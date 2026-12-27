@@ -61,18 +61,6 @@ bool chip(const char* label, bool on) {
   ImGui::PopStyleColor(3);
   return r;
 }
-// flyt knapper på flere rader
-void flow(float w) { float x = ImGui::GetItemRectMax().x; ImGui::SameLine(); if (ImGui::GetCursorScreenPos().x + w > ImGui::GetWindowPos().x + ImGui::GetContentRegionMax().x) ImGui::NewLine(); (void)x; }
-bool splitter(const char* id, bool vertical, float& v, float mn, float mx, float sign = 1) {
-  ImVec2 sz = vertical ? ImVec2(6, ImGui::GetContentRegionAvail().y) : ImVec2(ImGui::GetContentRegionAvail().x, 6);
-  ImGui::InvisibleButton(id, sz);
-  bool act = ImGui::IsItemActive();
-  if (ImGui::IsItemHovered() || act) ImGui::SetMouseCursor(vertical ? ImGuiMouseCursor_ResizeEW : ImGuiMouseCursor_ResizeNS);
-  ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
-  ImGui::GetWindowDrawList()->AddRectFilled(vertical ? ImVec2((a.x + b.x) / 2 - 0.5f, a.y) : a, vertical ? ImVec2((a.x + b.x) / 2 + 0.5f, b.y) : b, act ? TH.acc : TH.ln);
-  if (act) { v += (vertical ? ImGui::GetIO().MouseDelta.x : ImGui::GetIO().MouseDelta.y) * sign; v = std::max(mn, std::min(mx, v)); return true; }
-  return false;
-}
 // Plasser neste element på samme linje hvis det får plass, ellers ny linje
 void fitNext(float w) {
   ImGui::SameLine();
@@ -488,7 +476,7 @@ void App::varTab() {
   }
   for (auto& [k, s] : O.start) {
     bool num = !k.empty() && std::all_of(k.begin(), k.end(), isDig);
-    if (num && std::stoll(k) > 33 && !L.count("#" + k)) { VarInfo v; v.key = "#" + k; v.n = VK{false, std::stoll(k), ""}; L["#" + k] = v; }
+    if (num && toLL(k) > 33 && !L.count("#" + k)) { VarInfo v; v.key = "#" + k; v.n = VK{false, toLL(k), ""}; L["#" + k] = v; }
   }
   std::vector<VarInfo*> vs;
   std::string q = lower(vq);
@@ -784,7 +772,7 @@ void App::plotPanel(float w, float h) {
   // posisjon
   if (sim) {
     auto& m = *sim->m;
-    int n = tpos ? m.ts[tpos - 1] : 0;
+    int n = m.stepEnd(tpos);
     const Step* s = n > 0 ? &m.steps[n - 1] : nullptr;
     double T = 0;
     if (n > 0) T = m.steps[n - 1].t1;

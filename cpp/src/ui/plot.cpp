@@ -304,14 +304,16 @@ void Plot::grid(View& v, ImDrawList* dl, ImVec2 o) {
   ImU32 tc = TH.mut;
   ImFont* f = ImGui::GetFont();
   float fs = ImGui::GetFontSize() * 0.82f;
-  for (double a = std::ceil(a0 / st) * st; a <= a1; a += st) {
+  for (long long ka = (long long)std::ceil(a0 / st), ke = (long long)std::floor(a1 / st), n = 0; ka <= ke && n < 400; ka++, n++) {
+    double a = ka * st;
     float x = o.x + v.x + (float)(a * v.s);
     bool z = std::fabs(a) < st * 1e-6;
     dl->AddLine(ImVec2(x, o.y), ImVec2(x, e.y), z ? (TH.dark ? IM_COL32(255, 255, 255, 50) : IM_COL32(0, 0, 0, 45)) : gc);
     double val = lathe && ia == 0 ? a * 2 : a;
     dl->AddText(f, fs, ImVec2(x + 3, e.y - fs - 3), tc, fmt(val, 3).c_str());
   }
-  for (double b = std::ceil(b0 / st) * st; b <= b1; b += st) {
+  for (long long kb = (long long)std::ceil(b0 / st), ke = (long long)std::floor(b1 / st), n = 0; kb <= ke && n < 400; kb++, n++) {
+    double b = kb * st;
     float y = o.y + v.y - (float)(b * v.s);
     bool z = std::fabs(b) < st * 1e-6;
     dl->AddLine(ImVec2(o.x, y), ImVec2(e.x, y), z ? (TH.dark ? IM_COL32(255, 255, 255, 50) : IM_COL32(0, 0, 0, 45)) : gc);
@@ -324,7 +326,48 @@ void Plot::grid(View& v, ImDrawList* dl, ImVec2 o) {
   dl->AddText(ImVec2(o.x + v.x + 6, o.y + 22), TH.mut, hb.c_str());
 }
 
+bool Plot::drawMaterial(View& v, ImDrawList* dl, ImVec2 o) {
+  if (!matRun || !matRun->start.ok || !m || !lathe || v.ax != "ZX" || !glOk) return false;
+  int want = pos > 0 ? pos : (int)m->steps.size();
+  if (want != matPos) {
+    matCur = materialAt(*matRun, *m, want);
+    matPos = want;
+    const Material& M = matCur;
+    int W = M.nz, H = M.nr * 2;
+    std::vector<uint32_t> px((size_t)W * H, 0);
+    ImU32 cf = (TH.stock & 0x00ffffff) | 0xE0000000, ce = TH.stockE;
+    for (int r = 0; r < M.nr; r++)
+      for (int z = 0; z < W; z++) {
+        if (!M.g[(size_t)r * W + z]) continue;
+        bool edge = r + 1 >= M.nr || !M.g[(size_t)(r + 1) * W + z] || z == 0 || !M.g[(size_t)r * W + z - 1] || z + 1 >= W || !M.g[(size_t)r * W + z + 1] || (r > 0 && !M.g[(size_t)(r - 1) * W + z]);
+        uint32_t c = edge ? ce : cf;
+        px[(size_t)(M.nr + r) * W + z] = c;      // +X
+        px[(size_t)(M.nr - 1 - r) * W + z] = c;  // -X (speilet)
+      }
+    if (!matTex) glGenTextures(1, &matTex);
+    glBindTexture(GL_TEXTURE_2D, matTex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, W, H, 0, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
+    glBindTexture(GL_TEXTURE_2D, 0);
+    matW = W; matH = H;
+  }
+  const Material& M = matCur;
+  float Mx[2][3];
+  mat(v, Mx);
+  auto P = [&](double x, double z) { return ImVec2(o.x + v.x + (float)((Mx[0][0] * x + Mx[0][2] * z) * v.s), o.y + v.y - (float)((Mx[1][0] * x + Mx[1][2] * z) * v.s)); };
+  double rt = M.nr * M.cell, zr = M.z0 + M.nz * M.cell;
+  ImVec2 a = P(rt, M.z0), b = P(-rt, zr);  // øverst til venstre og nederst til høyre
+  ImVec2 mn(std::min(a.x, b.x), std::min(a.y, b.y)), mx(std::max(a.x, b.x), std::max(a.y, b.y));
+  dl->AddImage((ImTextureID)(intptr_t)matTex, mn, mx, ImVec2(0, 1), ImVec2(1, 0));
+  return true;
+}
+
 void Plot::drawStock(View& v, ImDrawList* dl, ImVec2 o) {
+  if (drawMaterial(v, dl, o)) return;
   std::vector<std::vector<std::array<double, 3>>> ou, in;
   std::vector<std::array<std::array<double, 3>, 2>> lines;
   stockPts(ou, in, lines);
@@ -414,6 +457,21 @@ void Plot::overlay(View& v, ImDrawList* dl, ImVec2 o) {
     pl.clear();
     for (int j = s.a; j <= s.b; j++) pl.push_back(S(j));
     if (pl.size() >= 2) dl->AddPolyline(pl.data(), (int)pl.size(), TH.acc, ImDrawFlags_None, 3.2f);
+  }
+  // kompensert bane (senter av skjærradien)
+  if (showComp && !comp.empty()) {
+    ImU32 cc = (TH.m & 0x00ffffff) | 0xF0000000;
+    for (auto& cp : comp) {
+      pl.clear();
+      for (size_t k = 0; k < cp.st.size(); k++) {
+        int st = cp.st[k];
+        if (pos > 0 && st >= pos) break;
+        if (st < (int)m->steps.size() && !pass(m->steps[st])) { if (pl.size() >= 2) dl->AddPolyline(pl.data(), (int)pl.size(), cc, ImDrawFlags_None, 1.6f); pl.clear(); continue; }
+        const float* q = &cp.p[k * 3];
+        pl.push_back(ImVec2(o.x + v.x + (float)((M[0][0] * q[0] + M[0][1] * q[1] + M[0][2] * q[2]) * v.s), o.y + v.y - (float)((M[1][0] * q[0] + M[1][1] * q[1] + M[1][2] * q[2]) * v.s)));
+      }
+      if (pl.size() >= 2) dl->AddPolyline(pl.data(), (int)pl.size(), cc, ImDrawFlags_None, 1.6f);
+    }
   }
   // verktøyposisjon
   if (pos > 0 && pos <= (int)m->steps.size()) {

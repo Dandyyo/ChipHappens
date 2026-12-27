@@ -124,7 +124,11 @@ void App::frameUI() {
     else if (c && P(ImGuiKey_G)) openDlg("goto");
     else if (c && P(ImGuiKey_N)) newDoc();
     else if (c && P(ImGuiKey_Backslash)) setSplit(!O.split);
+    else if (c && P(ImGuiKey_J)) snipReq = true;
     else if (P(ImGuiKey_F3)) findGo(s ? -1 : 1);
+    else if (P(ImGuiKey_F11)) { if (!dbgOn) { dbgOn = true; dbgFocus = true; } else dbgStep(s ? 2 : 0); }
+    else if (dbgOn && P(ImGuiKey_F5)) dbgStep(5);
+    else if (dbgOn && ImGui::IsKeyPressed(ImGuiKey_F10, true)) dbgStep(s ? 3 : 1);
     else if (P(ImGuiKey_F5)) play();
     else if (P(ImGuiKey_F7) && cmp.on) goDiff(cmp.i + (s ? -1 : 1));
     else if (P(ImGuiKey_F9)) cycleDlg();
@@ -140,6 +144,9 @@ void App::frameUI() {
   }
   ImGui::SetNextWindowPos(ImVec2(0, 0));
   ImGui::SetNextWindowSize(io.DisplaySize);
+  cutUpdate();
+  if (cur()) foldUpdate(cur());
+  if (O.split && panes[1].d && panes[1].d != cur()) foldUpdate(panes[1].d);
   ImGui::Begin("##main", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse);
   ribbon();
   float statusH = ImGui::GetFrameHeight() + 10 * scale;
@@ -180,7 +187,10 @@ void App::frameUI() {
   }
   statusBar();
   dialogs();
+  if (snipReq) { ImGui::OpenPopup("snipm"); snipReq = false; ImGui::SetNextWindowPos(ed().caretScreen); }
+  if (ImGui::BeginPopup("snipm")) { ImGui::TextDisabled("Sett inn kodesnutt"); ImGui::Separator(); snipMenu(); ImGui::EndPopup(); }
   ImGui::End();
+  debugger();
   if (!testScript.empty()) runTest();
 }
 
@@ -221,7 +231,7 @@ void App::runTest() {
     else if (cmd == "nofind") findClose();
     else if (cmd == "lim") { auto p = splitLines(arg); LimSet L; std::vector<std::string> v; std::string c; for (char ch : arg + " ") { if (ch == ' ') { v.push_back(c); c.clear(); } else c += ch; } if (v.size() >= 4) { L.x0 = v[0] == "-" ? "" : v[0]; L.x1 = v[1] == "-" ? "" : v[1]; L.y0 = v[2] == "-" ? "" : v[2]; L.y1 = v[3] == "-" ? "" : v[3]; } O.lim[cur()->ctl] = L; refresh(); }
     else if (cmd == "nolim") { O.lim.erase(cur()->ctl); refresh(); }
-    else if (cmd == "stock") { Stock k; k.cyl = true; k.d = 120; k.l = 80; k.z = 1; cur()->stock = k; plotExtra(); plot.fit(); }
+    else if (cmd == "stock") { Stock k; k.cyl = true; k.d = 120; k.l = 80; k.z = 1; double a = 0, b = 0, c = 0; if (std::sscanf(arg.c_str(), "%lf %lf %lf", &a, &b, &c) == 3) { k.d = a; k.l = b; k.z = c; } cur()->stock = k; plotExtra(); plot.fit(); }
     else if (cmd == "type") { ed().focused = true; ed().insert(arg); changed(cur()); }
     else if (cmd == "undo") { ed().undo(); changed(cur()); }
     else if (cmd == "pick") { for (auto& d : docs) if (d->name == arg) pick(act, d.get()); }
@@ -241,6 +251,17 @@ void App::runTest() {
     else if (cmd == "selsim") { selSim = true; applySel(); }
     else if (cmd == "col") { O.col = std::atoi(arg.c_str()); plot.col = O.col; plot.refresh(); }
     else if (cmd == "sheet") { sheetPath = arg; sheetPng = cfgDir + "/oppsett-plott.png"; plot.savePng(sheetPng); sheetStage = 1; }
+    else if (cmd == "dbg") { dbgOn = true; }
+    else if (cmd == "dbgstep") { dbgStep(std::atoi(arg.c_str())); std::fprintf(stderr, "dbg: tpos %d linje %d: %s\n", tpos, tpos > 0 && sim ? sim->m->tl[tpos - 1] + 1 : 0, dbgMsg.c_str()); }
+    else if (cmd == "watch") { O.watches.push_back(arg); }
+    else if (cmd == "cond") { O.dbgCond = arg; O.dbgCondOn = !arg.empty(); }
+    else if (cmd == "calc") { calcQ = arg; }
+    else if (cmd == "foldall") { cur()->text.foldAll(true); std::fprintf(stderr, "bretting: %zu områder\n", cur()->text.folds.size()); }
+    else if (cmd == "unfoldall") { cur()->text.foldAll(false); }
+    else if (cmd == "matsim") { O.matSim = arg != "0"; cutUpdate(); std::fprintf(stderr, "restmateriale: %s, %zu treff, %.0f ms, %d fresesteg utelatt\n", matActive() ? "på" : "av", matHits.size(), matMs, matRun ? matRun->skipped : 0); }
+    else if (cmd == "comp") { O.showComp = arg != "0"; cutUpdate(); size_t n = 0; for (auto& c : plot.comp) n += c.st.size(); std::fprintf(stderr, "kompensert bane: %zu deler, %zu punkter\n", plot.comp.size(), n); }
+    else if (cmd == "snip") { snipReq = true; }
+    else if (cmd == "tools") { for (auto& t : tinfo) std::fprintf(stderr, "  %s r=%.3f type=%d %s [%s]\n", t.name.c_str(), t.geo.r, t.geo.kind, t.geo.src.c_str(), t.text.c_str()); }
     else if (cmd == "quit") { quit = true; return; }
     wait = 3;
     return;

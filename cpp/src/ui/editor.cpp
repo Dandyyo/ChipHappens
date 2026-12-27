@@ -80,6 +80,18 @@ Pos TextDoc::rawReplace(Pos a, Pos b, const std::string& t, std::string* removed
   lines.erase(lines.begin() + a.line, lines.begin() + b.line + 1);
   lines.insert(lines.begin() + a.line, ins.begin(), ins.end());
   ver++;
+  // flytt brettede områder etter endringen
+  int removedN = b.line - a.line, delta = (int)ins.size() - 1 - removedN;
+  if (delta != 0 && (!folds.empty() || !folded.empty())) {
+    auto mv = [&](int l, bool& keep) { keep = true; if (l <= a.line) return l; if (l <= b.line) { keep = false; return l; } return l + delta; };
+    std::set<int> nf;
+    for (int h : folded) { bool k; int n = mv(h, k); if (k) nf.insert(n); }
+    folded.swap(nf);
+    std::vector<Fold> nfo;
+    for (auto f : folds) { bool k1, k2; f.a = mv(f.a, k1); int e = f.b > b.line ? f.b + delta : f.b > a.line ? std::max(a.line, f.b + std::min(0, delta)) : f.b; f.b = std::min(e, (int)lines.size() - 1); if (k1 && f.b > f.a) nfo.push_back(f); (void)k2; }
+    folds.swap(nfo);
+    foldVer++;
+  }
   return {a.line + (int)ins.size() - 1, endCol};
 }
 Pos TextDoc::replace(Pos a, Pos b, const std::string& t, Pos curBefore, bool merge) {
@@ -95,6 +107,26 @@ Pos TextDoc::replace(Pos a, Pos b, const std::string& t, Pos curBefore, bool mer
   undoS.push_back({a, rem, t, curBefore, e, nextId++, merge});
   if (undoS.size() > 5000) undoS.erase(undoS.begin(), undoS.begin() + 1000);
   return e;
+}
+void TextDoc::setFolds(std::vector<Fold> f) {
+  folds = std::move(f);
+  std::set<int> keep;
+  for (int h : folded) for (auto& x : folds) if (x.a == h) { keep.insert(h); break; }
+  folded.swap(keep);
+  foldVer++;
+}
+const TextDoc::Fold* TextDoc::foldAt(int line) const { for (auto& f : folds) if (f.a == line) return &f; return nullptr; }
+bool TextDoc::toggleFold(int line) {
+  if (!foldAt(line)) return false;
+  if (!folded.erase(line)) folded.insert(line);
+  foldVer++;
+  return true;
+}
+void TextDoc::foldAll(bool on) { folded.clear(); if (on) for (auto& f : folds) folded.insert(f.a); foldVer++; }
+void TextDoc::unfoldAt(int line) {
+  bool ch = false;
+  for (auto& f : folds) if (line > f.a && line <= f.b && folded.erase(f.a)) ch = true;
+  if (ch) foldVer++;
 }
 void TextDoc::replaceAll(const std::vector<std::string>& ls, Pos cur) {
   std::string t;
@@ -121,16 +153,20 @@ bool TextDoc::redo(Pos& cur) {
 
 /* ---------- EditorView ---------- */
 void EditorView::buildRows() {
-  if (rowsVer == doc->ver && rowsPadVer == padsVer && rows.size() == doc->lines.size() + 1) return;
-  rows.resize(doc->lines.size() + 1);
-  int r = 0;
+  if (rowsVer == doc->ver && rowsPadVer == padsVer && rowsFoldVer == doc->foldVer && rows.size() == doc->lines.size() + 1) return;
+  size_t n = doc->lines.size();
+  rows.resize(n + 1);
+  hid.assign(n, 0);
   bool hp = !pads.empty();
-  for (size_t i = 0; i < doc->lines.size(); i++) {
+  if (!hp) for (auto& f : doc->folds) if (doc->folded.count(f.a)) for (int l = f.a + 1; l <= f.b && l < (int)n; l++) hid[l] = 1;
+  int r = 0;
+  for (size_t i = 0; i < n; i++) {
     if (hp && i < pads.size()) r += pads[i];
-    rows[i] = r++;
+    rows[i] = r;
+    if (!hid[i]) r++;
   }
-  rows[doc->lines.size()] = r;
-  rowsVer = doc->ver; rowsPadVer = padsVer;
+  rows[n] = r;
+  rowsVer = doc->ver; rowsPadVer = padsVer; rowsFoldVer = doc->foldVer;
 }
 int EditorView::rowOf(int line) const {
   if (rows.empty()) return line;
@@ -169,7 +205,13 @@ void EditorView::redo() { Pos p; if (doc->redo(p)) { cur = anchor = doc->clamp(p
 
 void EditorView::moveV(int d, bool sel) {
   if (prefCell < 0) prefCell = cellOf(doc->lines[cur.line], cur.col);
-  int l = std::max(0, std::min(cur.line + d, (int)doc->lines.size() - 1));
+  int n = (int)doc->lines.size(), l = cur.line;
+  for (int k = 0, st = d > 0 ? 1 : -1; k < std::abs(d); k++) {
+    int t = l + st;
+    while (t >= 0 && t < n && hidden(t)) t += st;
+    if (t < 0 || t >= n) break;
+    l = t;
+  }
   int pc = prefCell;
   cur = {l, byteOf(doc->lines[l], pc)};
   prefCell = pc;
@@ -267,6 +309,7 @@ void EditorView::draw(const char* label, ImVec2 size) {
   ImGuiIO& io = ImGui::GetIO();
   float baseFs = fontSize;
   cur = doc->clamp(cur); anchor = doc->clamp(anchor);
+  doc->unfoldAt(cur.line);
   if (font) ImGui::PushFont(font, fontSize);
   fontSize = ImGui::GetFontSize();
   charW = ImGui::GetFontBaked()->GetCharAdvance('0');
@@ -274,7 +317,8 @@ void EditorView::draw(const char* label, ImVec2 size) {
   const float lh = lineH();
   int nLines = (int)doc->lines.size();
   int digits = std::max(3, (int)std::to_string(nLines).size());
-  const float gutW = charW * (digits + 1) + fontSize * 1.5f;
+  const float foldW = doc->folds.empty() || !pads.empty() ? 0.f : fontSize * 1.1f;
+  const float gutW = charW * (digits + 1) + fontSize * 1.5f + foldW;
   // innholdsbredde
   if (wVer != doc->ver) {
     int mc = 0;
@@ -326,7 +370,9 @@ void EditorView::draw(const char* label, ImVec2 size) {
     focused = true;
     if (inGut) {
       Pos p = hit(ImVec2(0, mp.y - org.y));
-      if (onGutter) onGutter(p.line);
+      bool fz = foldW > 0 && mp.x >= wp.x + gutW - foldW;
+      if (fz && doc->toggleFold(p.line)) {}
+      else if (onGutter) onGutter(p.line);
     } else if (inText) {
       Pos p = hit(ImVec2(mp.x - org.x, mp.y - org.y));
       if ((io.KeyCtrl || io.KeySuper) && onCtrlClick && onCtrlClick(p, true)) {}
@@ -409,6 +455,7 @@ void EditorView::draw(const char* label, ImVec2 size) {
   std::vector<Span> spans;
   dl->PushClipRect(textClip.Min, textClip.Max, true);
   for (int l = l0; l <= l1; l++) {
+    if (hidden(l)) continue;
     LineDeco d;
     if (deco) deco(l, d);
     float y = org.y + rowOf(l) * lh;
@@ -464,6 +511,18 @@ void EditorView::draw(const char* label, ImVec2 size) {
       prev = sp.e;
     }
     drawSeg(prev, (int)s.size(), TH.ink);
+    if (foldW > 0 && doc->folded.count(l)) {  // sammenbrettet: vis antall linjer
+      const TextDoc::Fold* f = doc->foldAt(l);
+      if (f) {
+        std::string t = " \xE2\x80\xA6 " + std::to_string(f->b - f->a) + " linjer ";
+        float x = org.x + (cellOf(s, (int)s.size()) + 1) * charW;
+        ImVec2 tsz = ImGui::CalcTextSize(t.c_str());
+        dl->AddRectFilled(ImVec2(x, y + 2), ImVec2(x + tsz.x, y + lh - 2), TH.curLine, 4);
+        dl->AddRect(ImVec2(x, y + 2), ImVec2(x + tsz.x, y + lh - 2), TH.ln, 4);
+        dl->AddText(ImVec2(x, ty), TH.gutterTxt, t.c_str());
+      }
+    }
+    if (l == cur.line) caretScreen = ImVec2(org.x + cellOf(s, cur.col) * charW, y + lh);
     // markør
     if (l == cur.line && focused && !readOnly) {
       bool on = std::fmod(ImGui::GetTime() - io.MouseClickedTime[0], 1.1) < 0.65 || ImGui::IsAnyMouseDown();
@@ -479,13 +538,21 @@ void EditorView::draw(const char* label, ImVec2 size) {
   dl->AddRectFilled(wp, ImVec2(wp.x + gutW, wp.y + ws.y), TH.gutter);
   dl->AddLine(ImVec2(wp.x + gutW - 1, wp.y), ImVec2(wp.x + gutW - 1, wp.y + ws.y), TH.ln);
   for (int l = l0; l <= l1; l++) {
+    if (hidden(l)) continue;
     LineDeco d;
     if (deco) deco(l, d);
     float y = org.y + rowOf(l) * lh;
     std::string n = std::to_string(l + 1);
     float tw = n.size() * charW;
     ImU32 nc = l == cur.line ? TH.ink : TH.gutterTxt;
-    dl->AddText(ImVec2(wp.x + gutW - tw - charW * 0.6f, y + (lh - fontSize) * 0.5f), nc, n.c_str());
+    dl->AddText(ImVec2(wp.x + gutW - foldW - tw - charW * 0.6f, y + (lh - fontSize) * 0.5f), nc, n.c_str());
+    if (foldW > 0 && doc->foldAt(l)) {  // brettemerke: trekant
+      float cx = wp.x + gutW - foldW * 0.5f, cy = y + lh * 0.5f, k = fontSize * 0.26f;
+      bool fo = doc->folded.count(l) > 0;
+      ImU32 fc = fo ? TH.acc : TH.gutterTxt;
+      if (fo) dl->AddTriangleFilled(ImVec2(cx - k * 0.6f, cy - k), ImVec2(cx - k * 0.6f, cy + k), ImVec2(cx + k * 0.8f, cy), fc);
+      else dl->AddTriangleFilled(ImVec2(cx - k, cy - k * 0.6f), ImVec2(cx + k, cy - k * 0.6f), ImVec2(cx, cy + k * 0.8f), fc);
+    }
     float mx = wp.x + fontSize * 0.75f, my = y + lh * 0.5f, r = fontSize * 0.36f;
     if (d.bp) dl->AddCircleFilled(ImVec2(mx, my), r, TH.bp);
     else if (d.mark) {

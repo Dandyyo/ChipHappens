@@ -133,7 +133,7 @@ struct P {
     int k = i;
     while (k < (int)s.size() && k - i < 12 && isDig(s[k])) k++;
     if (k == i) fail("Mangler variabelnummer etter #");
-    long long n = std::stoll(s.substr(i, k - i));
+    long long n = toLL(s.substr(i, k - i));
     i = k;
     b.refs.push_back({VK{false, n, ""}, at(s0), at(i - 1) + 1, write});
     Ref r; r.kind = 0; r.n = n; return addRef(r);
@@ -262,7 +262,7 @@ std::shared_ptr<Block> parse0(const std::string& text) {
         if (rest[q] != '#') continue;
         size_t e = q + 1;
         while (e < rest.size() && isDig(rest[e])) e++;
-        if (e > q + 1) { b.refs.push_back({VK{false, std::stoll(rest.substr(q + 1, e - q - 1)), ""}, a + (int)q, a + (int)e, false}); q = e - 1; }
+        if (e > q + 1) { b.refs.push_back({VK{false, toLL(rest.substr(q + 1, e - q - 1)), ""}, a + (int)q, a + (int)e, false}); q = e - 1; }
       }
       p.i = (int)p.s.size();
       return;
@@ -275,7 +275,7 @@ std::shared_ptr<Block> parse0(const std::string& text) {
         auto e = p.s.find(']', k);
         if (e != std::string::npos) {
           b.hasSetvn = true;
-          b.setvnN = std::stoll(p.s.substr(d0, k - d0));
+          b.setvnN = toLL(p.s.substr(d0, k - d0));
           std::string in = p.s.substr(k + 1, e - k - 1);
           size_t a = 0;
           for (;;) { auto c = in.find(',', a); b.setvnNames.push_back(in.substr(a, c == std::string::npos ? std::string::npos : c - a)); if (c == std::string::npos) break; a = c + 1; }
@@ -341,7 +341,7 @@ std::shared_ptr<Block> parse0(const std::string& text) {
       if (k < (int)p.s.size() && (p.s[k] == 'O' || p.s[k] == ':') && k + 1 < (int)p.s.size() && isDig(p.s[k + 1])) {
         int e = k + 1;
         while (e < (int)p.s.size() && isDig(p.s[e])) e++;
-        b.o.has = true; b.o.n = std::stoll(p.s.substr(k + 1, e - k - 1));
+        b.o.has = true; b.o.n = toLL(p.s.substr(k + 1, e - k - 1));
         p.i = e; b.oAt[0] = p.at(k); b.oAt[1] = p.at(e - 1) + 1;
       } else {
         int q = k;
@@ -353,7 +353,7 @@ std::shared_ptr<Block> parse0(const std::string& text) {
             b.o.has = true;
             bool alld = true;
             for (char ch : nm) if (!isDig(ch)) alld = false;
-            if (alld) b.o.n = std::stoll(nm); else { b.o.str = true; b.o.s = nm; }
+            if (alld) b.o.n = toLL(nm); else { b.o.str = true; b.o.s = nm; }
             p.i = (int)e + 1; b.oAt[0] = p.at(k); b.oAt[1] = p.at(p.i - 1) + 1;
           }
         }
@@ -363,7 +363,7 @@ std::shared_ptr<Block> parse0(const std::string& text) {
       int e = p.i + 1;
       while (e < (int)p.s.size() && isDig(p.s[e])) e++;
       std::string d = p.s.substr(p.i + 1, e - p.i - 1);
-      b.n = d.size() > 17 ? std::stoll(d.substr(0, 17)) : std::stoll(d);
+      b.n = d.size() > 17 ? toLL(d.substr(0, 17)) : toLL(d);
       b.nAt[0] = p.at(); b.nAt[1] = p.at(e - 1) + 1;
       p.i = e;
     }
@@ -400,19 +400,19 @@ std::shared_ptr<Block> parse0(const std::string& text) {
       p.need("DO");
       std::string n;
       if (!p.num(n)) fail("DO mangler nummer");
-      b.doN = (long long)std::strtod(n.c_str(), nullptr);
+      b.doN = dll(std::strtod(n.c_str(), nullptr));
       if (p.i < (int)p.s.size()) fail("Uventet kode etter DO");
     } else if (p.eat("DO")) {
       std::string n;
       if (!p.num(n)) fail("DO mangler nummer");
-      b.doN = (long long)std::strtod(n.c_str(), nullptr);
+      b.doN = dll(std::strtod(n.c_str(), nullptr));
       Node t{Op::True};
       b.whileE = p.node(t);
     } else if (startsWith(p.s, "END", p.i) && p.i + 3 < (int)p.s.size() && isDig(p.s[p.i + 3])) {
       p.i += 3;
       std::string n;
       p.num(n);
-      b.endN = (long long)std::strtod(n.c_str(), nullptr);
+      b.endN = dll(std::strtod(n.c_str(), nullptr));
     } else stmt(false);
   } catch (const NCError& e) { note(e); }
   b.ind = p.ind;
@@ -462,9 +462,9 @@ double Block::eval(int ni, Ctx& x) const {
     case Op::Add: return N0(eval(n.a, x)) + N0(eval(n.b, x));
     case Op::Sub: return N0(eval(n.a, x)) - N0(eval(n.b, x));
     case Op::Mod: { double a = N0(eval(n.a, x)), b = N0(eval(n.b, x)); if (b == 0) fail("MOD med null"); return std::fmod(a, b); }
-    case Op::And: return double((int32_t)(long long)N0(eval(n.a, x)) & (int32_t)(long long)N0(eval(n.b, x)));
-    case Op::Or: return double((int32_t)(long long)N0(eval(n.a, x)) | (int32_t)(long long)N0(eval(n.b, x)));
-    case Op::Xor: return double((int32_t)(long long)N0(eval(n.a, x)) ^ (int32_t)(long long)N0(eval(n.b, x)));
+    case Op::And: return double((int32_t)dll(N0(eval(n.a, x))) & (int32_t)dll(N0(eval(n.b, x))));
+    case Op::Or: return double((int32_t)dll(N0(eval(n.a, x))) | (int32_t)dll(N0(eval(n.b, x))));
+    case Op::Xor: return double((int32_t)dll(N0(eval(n.a, x))) ^ (int32_t)dll(N0(eval(n.b, x))));
     case Op::EQ: case Op::NE: {
       double l = eval(n.a, x), r = eval(n.b, x);
       bool e = isNil(l) || isNil(r) ? (isNil(l) && isNil(r)) : near(l, r);
@@ -494,8 +494,8 @@ double Block::eval(int ni, Ctx& x) const {
         case F_LN: if (v <= 0) fail("LN av tall ≤ 0"); r = std::log(v); break;
         case F_EXP: r = std::exp(v); break;
         case F_POW: r = std::pow(v, N0(eval(n.b, x))); break;
-        case F_BIN: r = bcd2bin((long long)std::trunc(v)); break;
-        case F_BCD: r = bin2bcd((long long)std::trunc(v)); break;
+        case F_BIN: r = bcd2bin(dll(std::trunc(v))); break;
+        case F_BCD: r = bin2bcd(dll(std::trunc(v))); break;
         case F_PRM: x.warn("PRM leser maskinparametere – simulatoren bruker 0"); r = 0; break;
         default: r = v;
       }
@@ -509,8 +509,8 @@ VK Block::evalRef(int ri, Ctx& x) const {
   switch (r.kind) {
     case 0: return VK{false, r.n, ""};
     case 1: return VK{true, 0, r.name};
-    case 2: { double v = x.get(evalRef(r.sub, x)); return VK{false, (long long)jsRound(N0(v)), ""}; }
-    default: { double v = eval(r.sub, x); return VK{false, (long long)jsRound(N0(v)), ""}; }
+    case 2: { double v = x.get(evalRef(r.sub, x)); return VK{false, roundLL(N0(v)), ""}; }
+    default: { double v = eval(r.sub, x); return VK{false, roundLL(N0(v)), ""}; }
   }
 }
 double Block::wordVal(const Word& w, Ctx& x) const {

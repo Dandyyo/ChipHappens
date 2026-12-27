@@ -1,6 +1,7 @@
 // Kodeeditor for NC-programmer: tekstdokument med angre/gjenta og visning med syntaksfarger
 #pragma once
 #include <functional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -18,6 +19,16 @@ class TextDoc {
  public:
   std::vector<std::string> lines{""};
   long long ver = 1;   // øker ved hver endring
+  // bretting: område fra overskriftslinje a til og med b
+  struct Fold { int a, b; std::string label; };
+  std::vector<Fold> folds;
+  std::set<int> folded;       // overskriftslinjer som er brettet sammen
+  long long foldVer = 0;
+  void setFolds(std::vector<Fold> f);
+  bool toggleFold(int line);  // false hvis linjen ikke er en overskrift
+  void foldAll(bool on);
+  void unfoldAt(int line);    // åpne alle områder som skjuler linjen
+  const Fold* foldAt(int line) const;
   struct Edit { Pos a; std::string removed, inserted; Pos beforeCur, afterCur; long long id; bool merge; };
   void setText(const std::string& t);       // nullstiller historikk
   std::string text(const char* eol = "\n") const;
@@ -93,15 +104,18 @@ class EditorView {
   void selectAll();
   int rowOf(int line) const;      // visuell rad (med utfylling)
   int lineOfRow(int row) const;
+  bool hidden(int line) const { return line >= 0 && line < (int)hid.size() && hid[line]; }
   float lineH() const { return fontSize * 1.45f; }
   bool wantScrollTo = false; int scrollToLine = -1; float scrollFrac = 0.33f;
   int visibleRows = 30;
+  ImVec2 caretScreen{0, 0};  // skjermposisjon under markøren (for menyer)
   float lastW = 0;
 
  private:
   float charW = 8;
   std::vector<int> rows;  // radstart per linje (med utfylling)
-  long long rowsVer = -1, rowsPadVer = -1;
+  std::vector<char> hid;  // skjult av bretting
+  long long rowsVer = -1, rowsPadVer = -1, rowsFoldVer = -1;
   long long wVer = -1; float wCache = 0;
   int prefCell = -1;
   bool dragging = false;

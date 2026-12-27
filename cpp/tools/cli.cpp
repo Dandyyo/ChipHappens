@@ -41,10 +41,13 @@ static void fillOpt(Opt& o, const json& j) {
 }
 
 int main(int argc, char** argv) {
-  if (argc < 2) { std::fprintf(stderr, "bruk: nccli tilfelle.json [ut.json] | --file prog [--ctl c] [--time]\n"); return 2; }
+  const char* use = "bruk: nccli tilfelle.json [ut.json] | --file prog [--ctl maz|ntx|fl|qt] [--legacy] [--set navn=verdi] [--probs] [--tools]\n";
+  if (argc < 2 || std::string(argv[1]) == "--help" || std::string(argv[1]) == "-h") { std::fprintf(stderr, "%s", use); return 2; }
   std::string a1 = argv[1];
   if (a1 == "--file") {  // rask kjøring av en fil med tidsrapport
+    if (argc < 3) { std::fprintf(stderr, "%s", use); return 2; }
     std::ifstream f(argv[2], std::ios::binary);
+    if (!f) { std::fprintf(stderr, "finner ikke %s\n", argv[2]); return 1; }
     std::stringstream ss; ss << f.rdbuf();
     std::string t = ss.str();
     if (!validUtf8(t)) t = latin1ToUtf8(t);
@@ -52,16 +55,23 @@ int main(int argc, char** argv) {
     std::string ctl = "";
     Opt o;
     std::vector<std::string> sets;
+    bool showProbs = false, showTools = false;
     for (int i = 3; i < argc; i++) {
       std::string k = argv[i];
-      if (k == "--ctl") ctl = argv[++i];
+      bool more = i + 1 < argc;
+      if (k == "--ctl" && more) ctl = argv[++i];
       else if (k == "--legacy") o.legacyTime = true;
-      else if (k == "--set") { sets.push_back(argv[++i]); }
+      else if (k == "--set" && more) { sets.push_back(argv[++i]); }
+      else if (k == "--probs") showProbs = true;
+      else if (k == "--tools") showTools = true;
+      else { std::fprintf(stderr, "ukjent valg %s\n%s", k.c_str(), use); return 2; }
     }
+    if (!ctl.empty() && ctl != "maz" && ctl != "ntx" && ctl != "fl" && ctl != "qt") { std::fprintf(stderr, "ukjent maskin %s (maz, ntx, fl eller qt)\n", ctl.c_str()); return 2; }
     d.ctl = ctl.empty() ? detect(d.lines, "auto") : ctl; d.lathe = true;
     o.tm = timeDefaults(d.ctl);
     for (auto& kv : sets) {
-      { auto e = kv.find('='); std::string n = kv.substr(0, e); double v = std::stod(kv.substr(e + 1));
+      { auto e = kv.find('='); if (e == std::string::npos) { std::fprintf(stderr, "--set trenger navn=verdi\n"); return 2; }
+        std::string n = kv.substr(0, e); double v = parseNum(kv.substr(e + 1)); if (isNil(v)) { std::fprintf(stderr, "ugyldig tall i %s\n", kv.c_str()); return 2; }
         auto& c = o.tm;
         if (n == "accFeed") c.accFeed = v; else if (n == "jdev") c.jdev = v; else if (n == "minBlock") c.minBlock = v; else if (n == "toolChange") c.toolChange = v;
         else if (n == "rotFeed") c.rotFeed = v; else if (n == "mCode") c.mCode = v; else if (n == "modeChange") c.modeChange = v; else if (n == "accRap") c.accRap = v;
@@ -80,7 +90,8 @@ int main(int argc, char** argv) {
     std::printf("total   %s\n", mm(m.time).c_str());
     std::printf("mating  %s\nilgang  %s\ngjenging %s\n", mm(m.tsum.cut).c_str(), mm(m.tsum.rapid).c_str(), mm(m.tsum.thread).c_str());
     for (int k = 0; k < TK_N; k++) std::printf("%-24s %s\n", TIME_KIND_NAMES[k], mm(m.tsum.kind[k]).c_str());
-    if (argc > 3 && std::string(argv[argc - 1]) == "--tools")
+    if (showProbs) for (auto& p : m.probs) std::printf("%-9s linje %-6d %s\n", p.sev.c_str(), p.line + 1, p.msg.c_str());
+    if (showTools)
       for (auto& t : m.tools) std::printf("T%-8s l.%-6d mating %s ilgang %s annet %s\n", fmt(t.T).c_str(), t.line + 1, mm(t.cut).c_str(), mm(t.rap).c_str(), mm(t.other).c_str());
     return 0;
   }

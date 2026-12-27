@@ -19,6 +19,9 @@ constexpr double R2D = 180.0 / PI, D2R = PI / 180.0;
 
 // Som JavaScript Math.round (halv opp mot +uendelig)
 inline double jsRound(double v) { return std::floor(v + 0.5); }
+// Flyttall til heltall uten udefinert oppførsel: NaN gir 0, store verdier begrenses
+inline long long dll(double v) { return std::isnan(v) ? 0 : v > 9e17 ? 900000000000000000LL : v < -9e17 ? -900000000000000000LL : (long long)v; }
+inline long long roundLL(double v) { return dll(jsRound(v)); }
 
 // Tall som tekst slik JS gjør String(+v.toFixed(d))
 std::string fmt(double v, int d = 4);
@@ -45,6 +48,8 @@ std::string join(const std::vector<std::string>& v, const std::string& sep);
 bool validUtf8(const std::string& s);
 std::string latin1ToUtf8(const std::string& s);
 std::string utf8ToLatin1(const std::string& s);
+// Heltall fra tekst uten unntak: for store tall begrenses til ±9e17, ugyldig tekst gir 0
+long long toLL(const std::string& s);
 // Tolk desimaltall med komma eller punktum. Gir NaN hvis teksten ikke er et tall.
 double parseNum(std::string_view s);
 

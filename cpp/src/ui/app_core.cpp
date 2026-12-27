@@ -71,8 +71,15 @@ void App::loadSettings() {
       O.lim[k] = L;
     }
   B("stopLim", O.stopLim); B("stopTool", O.stopTool); B("stopM0", O.stopM0); B("stopZ", O.stopZ); B("stopStock", O.stopStock); D("stopZv", O.stopZv); S("ribbon", O.ribbon); B("ribbonMin", O.ribbonMin);
+  B("matSim", O.matSim); B("showComp", O.showComp); B("spinCheck", O.spinCheck); D("arcTol", O.arcTol); S("dbgCond", O.dbgCond); B("dbgCondOn", O.dbgCondOn); I("histKeep", O.histKeep);
+  O.arcTol = std::max(0.001, std::min(1.0, O.arcTol)); O.histKeep = std::max(5, std::min(500, O.histKeep));
+  if (j.contains("toolR") && j["toolR"].is_object()) for (auto& [k, v] : j["toolR"].items()) if (v.is_number() && v.get<double>() > 0) O.toolR[k] = v;
+  if (j.contains("snippets") && j["snippets"].is_array()) { O.snippets = json::array(); for (auto& v : j["snippets"]) if (v.is_object() && v.contains("name") && v["name"].is_string() && v.contains("text") && v["text"].is_string()) O.snippets.push_back({{"name", v["name"]}, {"ctl", v.contains("ctl") && v["ctl"].is_string() ? v["ctl"].get<std::string>() : ""}, {"text", v["text"]}}); }
+  if (j.contains("watches") && j["watches"].is_array()) for (auto& v : j["watches"]) if (v.is_string()) O.watches.push_back(v);
   if (j.contains("dests") && j["dests"].is_array()) for (auto& v : j["dests"]) if (v.is_object()) {
-    Dest d; d.name = v.value("name", ""); d.dir = v.value("dir", ""); d.ext = v.value("ext", ""); d.nameMode = v.value("nameMode", 0); d.eol = v.value("eol", "crlf"); d.enc = v.value("enc", "keep"); d.check = v.value("check", true);
+    Dest d;
+    try { d.name = v.value("name", ""); d.dir = v.value("dir", ""); d.ext = v.value("ext", ""); d.nameMode = v.value("nameMode", 0); d.eol = v.value("eol", "crlf"); d.enc = v.value("enc", "keep"); d.check = v.value("check", true); }
+    catch (...) { continue; }  // feil type i filen
     O.dests.push_back(d);
   }
   if (j.contains("time") && j["time"].is_object()) for (auto& [k, v] : j["time"].items()) if (v.is_object()) O.time[k] = timeF(v, k);
@@ -94,6 +101,9 @@ void App::saveSettings() {
   json ds = json::array();
   for (auto& d : O.dests) ds.push_back({{"name", d.name}, {"dir", d.dir}, {"ext", d.ext}, {"nameMode", d.nameMode}, {"eol", d.eol}, {"enc", d.enc}, {"check", d.check}});
   j["dests"] = ds;
+  j["matSim"] = O.matSim; j["showComp"] = O.showComp; j["spinCheck"] = O.spinCheck; j["arcTol"] = O.arcTol; j["toolR"] = O.toolR;
+  if (O.snippets.is_array()) j["snippets"] = O.snippets;
+  j["watches"] = O.watches; j["dbgCond"] = O.dbgCond; j["dbgCondOn"] = O.dbgCondOn; j["histKeep"] = O.histKeep;
   json tm = json::object();
   for (auto& [k, c] : O.time) tm[k] = timeJ(c);
   j["time"] = tm;
@@ -122,7 +132,8 @@ void App::loadSession() {
   json j;
   if (files::read(cfgDir + "/session.json", t)) j = json::parse(t, nullptr, false);
   if (j.is_object() && j.contains("docs") && j["docs"].is_array() && !j["docs"].empty()) {
-    for (auto& x : j["docs"]) {
+    for (auto& x : j["docs"]) try {
+      if (!x.is_object()) continue;
       std::string path = x.value("path", ""), text, enc = x.value("enc", "utf8");
       bool fromDisk = false;
       if (x.contains("text") && x["text"].is_string()) text = x["text"];
@@ -144,15 +155,15 @@ void App::loadSession() {
           if (s.contains(n) && s[n].is_number()) *p = s[n];
         d->stock = k;
       }
-    }
+    } catch (...) { continue; }  // ødelagt oppføring i øktfilen
   }
   if (docs.empty()) for (auto& s : data["samples"]) addDoc(s["name"], s["text"], "", "utf8", "", "", true);
   int p0 = 0, p1 = 1;
-  if (j.is_object() && j.contains("p") && j["p"].is_array() && j["p"].size() == 2) { p0 = j["p"][0].get<int>(); p1 = j["p"][1].get<int>(); }
+  if (j.is_object() && j.contains("p") && j["p"].is_array() && j["p"].size() == 2 && j["p"][0].is_number_integer() && j["p"][1].is_number_integer()) { p0 = j["p"][0].get<int>(); p1 = j["p"][1].get<int>(); }
   p0 = std::max(0, std::min(p0, (int)docs.size() - 1)); p1 = std::max(0, std::min(p1, (int)docs.size() - 1));
   show(0, docs[p0].get());
   show(1, docs[p1].get());
-  act = O.split && j.is_object() && j.value("act", 0) == 1 ? 1 : 0;
+  act = O.split && j.is_object() && j.contains("act") && j["act"].is_number_integer() && j["act"].get<int>() == 1 ? 1 : 0;
 }
 
 /* ---------- Dokumenter ---------- */
@@ -162,7 +173,9 @@ nc::Doc App::engineDoc(const Document& d) const {
   static const std::regex re("M\\s*(\\d+)\\s*=\\s*(\\w+)", std::regex::icase);
   for (std::sregex_iterator it(O.tail.begin(), O.tail.end(), re), en; it != en; ++it) {
     std::string w = lower((*it)[2].str());
-    e.tail.push_back({std::stoi((*it)[1].str()), startsWith(w, "frem") || startsWith(w, "fram") || startsWith(w, "inn") || startsWith(w, "på")});
+    long mnum = std::strtol((*it)[1].str().c_str(), nullptr, 10);
+    if (mnum < 0 || mnum > 9999) continue;
+    e.tail.push_back({(int)mnum, startsWith(w, "frem") || startsWith(w, "fram") || startsWith(w, "inn") || startsWith(w, "på")});
   }
   return e;
 }
@@ -279,7 +292,13 @@ bool App::save(Document* d, bool as) {
   std::string t = d->text.text(d->eol == "crlf" ? "\r\n" : "\n");
   if (d->enc == "latin1") t = utf8ToLatin1(t);
   std::string err;
+  { // historikk: ta vare på filen slik den var før første lagring
+    std::string old;
+    Document tmp; tmp.path = path; tmp.name = files::baseName(path);
+    if (files::exists(path) && files::read(path, old)) histSave(&tmp, old, true);
+  }
   if (!files::writeAtomic(path, t, &err)) { msg("Lagring feilet: " + err, 9); return false; }
+  { Document tmp; tmp.path = path; tmp.name = files::baseName(path); histSave(&tmp, t, false); }
   d->path = path; d->name = files::baseName(path); d->mtime = files::mtime(path);
   d->text.markClean();
   addRecent(path);
@@ -317,13 +336,14 @@ nc::Opt App::simOpt(const Document& d) const {
   for (auto& [k, v] : O.start) { double x = parseNum(v); if (!isNil(x)) o.start.push_back({k, x}); }
   o.lim = limOpt(d.ctl);
   o.tm = O.tm(d.ctl);
+  o.arcTol = O.arcTol; o.spinCheck = O.spinCheck;
   return o;
 }
 void App::refresh(bool force) {
   Document* d = cur();
   if (!d) return;
   nc::Opt o = simOpt(*d);
-  json k = {o.calc, o.skip, o.home, o.links, o.tail, o.tcpT, o.prog, O.start, d->ctl, timeJ(o.tm)};
+  json k = {o.calc, o.skip, o.home, o.links, o.tail, o.tcpT, o.prog, O.start, d->ctl, timeJ(o.tm), o.arcTol, o.spinCheck};
   if (o.lim) k.push_back({o.lim->x0, o.lim->x1, o.lim->y0, o.lim->y1, o.lim->m, o.lim->x, o.lim->y});
   for (auto& x : docs) k.push_back(std::to_string(x->id) + ":" + std::to_string(x->text.ver) + ":" + x->ctl);
   std::string key = k.dump();
@@ -348,6 +368,7 @@ void App::refresh(bool force) {
       std::vector<const nc::Doc*> dp;
       const nc::Doc* md = nullptr;
       for (auto& x : r->snap) { dp.push_back(x.get()); if (x->id == r->docId) md = x.get(); }
+      if (!md) throw std::runtime_error("dokumentet finnes ikke");
       r->ana = std::make_shared<Analysis>(analyze(*md, dp));
       auto m = std::make_shared<Machine>(dp, r->docId, o);
       while (!m->done) {
@@ -432,7 +453,7 @@ int App::toolAt() {
 void App::setFlt(bool fit) {
   int fm = 0; double fv = 0;
   if (O.flt == "t") { fk = toolAt(); fm = 1; fv = fk; }
-  else if (O.flt == "1" || O.flt == "2") { fm = 2; fv = std::stoi(O.flt); }
+  else if (O.flt == "1" || O.flt == "2") { fm = 2; fv = (int)toLL(O.flt); }
   if (fit) plot.setFilter(fm, fv);
   else { plot.fltMode = fm; plot.fltV = fv; }
 }
@@ -440,7 +461,7 @@ void App::setT(int t, bool jump) {
   if (!sim) return;
   auto& m = *sim->m;
   tpos = std::max(0, std::min((int)m.tl.size(), t));
-  plot.setPos(tpos ? m.ts[tpos - 1] : 0);
+  plot.setPos(m.stepEnd(tpos));
   int i = tpos - 1;
   if (i >= 0 && (tpos < (int)m.tl.size() || jump)) {
     int line = m.tl[i], did = m.td[i];

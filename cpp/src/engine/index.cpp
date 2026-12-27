@@ -38,7 +38,7 @@ static IndexP index0(const Doc& doc) {
       }
       int k = (int)base.size();
       while (k > 0 && isDig(base[k - 1]) && (int)base.size() - k < 8) k--;
-      if (k < (int)base.size()) { p.hasFo = true; p.fo = std::stoll(base.substr(k)); }
+      if (k < (int)base.size()) { p.hasFo = true; p.fo = toLL(base.substr(k)); }
       ix.progs.push_back(std::move(p)); cur = &ix.progs.back();
     }
   }

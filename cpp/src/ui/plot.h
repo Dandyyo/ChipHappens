@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "../engine/machine.h"
+#include "cutsim.h"
 #include "imgui.h"
 
 struct Stock {  // emne: sylinder langs Z eller blokk
@@ -34,6 +35,10 @@ class Plot {
   int selA = 0, selB = 0;       // filter 3: steg [selA, selB)
   static ImU32 ramp(double t);  // fargeskala 0..1
   std::optional<Stock> stock;
+  std::vector<CompPath> comp;           // kompensert bane (G41/G42)
+  bool showComp = true;
+  std::shared_ptr<MatRun> matRun;       // restmateriale for dreiing
+  void setMaterial(std::shared_ptr<MatRun> r) { matRun = r; matPos = -1; for (auto& v : vs) v.dirty = true; }
   std::optional<PlotLim> lim;
   std::function<void(int step)> onPick;
   std::function<void(const std::string& txt)> onHover;
@@ -63,6 +68,9 @@ class Plot {
   void overlay(View& v, ImDrawList* dl, ImVec2 o);
   void grid(View& v, ImDrawList* dl, ImVec2 o);
   void drawStock(View& v, ImDrawList* dl, ImVec2 o);
+  bool drawMaterial(View& v, ImDrawList* dl, ImVec2 o);
+  int matPos = -1; unsigned matTex = 0; int matW = 0, matH = 0;
+  Material matCur;
   void drawLim(View& v, ImDrawList* dl, ImVec2 o);
   bool pass(const nc::Step& s) const;
   void ensureFbo(View& v);

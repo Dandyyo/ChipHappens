@@ -13,6 +13,7 @@
 #include "../engine/analyze.h"
 #include "../engine/machine.h"
 #include "../../third_party/json/json.hpp"
+#include "cutsim.h"
 #include "editor.h"
 #include "plot.h"
 
@@ -48,6 +49,15 @@ struct Settings {
   bool stopLim = true, stopTool = false, stopM0 = true, stopZ = false, stopStock = true;
   double stopZv = 0;
   std::vector<Dest> dests;
+  // kontroller og dreiemodell
+  bool matSim = true, showComp = true, spinCheck = true;
+  double arcTol = 0.02;
+  std::map<std::string, double> toolR;          // skjærradius per verktøynavn (overstyrer kommentaren)
+  json snippets;                                 // kodesnutter [{name, ctl, text}]
+  std::vector<std::string> watches;              // makro-feilsøker
+  std::string dbgCond;
+  bool dbgCondOn = false;
+  int histKeep = 60;
   std::string ribbon = "home";
   bool ribbonMin = false;
   int winW = 1500, winH = 920, winX = -1, winY = -1; bool winMax = false;
@@ -199,6 +209,23 @@ struct App {
   bool writeSheet(const std::string& path, const std::string& png);
   std::string sheetPath, sheetPng; int sheetStage = 0;
   void openExternal(const std::string& path);
+  // dreiemodell, kompensering og verktøyradius
+  std::vector<ToolInfo> tinfo; std::string cutKey; std::shared_ptr<MatRun> matRun; std::set<int> matHits; double matMs = 0;
+  void cutUpdate(); void toolRDlg();
+  bool matActive() const { return O.matSim && matRun && matRun->start.ok; }
+  // bretting
+  void foldUpdate(Document* d);
+  // makro-feilsøker
+  bool dbgOn = false; std::string dbgMsg, calcQ, calcR, watchNew; bool dbgFocus = false;
+  void debugger(); void dbgStep(int kind);
+  // kodesnutter
+  bool snipReq = false; void snipMenu(); void snipDlg(); void insertSnippet(const std::string& text); json defaultSnippets() const;
+  // historikk og jobbinfo
+  std::string histDir(const Document* d) const;
+  void histSave(Document* d, const std::string& content, bool before);
+  void histDlg();
+  json jobs; bool jobsLoaded = false;
+  void loadJobs(); void saveJobs(); std::string jobKey(const Document* d) const; void jobDlg();
   void toolbar(); void sidePanel(float w, float h); void plotPanel(float w, float h); void editors(float w, float h);
   void navTab(); void varTab(); void refTab(); void probTab();
   void dialogs();

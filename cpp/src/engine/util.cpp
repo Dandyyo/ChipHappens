@@ -176,3 +176,15 @@ double parseNum(std::string_view sv) {
 }
 
 }  // namespace nc
+
+namespace nc {
+long long toLL(const std::string& s) {
+  const char* p = s.c_str();
+  while (*p == ' ' || *p == '\t') p++;
+  bool neg = false;
+  if (*p == '+' || *p == '-') { neg = *p == '-'; p++; }
+  long long v = 0;
+  for (; *p >= '0' && *p <= '9'; p++) { if (v < 900000000000000000LL) v = v * 10 + (*p - '0'); else v = 900000000000000000LL; }
+  return neg ? -v : v;
+}
+}  // namespace nc

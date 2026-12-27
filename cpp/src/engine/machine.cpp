@@ -48,7 +48,7 @@ Machine::Machine(const std::vector<const Doc*>& docs, int main, const Opt& o) : 
     static const std::regex re("M\\s*(\\d+)\\s*=\\s*(\\w+)", std::regex::icase);
     for (std::sregex_iterator it(opt.tail.begin(), opt.tail.end(), re), e; it != e; ++it) {
       std::string w = lower((*it)[2].str());
-      tail[std::stoi((*it)[1].str())] = startsWith(w, "frem") || startsWith(w, "fram") || startsWith(w, "inn") || startsWith(w, "på") || startsWith(w, "on");
+      tail[(int)toLL((*it)[1].str())] = startsWith(w, "frem") || startsWith(w, "fram") || startsWith(w, "inn") || startsWith(w, "på") || startsWith(w, "on");
     }
   }
   mt = isMT(ctl); tl_ = ctl != "mill"; lathe = tl_ && ctl != "maz"; dia = tl_;
@@ -60,8 +60,8 @@ Machine::Machine(const std::vector<const Doc*>& docs, int main, const Opt& o) : 
     static const std::regex re("([GM])\\s*(\\d+(?:\\.\\d)?)\\s*=\\s*O?(\\d+)", std::regex::icase);
     for (std::sregex_iterator it(opt.links.begin(), opt.links.end(), re), e; it != e; ++it) {
       char k = up((*it)[1].str()[0]);
-      double g = std::stod((*it)[2].str());
-      long long n = std::stoll((*it)[3].str());
+      double g = std::strtod((*it)[2].str().c_str(), nullptr);
+      long long n = toLL((*it)[3].str());
       if (k == 'G') linksG[g10(g)] = n; else linksM[(int)g] = n;
     }
   }
@@ -76,7 +76,7 @@ Machine::Machine(const std::vector<const Doc*>& docs, int main, const Opt& o) : 
     if (isNil(val)) continue;
     bool num = !k.empty();
     for (char c : k) if (!isDig(c)) num = false;
-    try { set(num ? VK{false, std::stoll(k), ""} : VK{true, 0, k}, val, true); } catch (const NCError&) {}
+    try { set(num ? VK{false, toLL(k), ""} : VK{true, 0, k}, val, true); } catch (const NCError&) {}
   }
 }
 
@@ -279,6 +279,10 @@ void Machine::emit(int t, const std::vector<Pt>& list, bool ref, int ln) {
   s.dC = std::max(rd(abc[2], lastRot[2]), rd(abc[3], lastRot[3]));
   lastRot = abc;
   s.tcp = m.len == 434 || m.len == 435;
+  s.mill = cm || spinMode == 0;
+  s.comp = (uint8_t)m.comp; s.plane = (uint8_t)m.plane;
+  if (t > 0 && !ref && len > 1e-6 && opt.spinCheck && !opt.legacyTime && !spinRun[0] && !spinRun[1] && !spinRun[2] && !(m.mot == 33 || t == 4))
+    warn("Matebevegelse mens ingen spindel går", "advarsel");
   if (tool < 0) mkTool(m.T, line, -1);
   s.ti = tool;
   Tool& tl0 = tools[tool];
@@ -377,7 +381,7 @@ Machine::ArcR Machine::arcPts(bool cw, V3 s, V3 tgt, const double* W, const bool
     cb = s[b] + (hb ? W[Li(Lk[b])] : 0);
   } else { warn("G2/G3 mangler R eller I/J/K", "feil", false); return lin(); }
   double r0 = std::hypot(s[a] - ca, s[b] - cb), r1 = std::hypot(tgt[a] - ca, tgt[b] - cb);
-  if (std::fabs(r0 - r1) > (mod.unit == 20 ? 0.001 : 0.02)) warn("Sluttpunktet ligger ikke på sirkelen (avvik " + fmt(std::fabs(r0 - r1), 3) + ")", "feil", false);
+  if (std::fabs(r0 - r1) > (mod.unit == 20 ? opt.arcTol / 20 : opt.arcTol)) warn("Sluttpunktet ligger ikke på sirkelen (avvik " + fmt(std::fabs(r0 - r1), 3) + ")", "feil", false);
   double t0 = std::atan2(s[b] - cb, s[a] - ca), w = std::atan2(tgt[b] - cb, tgt[a] - ca) - t0;
   if (cw) { while (w > -1e-9) w -= 2 * PI; if (d > 1e-6 && w < -2 * PI + 1e-7) w += 2 * PI; }
   else { while (w < 1e-9) w += 2 * PI; if (d > 1e-6 && w > 2 * PI - 1e-7) w -= 2 * PI; }
@@ -423,7 +427,7 @@ void Machine::step() {
 }
 void Machine::jump(double n) {
   Frame& f = top();
-  auto it = f.p->labels.find((long long)jsRound(n));
+  auto it = f.p->labels.find(roundLL(n));
   if (it == f.p->labels.end()) fail("GOTO " + fmt(n) + ": finner ikke N" + fmt(n) + " i " + progName(*f.p, *f.ix));
   int to = it->second[0];
   for (int x : it->second) if (x >= f.pc) { to = x; break; }
@@ -501,7 +505,7 @@ void Machine::print(const Block& b) {
     if (src[i] == '#' && i + 1 < src.size() && isDig(src[i + 1])) {
       size_t e = i + 1;
       while (e < src.size() && isDig(src[e])) e++;
-      long long n = std::stoll(src.substr(i + 1, e - i - 1));
+      long long n = toLL(src.substr(i + 1, e - i - 1));
       size_t k = e;
       while (k < src.size() && (src[k] == ' ' || src[k] == '\t')) k++;
       double val = get(VK{false, n, ""});
@@ -555,9 +559,9 @@ void Machine::words(const Block& blk, const std::vector<Word>& ws) {
       if (q >= 0) { if (q <= k) set_++; k = q; loc.push_back({4 + 3 * set_ + q, val}); }
       else if (argOf(L)) loc.push_back({argOf(L), val});
     }
-    long long l = H('L') ? (long long)Wv('L') : 1;
-    if (cg != INT_MIN && cg >= 660) { modal = Modal{(long long)jsRound(o), loc, l}; return; }
-    call((long long)jsRound(o), &loc, 2, l);
+    long long l = H('L') ? dll(Wv('L')) : 1;
+    if (cg != INT_MIN && cg >= 660) { modal = Modal{roundLL(o), loc, l}; return; }
+    call(roundLL(o), &loc, 2, l);
     return;
   }
   if (hasG(670)) modal.reset();
@@ -611,6 +615,21 @@ void Machine::words(const Block& blk, const std::vector<Word>& ws) {
   for (int x : M) m.M = x;
   for (int x : M) if (isWait(x, ctl)) waitMarks.push_back({(int)steps.size(), head, "M" + std::to_string(x), line, top().ix->docId});
   if (itx && ws.size() == 1 && ws[0].L == 'P' && !ws[0].comma && H('P') && Wv('P')) waitMarks.push_back({(int)steps.size(), head, "P" + jsNum(Wv('P')), line, top().ix->docId});
+  // hvilken spindel som går (for kontroll og materialfjerning)
+  for (int x : M) {
+    bool mill = itx ? (x == 3 || x == 4) : ctl == "ntx" ? false : (x == 3 || x == 4) && cm;
+    bool turn1 = itx ? (x == 203 || x == 204) : (x == 3 || x == 4) && !cm;
+    bool turn2 = (x == 303 || x == 304) && itx;
+    if (ctl == "ntx" && (x == 3 || x == 4)) turn1 = true;
+    if (mill) { spinMode = 0; spinRun[0] = true; }
+    else if (turn1) { spinMode = 1; spinRun[1] = true; }
+    else if (turn2) { spinMode = 2; spinRun[2] = true; }
+    else if (x == 5) { if (itx) spinRun[0] = false; else { spinRun[0] = spinRun[1] = false; } }
+    else if (x == 205) spinRun[1] = false;
+    else if (x == 305) spinRun[2] = false;
+    else if (x == 30 || x == 2) spinRun = {false, false, false};
+    else if (x == 200 || x == 202) spinMode = x == 200 ? 0 : 1;
+  }
   // tidsmodell: spindel, modusbytte, andre M-funksjoner
   if (!opt.legacyTime) {
     const TimeCfg& c = opt.tm;
@@ -655,13 +674,13 @@ void Machine::words(const Block& blk, const std::vector<Word>& ws) {
     double seq = H('H') ? Wv('H') : H('Q') ? Wv('Q') : NIL;
     const Word* pv = nullptr;
     for (auto& w : ws) if (w.L == 'P' && !w.comma) { pv = &w; break; }
-    long long l = H('L') ? (long long)Wv('L') : 1;
+    long long l = H('L') ? dll(Wv('L')) : 1;
     if (pv && !H('P')) { warn("M98: programnummeret er en variabel uten verdi, kallet hoppes over. Sett startverdi under Makro.", "info", false); return; }
     if (!pv) {
       if (isNil(seq)) fail("M98 mangler P eller H");
       if (l <= 0) return;
       Frame& f = top();
-      auto it = f.p->labels.find((long long)jsRound(seq));
+      auto it = f.p->labels.find(roundLL(seq));
       if (it == f.p->labels.end()) fail("M98 H" + fmt(seq) + ": finner ikke N" + fmt(seq));
       if (fr.size() > 25) fail("For mange underprogramnivåer");
       Frame nf{f.ix, f.p, it->second[0], f.loc, 1, l};
@@ -669,14 +688,14 @@ void Machine::words(const Block& blk, const std::vector<Word>& ws) {
       fr.push_back(std::move(nf));
       return;
     }
-    long long o = (long long)jsRound(Wv('P'));
+    long long o = roundLL(Wv('P'));
     Found tmp;
     if (o >= 10000 && !findProg(all, pidNum(o), top().ix, tmp)) { l = o / 10000; o %= 10000; }
     size_t n0 = fr.size();
     call(o, nullptr, 1, l);
     if (!isNil(seq) && fr.size() > n0) {
       Frame& f = top();
-      auto it = f.p->labels.find((long long)jsRound(seq));
+      auto it = f.p->labels.find(roundLL(seq));
       if (it == f.p->labels.end()) fail("M98: finner ikke N" + fmt(seq) + " i O" + std::to_string(o));
       f.pc = f.start = it->second[0];
     }
@@ -684,9 +703,9 @@ void Machine::words(const Block& blk, const std::vector<Word>& ws) {
   }
   if (hasM(97)) {
     Frame& f = top();
-    auto it = f.p->labels.find((long long)jsRound(N0(Wv('P'))));
+    auto it = f.p->labels.find(roundLL(N0(Wv('P'))));
     if (!H('P') || it == f.p->labels.end()) fail("M97: finner ikke N" + fmt(Wv('P')));
-    Frame nf{f.ix, f.p, it->second[0], f.loc, 1, H('L') ? (long long)Wv('L') : 1};
+    Frame nf{f.ix, f.p, it->second[0], f.loc, 1, H('L') ? dll(Wv('L')) : 1};
     nf.start = it->second[0];
     fr.push_back(std::move(nf));
     return;
@@ -733,7 +752,7 @@ bool Machine::gcodes(const std::vector<int>& G, double* W, bool* has, bool* dec)
       case 200: case 210: case 700:
         if (g == 700 && la) { one = 700; break; }
         m.unit = g == 700 ? 20 : g / 10; break;
-      case 400: case 410: case 420: m.comp = g / 10; if (g > 400) warn("G41/G42: simuleringen viser programmert bane, uten radiuskompensering"); break;
+      case 400: case 410: case 420: m.comp = g / 10; if (g > 400) warn(opt.legacyTime ? "G41/G42: simuleringen viser programmert bane, uten radiuskompensering" : "G41/G42: plottet viser programmert bane, og kompensert bane (lilla) med skjærradius fra verktøykommentaren"); break;
       case 430: case 440: case 490: m.len = g; break;
       case 431: m.len = g; break;
       case 434: case 435: m.len = g; warn("TCP (G43.4/G43.5): plottet viser banen til verktøyspissen i delens koordinater"); break;
@@ -859,7 +878,7 @@ bool Machine::gcodes(const std::vector<int>& G, double* W, bool* has, bool* dec)
     }
     case 100:
       if (H('L') && (Wv('L') == 2 || Wv('L') == 20)) {
-        long long n = (long long)jsRound(Wor0('P'));
+        long long n = roundLL(Wor0('P'));
         long long b = Wv('L') == 20 ? (n ? 7001 + (n - 1) * 20 : 5201) : n ? 5221 + (n - 1) * 20 : 5201;
         for (int i = 0; i < 3; i++) if (H(AX[i])) { auto it = v.find(b + i); set(VK{false, b + i, ""}, m.abs == 91 ? N0(it == v.end() ? NIL : it->second) + Wv(AX[i]) : Wv(AX[i])); }
       }
@@ -1080,8 +1099,9 @@ bool Machine::drill(double* W, bool* has, bool* dec, std::array<int, 3>*) {
 
 /* ---------- Dreiesykluser ---------- */
 Machine::Contour Machine::contour(double P, double Q) {
+  if (cap) fail("Dreiesyklus (G70–G73) kan ikke stå inne i en annen syklus sin kontur");
   Frame& f = top();
-  auto a = f.p->labels.find((long long)jsRound(P)), z = f.p->labels.find((long long)jsRound(Q));
+  auto a = f.p->labels.find(roundLL(P)), z = f.p->labels.find(roundLL(Q));
   if (a == f.p->labels.end() || z == f.p->labels.end()) fail("Finner ikke konturen N" + fmt(P) + "–N" + fmt(Q));
   int i0 = a->second[0];
   for (int x : a->second) if (x >= f.pc) { i0 = x; break; }
@@ -1092,13 +1112,19 @@ Machine::Contour Machine::contour(double P, double Q) {
   std::vector<Cap> capv;
   cap = &capv;
   mod.comp = 40;
+  const Index* fix = f.ix;   // f kan bli ugyldig hvis rammene endres
+  size_t depth = fr.size();
   try {
     for (int i = i0; i <= i1; i++) {
-      const Block& b = *f.ix->bl[i];
+      const Block& b = *fix->bl[i];
       if (b.empty || b.bad || (b.skip && opt.skip)) continue;
       line = i; cur = &b;
       for (auto& s : b.st.asg) set(b.evalRef(s.ref, *this), b.eval(s.e, *this));
       if (!b.st.words.empty()) words(b, b.st.words);
+      if (fr.size() != depth) {
+        if (fr.size() > depth) fr.erase(fr.begin() + (long)depth, fr.end());
+        fail("Underprogramkall eller retur inne i konturen til en dreiesyklus støttes ikke");
+      }
     }
   } catch (...) { cap = nullptr; throw; }
   cap = nullptr;

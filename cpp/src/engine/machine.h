@@ -36,6 +36,8 @@ struct Opt {
   TimeCfg tm;         // tidsmodell
   bool legacyTime = false;  // gammel tidsberegning (for sammenligning med JS)
   double tc = 0, tf = 100;  // gammel: verktøyskifte (s) og matefaktor (%)
+  double arcTol = 0.02;     // største avvik i radius for G2/G3 (mm)
+  bool spinCheck = true;    // advar om mating mens ingen spindel går
 };
 
 struct Step {
@@ -56,6 +58,9 @@ struct Step {
   double dB = 0, dC = 0;  // rotasjon i grader
   bool tcp = false;
   double t1 = 0;      // klokketid ved slutten av steget (min)
+  bool mill = false;  // fresemodus (C-akse eller roterende verktøy)
+  uint8_t comp = 40;  // 40, 41 eller 42
+  uint8_t plane = 18;
 };
 struct Tool {
   double T = 0; int line = 0, hd = 1, sp = 1; double B = NIL; int doc = 0;
@@ -76,6 +81,8 @@ struct Machine : Ctx {
   struct BB { V3 lo, hi; };
   std::optional<BB> bounds(int fltMode = 0, double fltV = 0) const;  // 0 alle, 1 verktøy k, 2 spindel
   void finish();  // tidsberegning etter kjøring
+  // antall bevegelser etter at blokk t-1 er utført (t = antall utførte blokker)
+  int stepEnd(int t) const { return t <= 0 ? 0 : t < (int)ts.size() ? ts[t] : (int)steps.size(); }
 
   Opt opt;
   std::vector<IndexP> all;
@@ -165,6 +172,8 @@ struct Machine : Ctx {
   int tool = -1;
   std::array<double, 4> lastRot{0, NIL, 0, 0};
   TimeState tstate;
+  int spinMode = 1;              // 0 fres, 1 hovedspindel, 2 andre spindel
+  std::array<bool, 3> spinRun{false, false, false};
 
   double ang() const { return abc[ci]; }
   bool tcpFix() const { return mod.len > 431 && mod.len < 440 && !(itx && !opt.tcpT); }

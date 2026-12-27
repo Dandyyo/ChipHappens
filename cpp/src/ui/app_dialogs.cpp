@@ -211,6 +211,10 @@ void App::dialogs() {
   float W = 520 * scale;
   auto& S = dlgState;
   if (dlg == "report") { reportDlg(); return; }
+  if (dlg == "toolr") { toolRDlg(); return; }
+  if (dlg == "snip") { snipDlg(); return; }
+  if (dlg == "hist") { histDlg(); return; }
+  if (dlg == "job") { jobDlg(); return; }
   if (dlg == "assist") { assistDlg(); return; }
   if (dlg == "sheet") { sheetDlg(); return; }
   if (dlg == "timeline") { timelineDlg(); return; }
@@ -617,7 +621,7 @@ void App::dialogs() {
       const char* K[][2] = {{"Ctrl+O / Ctrl+S", "Åpne / lagre"}, {"Ctrl+Shift+S", "Lagre som"}, {"Ctrl+N", "Nytt program"}, {"Ctrl+F", "Åpne eller lukk søk"}, {"F3 / Shift+F3", "Neste / forrige treff"}, {"Ctrl+G", "Gå til linje, N, T, O eller tekst"},
                             {"Alt+↓ / Alt+↑", "Neste / forrige verktøyskifte"}, {"Ctrl+klikk eller F12", "Gå til GOTO-mål, makro eller der variabelen settes"}, {"Alt+←", "Tilbake"}, {"Ctrl+mellomrom", "Forslag"},
                             {"Ctrl+Z / Ctrl+Y", "Angre / gjenta"}, {"Ctrl+D", "Dupliser linjen"}, {"Ctrl+\\", "Delt vindu"}, {"F7 / Shift+F7", "Neste / forrige forskjell"}, {"F5", "Spill av / pause"},
-                            {"F10 / Shift+F10", "Én blokk fram / tilbake"}, {"F9", "Syklusveiviser: fyll ut eller endre syklusen ved markøren"}, {"Ctrl+/", "Blokkhopp av/på"}, {"Klikk i margen", "Stoppunkt for avspilling"},
+                            {"F10 / Shift+F10", "Én blokk fram / tilbake"}, {"F9", "Syklusveiviser: fyll ut eller endre syklusen ved markøren"}, {"Ctrl+/", "Blokkhopp av/på"}, {"Klikk i margen", "Stoppunkt for avspilling"}, {"Ctrl+J", "Sett inn kodesnutt"}, {"F11 / Shift+F11", "Makro-feilsøker: steg inn / steg ut"}, {"F10 / F5 i feilsøkeren", "Steg over / fortsett til stopp"}, {"Klikk på trekanten i margen", "Brett sammen eller fold ut en operasjon"},
                             {"Plott", "Dra for å flytte eller rotere (3D), hjul for zoom, dobbeltklikk tilpasser, klikk på en bane går til linjen"}, {"Dra filer inn i vinduet", "Åpner dem"}};
       if (ImGui::BeginTable("k", 2, ImGuiTableFlags_SizingStretchProp)) {
         for (auto& k : K) { ImGui::TableNextColumn(); ImGui::PushFont(fUiB, 0); ImGui::TextUnformatted(k[0]); ImGui::PopFont(); ImGui::TableNextColumn(); ImGui::TextWrapped("%s", k[1]); }
@@ -628,7 +632,7 @@ void App::dialogs() {
     }
   } else if (dlg == "about") {
     if (beginDlg("Om NC Editor", open, W)) {
-      ImGui::PushFont(fUiB, 0); ImGui::TextUnformatted("NC Editor 2.1"); ImGui::PopFont();
+      ImGui::PushFont(fUiB, 0); ImGui::TextUnformatted("NC Editor 2.2"); ImGui::PopFont();
       ImGui::TextWrapped("NC-editor med Macro B, simulering og tidsberegning for Mazak Integrex, DMG Mori NTX, Fanuc dreiebenk med C/Y og Mazak QuickTurn. Skrevet i C++ med Dear ImGui, GLFW og OpenGL.");
       ImGui::TextDisabled("Innstillinger og økt: %s", cfgDir.c_str());
       ImGui::TextDisabled("Grafikk: %s", plot.glInfo.c_str());

@@ -1,7 +1,19 @@
-# NC Editor 2.1 (C++)
+# NC Editor 2.2 (C++)
 
 NC-editor for Mazak Integrex (SmoothAi), DMG Mori NTX, Fanuc dreiebenk med C/Y og Mazak QuickTurn med C/Y og bakdokke.
 Skrevet i C++17 med Dear ImGui, GLFW og OpenGL 3.3. Samme kode for Windows og Linux.
+
+## Nytt i 2.2
+
+- Makro-feilsøker (F11): steg inn, over og ut av underprogrammer, kjør til markøren, overvåk variabler og uttrykk, stopp når en verdi endrer seg eller et vilkår blir sant, og regn ut uttrykk med verdiene akkurat der. Viser kallstakken.
+- Restmateriale for dreiing (kan slås av og på under Plott → Dreiing): emnet tas bort etter hvert som verktøyene går, og vises i ZX. Ilgang i dreiemodus kontrolleres mot materialet som er igjen, ikke mot råemnet. Fresing utenfor senter tas ikke med.
+- Skjærkompensasjon G41/G42: plottet viser senteret av skjærradien (lilla). Radiusen leses fra verktøykommentaren («0.8 RAD.», «R0.4», «10. DIA. ENDMILL») og kan overstyres under Verktøyradius.
+- Flere kontroller: mating mens ingen spindel går, og egen toleranse for sirkelbuer (standard 0,02 mm).
+- Bretting: hver operasjon (fra kommentarblokken foran verktøyskiftet) og hvert underprogram kan brettes sammen til én linje.
+- Kodesnutter (Ctrl+J): lagret kode per maskin, med standardsnutter for Integrex, NTX og Fanuc. Merket kode kan lagres som ny snutt.
+- Historikk: hver lagring tas vare på. Sammenlign med eller gå tilbake til en tidligere versjon.
+- Jobbinfo: kunde, tegning, revisjon, ordre, antall, materiale og merknad, vist på oppsettarket.
+- Retter: krasj ved dreiesyklus inne i en annen syklus sin kontur, minnefeil ved underprogramkall i en kontur, krasj ved svært store tall, stoppbetingelser som viste linjen før, og frysing når en nettverksmappe ikke svarer.
 
 ## Nytt i 2.1
 
@@ -15,9 +27,9 @@ Skrevet i C++17 med Dear ImGui, GLFW og OpenGL 3.3. Samme kode for Windows og Li
 - Overføring via mappe: maskinmapper på nettverk eller minnepinne, med navn etter O-nummer, filtype, linjeslutt (CRLF/LF) og tegnsett. Fanen «Maskiner» i sidepanelet viser filene i mappene og åpner dem med ett klikk.
 
 ## Kjøre
-- **Windows:** `NC-Editor-2.1.0-Windows.exe` er én fil uten installasjon. Krever OpenGL 3.3 (alle skjermkort fra de siste ti årene).
-- **Linux:** `NC-Editor-2.1.0-Linux.AppImage` (gjør den kjørbar). Kjører på distribusjoner med glibc 2.27 eller nyere (Ubuntu 18.04+, Debian 10+).
-  AppImage trenger libfuse2. Uten den: `./NC-Editor-2.1.0-Linux.AppImage --appimage-extract-and-run`, eller bruk `nceditor` fra kildekoden.
+- **Windows:** `NC-Editor-2.2.0-Windows.exe` er én fil uten installasjon. Krever OpenGL 3.3 (alle skjermkort fra de siste ti årene).
+- **Linux:** `NC-Editor-2.2.0-Linux.AppImage` (gjør den kjørbar). Kjører på distribusjoner med glibc 2.27 eller nyere (Ubuntu 18.04+, Debian 10+).
+  AppImage trenger libfuse2. Uten den: `./NC-Editor-2.2.0-Linux.AppImage --appimage-extract-and-run`, eller bruk `nceditor` fra kildekoden.
 - Fildialogene på Linux bruker zenity eller kdialog, som følger med vanlige skrivebord.
 
 Innstillinger og økt lagres i `%APPDATA%\NC Editor` (Windows) eller `~/.config/nc-editor` (Linux), alltid med trygg lagring (midlertidig fil som byttes inn).

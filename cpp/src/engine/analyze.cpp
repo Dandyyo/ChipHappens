@@ -114,7 +114,7 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs) {
       const Word *bw = w('B'), *dw = w('D');
       std::string ex = tc ? "B" + (bw ? tx(bw) : std::string("-90")) + (dw && dw->hasStatic() && dw->v ? ", dreieverktøy " + jsNum(dw->v) : std::string(", roterende")) : "";
       std::string nm;
-      if (doc.lathe && !(ctl == "ntx" && atc) && T && T->hasStatic() && T->v >= 100 && !T->dec) nm = "T" + pad4((long long)T->v);
+      if (doc.lathe && !(ctl == "ntx" && atc) && T && T->hasStatic() && T->v >= 100 && !T->dec) nm = "T" + pad4(dll(T->v));
       else nm = "T" + lastT;
       if (tc && !tSince) prob(i, "advarsel", "G361 uten T siden forrige skifte: samme verktøy blir stående");
       tSince = false;
@@ -155,8 +155,8 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs) {
       while (t.size() < 4) t = "0" + t;
       add("call", i, call + " → O" + t, trim(text));
       Found f;
-      if (pw->hasStatic() && !findProg(all, pidNum((long long)pw->v), &ix, f) && !(call == "M98" && pw->v >= 10000 && findProg(all, pidNum((long long)pw->v % 10000), &ix, f))) {
-        std::string k = pad4((long long)pw->v);
+      if (pw->hasStatic() && !findProg(all, pidNum(dll(pw->v)), &ix, f) && !(call == "M98" && pw->v >= 10000 && findProg(all, pidNum(dll(pw->v) % 10000), &ix, f))) {
+        std::string k = pad4(dll(pw->v));
         bool found = false;
         for (auto& m : miss) if (m.first == k) { m.second.push_back(i); found = true; }
         if (!found) miss.push_back({k, {i}});
@@ -166,7 +166,7 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs) {
     if (b.hasM(98) && !pw && !sq) prob(i, "feil", "M98 mangler P eller H");
     if (sq) {
       add("call", i, "M98 → N" + tx(sq), trim(text));
-      if (sq->hasStatic() && pr && !pr->labels.count((long long)sq->v)) prob(i, "feil", "M98 H" + jsNum(sq->v) + ": N" + jsNum(sq->v) + " finnes ikke i programmet");
+      if (sq->hasStatic() && pr && !pr->labels.count(dll(sq->v))) prob(i, "feil", "M98 H" + jsNum(sq->v) + ": N" + jsNum(sq->v) + " finnes ikke i programmet");
     }
     for (int g : b.G) if (g >= 540 && g <= 590) add("wcs", i, "G" + jsNum(g / 10.0) + (g == 541 && pw ? " P" + tx(pw) : std::string()), trim(text));
     if (b.empty && !b.cm.empty()) {  // OPERATION 12: TEKST
@@ -188,7 +188,7 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs) {
     if (!b.cm.empty() && b.empty) add("cm", i, joinCm(b));
     if (b.st.go.has) {
       add("jump", i, "GOTO " + (b.st.go.f < 0 ? jsNum(b.st.go.v) : std::string("(beregnet)")), trim(text));
-      if (b.st.go.f < 0 && pr && !pr->labels.count((long long)b.st.go.v)) prob(i, "feil", "GOTO " + jsNum(b.st.go.v) + ": N" + jsNum(b.st.go.v) + " finnes ikke i programmet");
+      if (b.st.go.f < 0 && pr && !pr->labels.count(dll(b.st.go.v))) prob(i, "feil", "GOTO " + jsNum(b.st.go.v) + ": N" + jsNum(b.st.go.v) + " finnes ikke i programmet");
     }
     if (b.whileE >= 0) add("jump", i, "DO" + std::to_string(b.doN), trim(text));
     bool cy = !isMT(ctl);
@@ -379,10 +379,10 @@ Renum renumber(const std::vector<std::string>& ls, long long start, long long st
     std::set<long long> refd;
     for (int i = p.start; i < p.end; i++) {
       const Block& b = *ix->bl[i];
-      if (b.st.go.has && b.st.go.f < 0) refd.insert((long long)b.st.go.v);
+      if (b.st.go.has && b.st.go.f < 0) refd.insert(dll(b.st.go.v));
       bool g7073 = false;
       for (int g : b.G) if (g >= 700 && g <= 730) g7073 = true;
-      for (char L : {'P', 'Q'}) { auto w = b.word(L); if (w && w->hasStatic() && (g7073 || (L == 'P' && (b.hasM(99) || b.hasM(97))))) refd.insert((long long)w->v); }
+      for (char L : {'P', 'Q'}) { auto w = b.word(L); if (w && w->hasStatic() && (g7073 || (L == 'P' && (b.hasM(99) || b.hasM(97))))) refd.insert(dll(w->v)); }
     }
     n = start;
     for (int i = p.start; i < p.end; i++) {
@@ -417,7 +417,7 @@ Renum renumber(const std::vector<std::string>& ls, long long start, long long st
             while (j < c.size() && isDig(c[j])) j++;
             if (j == d) continue;
             if (j < c.size() && c[j] == '.') continue;
-            long long v = std::stoll(c.substr(d, std::min<size_t>(j - d, 17)));
+            long long v = toLL(c.substr(d, std::min<size_t>(j - d, 17)));
             auto it = mp.find(v);
             if (it == mp.end()) return c;
             r.hop++;
@@ -437,7 +437,7 @@ Renum renumber(const std::vector<std::string>& ls, long long start, long long st
             size_t d = j;
             while (j < c.size() && isDig(c[j])) j++;
             if (j == d) continue;
-            long long v = std::stoll(c.substr(d, std::min<size_t>(j - d, 17)));
+            long long v = toLL(c.substr(d, std::min<size_t>(j - d, 17)));
             auto it = mp.find(v);
             if (it == mp.end()) return c;
             r.hop++;
