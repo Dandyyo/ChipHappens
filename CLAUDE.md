@@ -15,7 +15,7 @@ Editor og simulator for NC-programmer til Mazak Integrex (SmoothAi), DMG Mori NT
 - `cpp/` – programmet (C++17, Dear ImGui, GLFW, OpenGL 3.3). Alt arbeid skjer her.
 - `app/`, `test/` – JavaScript-versjonen 1.5.3. `app/engine.js` er fasit for motoren; ikke endre den.
 - `desktop/` – gammelt Electron-skall, ikke i bruk.
-- `testdata/privat/` – `integrex-test.eia` og `Test.stl`. Mangler de, hopper testene over dem.
+- `testdata/privat/` – `integrex-test.eia` og `Test.STEP` (eller `Test.stl`). Mangler de, hopper testene over dem.
 
 ## Kommandoer (kjøres i `cpp/`)
 ```
@@ -38,7 +38,8 @@ Skriptet GUI: `build/nceditor --test skript.txt`. Kommandoene står i `src/ui/ma
 - `src/ui/tri.*` – emnet: stråler langs X, Y og Z (tri-dexel) med eksakte ender og normaler, «dual contouring» i blokker på 32³ (`SolidMesher`). Fliser deles mellom sjekkpunkter og kopieres ved endring.
 - `src/ui/solid.*` – program til former som tas bort (`Runner`), dreieplatens stilling, holdere, treff, `guessStock`, `fitGroove`.
 - `src/ui/tools.*` – verktøy fra kommentarer, katalog, profiler og kropp. `refineTool` leser hele kommentarblokken.
-- `src/ui/cutsim.*` – G41/G42. `model.*` – STL, avvik og tilpasning. `toolmesh.*` – 3D-verktøy. `plot.*` – OpenGL.
+- `src/ui/cutsim.*` – G41/G42. `model.*` – CAD-modell, avvik og tilpasning. `toolmesh.*` – 3D-verktøy. `plot.*` – OpenGL.
+- `src/ui/step.*` – STEP-leser uten bibliotek: teksten tolkes ved behov, hver kant deles i punkter én gang, og hver flate trianguleres i (u, v) med `cdt.*` (heltall, eksakt). Avvik høyst 0,005 mm. `NC_STEP_LOGG=1` skriver flater som ikke kunne leses.
 - `src/ui/app_*.cpp` – vinduer, bånd og innstillinger.
 
 ## Lært underveis
@@ -50,6 +51,7 @@ Skriptet GUI: `build/nceditor --test skript.txt`. Kommandoene står i `src/ui/ma
 - Avstanden mellom spindlenes nullpunkt er lengden på den ferdige delen (51,0 mm på testdelen). `guessStock` gir bare en øvre grense når overføringsmakroen mangler.
 - Fres uten oppgitt skjærlengde regnes å skjære i hele utstikket.
 - Treff med anslåtte holdermål er merknader, ikke feil.
+- STEP: løse flater ved siden av et legeme er måleplan og hjelpegeometri og tas ikke med. Noen systemer (OpenCASCADE) skriver kantløkkene baklengs på enkelte torusflater; `findTurned` retter det ut fra naboflatene.
 
 ## Fasit
 - Motor: alle tilfeller like JavaScript. Tid for testprogrammet: 1:18:02 (maskinen: 1 t 18 min).
@@ -58,7 +60,7 @@ Skriptet GUI: `build/nceditor --test skript.txt`. Kommandoene står i `src/ui/ma
 
 ## Åpent
 - Windows-versjonen er bygget, men aldri startet av Claude.
-- STEP-filer kan ikke åpnes direkte, bare STL. Brukeren er spurt om dette er ønsket.
 - STL-eksporten er stor (rundt 100 MB for testdelen) fordi plane flater ikke slås sammen.
 - Gjengefres tar hele ytterdiameteren som en sylinder, uten gjengeform.
 - Tidsmodellen er kalibrert bare for Integrex.
+- STEP: filer med bare ferdige trekanter (AP242 «tessellated») kan ikke åpnes. Kanter som bare er gitt som PCURVE, og COMPOSITE-/avgrensede flater, leses ikke; antallet vises i modellvinduet.

@@ -1,4 +1,4 @@
-// CAD-modell som fasit: se model.h
+// CAD-modell som fasit: se model.h. STEP leses i step.cpp
 #include "model.h"
 
 #include <algorithm>
@@ -52,11 +52,13 @@ bool solidHas(const Solid& s, double x, double y, double z) { return s.has(x, y,
 
 bool StlModel::load(const std::string& d, std::string& err) {
   p.clear(); nodes.clear(); t.clear();
+  step = isStep(d);
   const size_t MAXT = 4000000;
   auto add = [&](const V& a, const V& b, const V& c) { if (fin(a) && fin(b) && fin(c)) { p.push_back(a); p.push_back(b); p.push_back(c); } };
   uint32_t n = 0;
   if (d.size() >= 84) std::memcpy(&n, d.data() + 80, 4);
-  if (d.size() >= 84 && (uint64_t)n * 50 + 84 <= d.size() && n > 0 && ((uint64_t)n * 50 + 84 == d.size() || d.compare(0, 5, "solid") != 0)) {
+  if (step) { if (!loadStep(d, p, info, err)) return false; }
+  else if (d.size() >= 84 && (uint64_t)n * 50 + 84 <= d.size() && n > 0 && ((uint64_t)n * 50 + 84 == d.size() || d.compare(0, 5, "solid") != 0)) {
     if (n > MAXT) { err = "Modellen har over 4 millioner trekanter. Eksporter den grovere."; return false; }
     p.reserve((size_t)n * 3);
     for (uint32_t i = 0; i < n; i++) { float f[9]; std::memcpy(f, d.data() + 84 + (size_t)i * 50 + 12, 36); add({f[0], f[1], f[2]}, {f[3], f[4], f[5]}, {f[6], f[7], f[8]}); }
@@ -75,7 +77,7 @@ bool StlModel::load(const std::string& d, std::string& err) {
       if (k == 3) { add(q[0], q[1], q[2]); k = 0; if (p.size() > MAXT * 3) { err = "Modellen har over 4 millioner trekanter. Eksporter den grovere."; p.clear(); return false; } }
     }
   }
-  if (p.empty()) { err = "Fant ingen trekanter. Filen må være STL."; return false; }
+  if (p.empty()) { err = "Fant ingen trekanter. Filen må være STEP eller STL."; return false; }
   lo = hi = p[0];
   for (auto& v : p) for (int k = 0; k < 3; k++) { lo[k] = std::min(lo[k], v[k]); hi[k] = std::max(hi[k], v[k]); }
   return true;

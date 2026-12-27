@@ -228,6 +228,8 @@ struct App {
   bool modelWin = false; std::shared_ptr<const StlModel> modelRaw; std::string modelPath, modelErr, modelKey;
   struct FitJob { std::atomic<float> prog{0}; std::atomic<bool> done{false}; ModelRef r; double score = 0; int doc = 0; };
   struct GrvJob { std::atomic<bool> done{false}; const void* sim = nullptr; std::map<std::string, ToolDef> res; std::string txt; int bad = 0; };
+  struct LoadJob { std::atomic<bool> done{false}; std::string path, err; std::shared_ptr<StlModel> m; };
+  std::shared_ptr<LoadJob> loadJob; int loadFit = 0;  // modellen leses i bakgrunnen. loadFit: dokumentet som skal tilpasses etterpå
   std::shared_ptr<GrvJob> grvJob;  // stikkstål fra modellen
   std::shared_ptr<FitJob> fitJob; double fitScore = -1;
   void modelWindow(); void modelUpdate(); void openModel(const std::string& path); void exportStl(const std::string& path); void startFit(); void fitGrooves();

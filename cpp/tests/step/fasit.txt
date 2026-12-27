@@ -1,0 +1,22 @@
+# fil, volum mm3, areal mm2, legemer. Regnet ut med OpenCASCADE, bortsett fra de to første som er regnet ut for hånd.
+# nurbs-* er samme form som kule-hull og avrundet-kryss, og har målene derfra
+uten-skjoter.step 6152.4414 1938.3627 1
+fasettert-tommer.step 16387.0640 4516.1200 1
+kjegle.step 2094.3951 1016.6407 1
+kjegle-del.step 1570.7963 962.4806 1
+kjegle-hull.step 8337.7147 2859.0755 1
+kule-hull.step 29540.6718 6552.1873 1
+hulrom.step 59811.2098 10856.6371 1
+torus.step 9869.6044 3947.8418 1
+torus-del.step 5407.9170 2322.1753 1
+avrundet-syl.step 20857.9510 3990.4342 1
+avrundet-kryss.step 44380.6685 10381.1141 1
+nurbs-avr.step 44380.6685 10381.1141 1
+nurbs-kule.step 29540.6718 6552.1873 1
+dreid-hull.step 9398.3768 3211.8199 1
+strukket.step 11984.1734 4069.2659 1
+ellipse.step 7091.0622 2628.0333 1
+loft.step 4824.2352 2123.2500 1
+vridd.step 7653.3333 2364.2621 1
+hyperbel.step 10640.5234 3056.9534 1
+sammenstilling-in.step 93473.7259 23649.6698 5

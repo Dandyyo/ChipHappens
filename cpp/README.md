@@ -3,6 +3,12 @@
 NC-editor for Mazak Integrex (SmoothAi), DMG Mori NTX, Fanuc dreiebenk med C/Y og Mazak QuickTurn med C/Y og bakdokke.
 Skrevet i C++17 med Dear ImGui, GLFW og OpenGL 3.3. Samme kode for Windows og Linux.
 
+## Etter 2.5.2 (ikke utgitt)
+
+- **STEP-filer åpnes direkte** i «Sammenlign med modell» (AP203, AP214 og AP242), også sammenstillinger og filer i tommer. Flatene gjøres om med høyst 0,005 mm avvik på vanlige deler. STL virker som før.
+- Dra en STEP- eller STL-fil inn i vinduet, så legges den inn som modell for programmet som er åpent.
+- Modellen leses i bakgrunnen, og plasseringen finnes så snart emnet er klart.
+
 ## Nytt i 2.5.2
 
 - **Spindelavstand fra modellen:** når CAD-modellen er lagt inn, foreslår modellvinduet lengden på delen som avstand mellom spindlenes nullpunkt.
@@ -35,7 +41,7 @@ Den solide simuleringen er skrevet på nytt.
 
 Ideene er hentet fra OpenMill (MIT/Apache-2.0) og BlenderCAM/Fabex (GPL-3.0). All kode er skrevet på nytt her; ingenting er kopiert.
 
-- **Sammenlign med modell** (Plott → Modell …): åpne CAD-modellen som STL, og emnet farges etter avviket. Grønt er innenfor toleransen, blått er materiale igjen og rødt er tatt for mye. Programmet finner plasseringen selv, viser andelene og går til linjen som skar for dypt.
+- **Sammenlign med modell** (Plott → Modell …): åpne CAD-modellen som STEP eller STL, og emnet farges etter avviket. Grønt er innenfor toleransen, blått er materiale igjen og rødt er tatt for mye. Programmet finner plasseringen selv, viser andelene og går til linjen som skar for dypt.
 - **Farge etter verktøy** på det solide emnet, så du ser hvilket verktøy som laget hver flate.
 - **Avvirkning og luftkutt:** verktøylisten viser avvirket volum og hvor mye av matingen som går i luft. Hvert verktøy viser høyeste cm³/min med linje, og banen kan farges etter avvirkning.
 - **Lagre emnet som STL**, også midt i programmet.
