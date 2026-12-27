@@ -2,7 +2,9 @@
 # Sammenligner C++- og JS-motoren på alle testtilfeller
 import json, os, subprocess, sys, tempfile
 D = sys.argv[1]; cli = sys.argv[2]; only = sys.argv[3] if len(sys.argv) > 3 else None
-U = os.environ.get('UT') or os.path.join(tempfile.gettempdir(), 'nc-sammenlign'); os.makedirs(U, exist_ok=True)
+U = os.environ.get('UT') or os.path.join(tempfile.gettempdir(), 'nc-sammenlign')
+U = os.path.join(U, 'svar-' + os.path.basename(os.path.normpath(D)))  # egne svar for hvert sett: filnavnene er de samme
+os.makedirs(U, exist_ok=True)
 bad = 0; tot = 0
 def first_diff(a, b, path=''):
     if type(a) != type(b) and not (isinstance(a, (int, float)) and isinstance(b, (int, float))):
