@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # Sammenligner C++- og JS-motoren på alle testtilfeller
-import json, os, subprocess, sys
+import json, os, subprocess, sys, tempfile
 D = sys.argv[1]; cli = sys.argv[2]; only = sys.argv[3] if len(sys.argv) > 3 else None
-os.makedirs('/tmp/cmpout', exist_ok=True)
+U = os.environ.get('UT') or os.path.join(tempfile.gettempdir(), 'nc-sammenlign'); os.makedirs(U, exist_ok=True)
 bad = 0; tot = 0
 def first_diff(a, b, path=''):
     if type(a) != type(b) and not (isinstance(a, (int, float)) and isinstance(b, (int, float))):
@@ -27,7 +27,7 @@ def first_diff(a, b, path=''):
 for f in sorted(os.listdir(D)):
     if only and only not in f: continue
     tot += 1
-    c = os.path.join(D, f); oc = f'/tmp/cmpout/{f}.cpp'; oj = f'/tmp/cmpout/{f}.js'
+    c = os.path.join(D, f); oc = f'{U}/{f}.cpp'; oj = f'{U}/{f}.js'
     subprocess.run([cli, c, oc], check=False)
     if not os.path.exists(oj) or os.path.getmtime(oj) < os.path.getmtime(c):
         subprocess.run(['node', os.path.join(os.path.dirname(__file__), 'js_dump.js'), c, oj], check=True)
@@ -35,3 +35,4 @@ for f in sorted(os.listdir(D)):
     r = first_diff(a, b)
     if r: bad += 1; print(f, r) if bad <= 40 else None
 print(f'{tot - bad} av {tot} like')
+sys.exit(1 if bad else 0)

@@ -1,0 +1,1 @@
+{"docs":[{"id":1,"name":"t","lines":["IF[#1EQ#0]GOTO10","#100=1","N10#101=2","IF[#1EQ0]THEN#102=9","G0X5.Y6.","X#1Y7."],"ctl":"mill","lathe":false,"tail":null}],"main":1,"opt":{}}

@@ -1,0 +1,1 @@
+{"docs":[{"id":1,"name":"t","lines":["G0 X0 Y0 Z50.","G91 G99 G81 X10. Z-7. R-48. K3 F100"],"ctl":"mill","lathe":false,"tail":null}],"main":1,"opt":{}}

@@ -1,0 +1,468 @@
+open @UT@/fz/c/case60.nc
+wait 6
+watch #1
+wait 1
+stock 80 60 0
+wait 1
+comp 1
+wait 1
+type X1.5
+wait 1
+col 2
+wait 1
+cmp
+wait 1
+watch #1
+wait 1
+col 2
+wait 1
+theme dark
+wait 1
+calc SQRT[-1]
+wait 1
+dbgstep 6
+wait 1
+stock 80 60 0
+wait 1
+calc SQRT[-1]
+wait 1
+dbgstep 6
+wait 1
+open @UT@/fz/c/case139.nc
+wait 6
+split
+wait 1
+snip
+wait 2
+close
+key esc
+sel 2 6
+wait 1
+foldall
+wait 1
+time
+wait 1
+tab mach
+wait 1
+dbgstep 1
+wait 1
+matsim 1
+wait 1
+selsim
+wait 1
+watch [
+wait 1
+dbg
+wait 1
+dlg timeline
+wait 2
+close
+key esc
+tab mach
+wait 1
+unfoldall
+wait 1
+open @UT@/fz/c/case33.nc
+wait 6
+dlg toolr
+wait 2
+close
+key esc
+col 2
+wait 1
+cond #1 GT 2
+wait 1
+undo
+wait 1
+snip
+wait 2
+close
+key esc
+type X1.5
+wait 1
+tab var
+wait 1
+view ZX
+wait 1
+theme dark
+wait 1
+undo
+wait 1
+tab nav
+wait 1
+watch #100+1
+wait 1
+view 3D
+wait 1
+dbgstep 5
+wait 1
+open @UT@/fz/c/case94.nc
+wait 6
+dlg assist
+wait 2
+close
+key esc
+dbgstep 3
+wait 1
+dbg
+wait 1
+dbgstep 5
+wait 1
+col 3
+wait 1
+comp 0
+wait 1
+dlg report
+wait 2
+close
+key esc
+goto 5
+wait 1
+view ZX
+wait 1
+tab mach
+wait 1
+calc SQRT[-1]
+wait 1
+dlg timeline
+wait 2
+close
+key esc
+theme light
+wait 1
+col 0
+wait 1
+open @UT@/fz/c/case121.nc
+wait 6
+snip
+wait 2
+close
+key esc
+watch #100+1
+wait 1
+dlg snip
+wait 2
+close
+key esc
+cmp
+wait 1
+watch [
+wait 1
+theme light
+wait 1
+watch [
+wait 1
+stock 80 60 0
+wait 1
+dlg job
+wait 2
+close
+key esc
+goto 5
+wait 1
+unfoldall
+wait 1
+dlg toolr
+wait 2
+close
+key esc
+cond #1 GT 2
+wait 1
+time
+wait 1
+open @UT@/fz/c/case148.nc
+wait 6
+key end
+wait 1
+matsim 1
+wait 1
+key end
+wait 1
+dlg hist
+wait 2
+close
+key esc
+cmp
+wait 1
+watch #100+1
+wait 1
+watch #100+1
+wait 1
+dbgstep 3
+wait 1
+type X1.5
+wait 1
+probs
+wait 1
+comp 0
+wait 1
+calc SQRT[-1]
+wait 1
+watch #100+1
+wait 1
+dlg toolr
+wait 2
+close
+key esc
+open @UT@/fz/c/case16.nc
+wait 6
+dlg sheet
+wait 2
+close
+key esc
+dbgstep 4
+wait 1
+dbgstep 1
+wait 1
+col 2
+wait 1
+calc SQRT[-1]
+wait 1
+col 2
+wait 1
+dbgstep 2
+wait 1
+dlg snip
+wait 2
+close
+key esc
+tab nav
+wait 1
+dbgstep 1
+wait 1
+theme light
+wait 1
+dbgstep 6
+wait 1
+unfoldall
+wait 1
+dlg sheet
+wait 2
+close
+key esc
+open @UT@/fz/c/case3.nc
+wait 6
+view ZX
+wait 1
+tab mach
+wait 1
+theme light
+wait 1
+dbgstep 4
+wait 1
+dbg
+wait 1
+cond #1 GT 2
+wait 1
+cond ]]
+wait 1
+selsim
+wait 1
+dbg
+wait 1
+snip
+wait 2
+close
+key esc
+type X1.5
+wait 1
+watch [
+wait 1
+dlg job
+wait 2
+close
+key esc
+watch #1
+wait 1
+open @UT@/fz/c/case120.nc
+wait 6
+dlg toolr
+wait 2
+close
+key esc
+col 0
+wait 1
+stock 200 300 5
+wait 1
+dbg
+wait 1
+dlg timeline
+wait 2
+close
+key esc
+foldall
+wait 1
+dbgstep 1
+wait 1
+dbgstep 3
+wait 1
+cond #1 GT 2
+wait 1
+cmp
+wait 1
+dbg
+wait 1
+comp 1
+wait 1
+theme light
+wait 1
+dlg sheet
+wait 2
+close
+key esc
+open @UT@/fz/c/case66.nc
+wait 6
+cond ]]
+wait 1
+dlg report
+wait 2
+close
+key esc
+dbgstep 6
+wait 1
+key end
+wait 1
+dbg
+wait 1
+dlg job
+wait 2
+close
+key esc
+dlg hist
+wait 2
+close
+key esc
+dlg assist
+wait 2
+close
+key esc
+dbgstep 5
+wait 1
+snip
+wait 2
+close
+key esc
+snip
+wait 2
+close
+key esc
+view 4
+wait 1
+split
+wait 1
+snip
+wait 2
+close
+key esc
+open @EKS@/t-dreie.nc
+wait 6
+probs
+wait 1
+cond #1 GT 2
+wait 1
+goto 5
+wait 1
+watch #1
+wait 1
+dbgstep 3
+wait 1
+cond ]]
+wait 1
+tab nav
+wait 1
+col 0
+wait 1
+dlg toolr
+wait 2
+close
+key esc
+view ZX
+wait 1
+calc SQRT[-1]
+wait 1
+undo
+wait 1
+type X1.5
+wait 1
+stock 200 300 5
+wait 1
+open @EKS@/t-makro.nc
+wait 6
+dlg timeline
+wait 2
+close
+key esc
+view ZX
+wait 1
+dlg report
+wait 2
+close
+key esc
+split
+wait 1
+dlg timeline
+wait 2
+close
+key esc
+watch #1
+wait 1
+dlg job
+wait 2
+close
+key esc
+foldall
+wait 1
+tab var
+wait 1
+theme light
+wait 1
+watch [
+wait 1
+dlg hist
+wait 2
+close
+key esc
+unfoldall
+wait 1
+snip
+wait 2
+close
+key esc
+open @EKS@/to-kanaler.eia
+wait 6
+cond ]]
+wait 1
+watch [
+wait 1
+calc SQRT[-1]
+wait 1
+dbgstep 5
+wait 1
+dbgstep 0
+wait 1
+calc SQRT[-1]
+wait 1
+calc SQRT[-1]
+wait 1
+dlg job
+wait 2
+close
+key esc
+view 4
+wait 1
+dlg snip
+wait 2
+close
+key esc
+goto 5
+wait 1
+dlg snip
+wait 2
+close
+key esc
+cond #1 GT 2
+wait 1
+type X1.5
+wait 1
+shot @UT@/stress.png
+quit

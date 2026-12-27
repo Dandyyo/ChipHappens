@@ -1,0 +1,7 @@
+* text=auto eol=lf
+*.ttf binary
+*.png binary
+*.ico binary
+*.eia -text
+*.nc -text
+cpp/tests/tilfeller/* -text

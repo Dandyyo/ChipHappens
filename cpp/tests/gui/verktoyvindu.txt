@@ -1,0 +1,35 @@
+open @EKS@/eksempel-ntx.nc
+wait 10
+guess
+matsim 1
+toolwin
+toolset PINNEFRES D16 R1
+wait 30
+toolset CNMG 120408
+pos 10
+wait 20
+section 0
+view 4
+open @EKS@/eksempel-aksel.nc
+wait 10
+guess
+matsim 1
+comp 1
+toolwin T0303
+toolset MGMN 300
+wait 40
+toolcat lolli
+wait 6
+matsim 0
+pos 5
+wait 10
+matsim 1
+dlg stock
+wait 4
+close
+dlg report
+wait 4
+close
+theme
+wait 4
+quit

@@ -1,0 +1,1 @@
+{"docs":[{"id":1,"name":"t","lines":["#1=1","#2=0","#100=[#1 EQ 1] AND [#2 NE #0]"],"ctl":"mill","lathe":false,"tail":null}],"main":1,"opt":{}}

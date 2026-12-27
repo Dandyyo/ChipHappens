@@ -1,0 +1,57 @@
+#!/bin/bash
+# Bygger og kjører testene. Bruk: tests/kjor.sh [rask|fuzz|gui|privat|alt]
+set -u
+cd "$(dirname "$0")/.."
+export UT="${UT:-$PWD/build/test-ut}"; mkdir -p "$UT"
+V=tests/verktoy; E=tests/eksempler; P=../testdata/privat; FEIL=0
+SOLID="src/ui/solid.cpp src/ui/tri.cpp src/ui/tools.cpp src/ui/toolmesh.cpp src/ui/cutsim.cpp src/ui/model.cpp"
+ok() { echo "  ok    $1"; }; nei() { echo "  FEIL  $1"; FEIL=1; }
+bygg() { g++ -std=c++17 -O2 -pthread -I src -I third_party $V/$1.cpp $SOLID build/libncengine.a -o "$UT/$1" || nei "bygge $1"; }
+san() { g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -pthread -I src -I third_party $V/$1.cpp $SOLID src/engine/*.cpp gen/embedded.cpp -o "$UT/$1-san" || nei "bygge $1"; }
+prog() { cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null && ninja -C build | tail -1; }
+
+rask() {
+  echo "== motor mot JavaScript"; python3 tools/compare.py tests/tilfeller build/nccli && ok "like" || nei "motoren avviker"
+  if [ -f $P/integrex-test.eia ]; then mkdir -p "$UT/priv"; node tools/mkcases.js "$UT/priv" >/dev/null; python3 tools/compare.py "$UT/priv" build/nccli && ok "privat program" || nei "privat program"; fi
+  bygg simuler; bygg kompensering; bygg avspilling
+  echo "== eksempler (fasit: volum i cm3, 0 ilgangstreff)"
+  while read -r f m vol; do
+    r=$("$UT/simuler" $E/$f $m); v=$(echo "$r" | sed -n 's/^volum .* -> \([0-9]*\) cm3.*/\1/p'); t=$(echo "$r" | sed -n 's/.* treff \([0-9]*\),.*/\1/p')
+    [ "$v" = "$vol" ] && [ "$t" = 0 ] && ok "$f: $v cm3" || nei "$f: volum $v (skal være $vol), treff $t"
+  done <<LISTE
+eksempel-integrex.eia maz 208
+eksempel-ntx.nc ntx 92
+eksempel-quickturn.nc qt 195
+eksempel-aksel.nc fl 61
+LISTE
+  echo "== avspilling"; "$UT/avspilling" $E/eksempel-integrex.eia maz 0 | grep -q "ulik fullt nett: [1-9]" && nei "blokknettet avviker" || ok "blokknett likt fullt nett"
+}
+fuzz() {
+  echo "== fuzz med ASan/UBSan"; san fuzz; san kommentar_fuzz
+  "$UT/kommentar_fuzz-san" >/dev/null 2>"$UT/kf.log" && ok "kommentarer" || nei "kommentarer, se $UT/kf.log"
+  rm -rf "$UT/inn"; python3 tests/lag_fuzz.py $E "$UT/inn" ${N:-12}
+  for f in "$UT"/inn/*.nc; do timeout 300 "$UT/fuzz-san" "$f" x >"$f.log" 2>&1 && ok "$(basename $f)" || nei "$f.log"; done
+}
+gui() {
+  echo "== GUI med ASan/UBSan (xvfb)"
+  cmake -S . -B build-asan -G Ninja -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS="-O1 -fsanitize=address,undefined" -DCMAKE_EXE_LINKER_FLAGS="-fsanitize=address,undefined" >/dev/null; ninja -C build-asan | tail -1
+  for s in tests/gui/*.txt; do
+    n=$(basename $s .txt)
+    if grep -q @INTEGREX@ $s && [ ! -f $P/integrex-test.eia ]; then echo "  hopper over $n (mangler privat program)"; continue; fi
+    sed "s#@INTEGREX@#$P/integrex-test.eia#; s#@EKS@#$E#g; s#@UT@#$UT#g" $s > "$UT/$n.txt"; rm -rf "$UT/cfg"
+    XDG_CONFIG_HOME="$UT/cfg" ASAN_OPTIONS=detect_leaks=0 timeout 900 xvfb-run -a -s "-screen 0 1600x1000x24" build-asan/nceditor --test "$UT/$n.txt" >"$UT/$n.log" 2>&1; r=$?
+    [ $r = 0 ] && ! grep -qE "ERROR: Addr|runtime error" "$UT/$n.log" && ok "$n" || nei "$n (kode $r), se $UT/$n.log"
+  done
+}
+privat() {
+  echo "== testprogrammet for Integrex mot CAD-modellen"
+  if [ ! -f $P/integrex-test.eia ] || [ ! -f $P/Test.stl ]; then echo "  mangler $P/integrex-test.eia eller Test.stl"; return; fi
+  bygg cad; bygg kompensering
+  "$UT/kompensering" $P/integrex-test.eia maz | awk '{ if ($NF > 0.001) x = 1 } END { exit x }' && ok "G41/G42 bare sideveis" || nei "G41/G42 langs aksen"
+  FIT=1 "$UT/cad" $P/integrex-test.eia $P/Test.stl 51 65 | tee "$UT/cad.txt" | grep -E "bredde|volum|^L "
+  p=$(sed -n 's/.*innen 0.1: \([0-9]*\).*/\1/p' "$UT/cad.txt"); [ "${p:-0}" -ge 87 ] && grep -q "treff 0" "$UT/cad.txt" && ok "$p % innenfor 0,1 mm" || nei "${p:-0} % innenfor 0,1 mm (var 87)"
+  build/nccli --file $P/integrex-test.eia --tools 2>/dev/null | head -4
+}
+prog
+case "${1:-rask}" in rask) rask;; fuzz) fuzz;; gui) gui;; privat) privat;; alt) rask; privat; fuzz; gui;; *) echo "ukjent: $1"; exit 2;; esac
+[ $FEIL = 0 ] && echo "ALT OK" || { echo "FEIL"; exit 1; }

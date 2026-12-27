@@ -1,0 +1,33 @@
+open @INTEGREX@
+wait 12
+guess
+matsim 1
+view 3D
+wait 25
+pos 1400
+wait 80
+plotshot @UT@/t0.png
+pos 1410
+wait 20
+pos 1500
+wait 20
+plotshot @UT@/t1.png
+pos 50000
+wait 80
+plotshot @UT@/t2.png
+pos 1500
+wait 80
+plotshot @UT@/t3.png
+pos 40700
+wait 80
+view 4
+wait 20
+plotshot @UT@/t4.png
+view 3D
+scol 1
+wait 10
+scol 0
+pos 200
+wait 80
+plotshot @UT@/t5.png
+quit

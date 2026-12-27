@@ -1,0 +1,17 @@
+open @INTEGREX@
+wait 12
+guess
+matsim 1
+view 3D
+section 1
+wait 25
+pos 6000
+toolwin LOLLIPOP
+wait 8
+shot @UT@/w1.png
+toolwin T017.01
+view ZX
+pos 300
+wait 8
+shot @UT@/w2.png
+quit

@@ -1,0 +1,1 @@
+{"docs":[{"id":1,"name":"c","lines":["G28U0W0","M200","G0X100.Z0C358.","G1C1.F100","G1C-2.","G1C350."],"ctl":"maz","lathe":true,"tail":null}],"main":1,"opt":{}}

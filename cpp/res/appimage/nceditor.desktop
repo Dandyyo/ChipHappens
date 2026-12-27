@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=NC Editor
+Comment=NC-editor med Macro B, simulering og tidsberegning
+Exec=nceditor %F
+Icon=nceditor
+Categories=Development;Engineering;
+MimeType=text/plain;
+Terminal=false

@@ -101,8 +101,9 @@ Etter endring i `fonts/` eller `data/`: kjør skriptet i `tools/embed.py` for å
 
 ## Teste
 ```
-node tools/capture.js /tmp/cases ../test/t.js ../test/mt.js ../test/liste.js   # fang testtilfeller fra JS-testene
-node tools/mkcases.js /tmp/cases                                               # eksempler og ekte program
-python3 tools/compare.py /tmp/cases build/nccli                                # C++ mot JS: alle skal være like
-nceditor --test skript.txt                                                     # skriptet GUI-test med skjermbilder
+tests/kjor.sh            # motor mot JS, eksempler, G41/G42, avspilling (et par minutter)
+tests/kjor.sh fuzz       # ødelagte programmer og kommentarer med ASan/UBSan
+tests/kjor.sh gui        # skriptede GUI-tester med ASan (tregt)
+tests/kjor.sh privat     # testprogrammet for Integrex mot CAD-modellen (testdata/privat)
 ```
+Hvert testverktøy i `tests/verktoy/` har bruken på første linje.
