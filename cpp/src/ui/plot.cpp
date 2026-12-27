@@ -847,7 +847,16 @@ bool Plot::toolAt(int si, float A[4][3], bool& hit) const {
     for (int k = 0; k < 3; k++) { ax[0][k] = u[k]; ax[1][k] = w[k]; ax[2][k] = v[k]; }
   }
   for (int i = 0; i < 3; i++) for (int k = 0; k < 3; k++) A[i][k] = (float)ax[i][k];
-  for (int k = 0; k < 3; k++) A[3][k] = (float)P[k];
+  double at[3] = {P[0], P[1], P[2]};
+  if (solid) {  // G41/G42: verktøyet står på den korrigerte banen
+    auto c = solid->compOf.find(si);
+    if (c != solid->compOf.end() && !c->second.empty()) {
+      auto& q = c->second.back();
+      for (int k = 0; k < 3; k++) at[k] = q[k];
+      if (!s.mill && !d.round()) { const TurnShape& sh = solid->shapes[solid->shapeOf[si]]; for (int k = 0; k < 3; k++) at[k] -= ax[0][k] * sh.cz + ax[1][k] * sh.cr; }
+    }
+  }
+  for (int k = 0; k < 3; k++) A[3][k] = (float)at[k];
   hit = solid && si < (int)solid->mark.size() && (solid->mark[si] & 3);
   return true;
 }

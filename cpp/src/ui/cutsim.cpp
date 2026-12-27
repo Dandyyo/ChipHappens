@@ -100,11 +100,30 @@ std::vector<CompPath> compensate(const Machine& m, const std::vector<ToolInfo>& 
     // planakser: u, v og den tredje
     int au = pl == 17 ? 0 : pl == 18 ? 2 : 1, av = pl == 17 ? 1 : pl == 18 ? 0 : 2;
     int aw = 3 - au - av;
+    // Roterende verktøy: planet ligger på tvers av verktøyaksen, også når det er vippet med G68, G68.2 eller B.
+    // e1 x e2 = aksen, så venstre side sett fra verktøyet er den samme som i programmets eget plan.
+    double E[3][3] = {{0, 0, 0}, {0, 0, 0}, {0, 0, 0}};
+    E[0][au] = E[1][av] = E[2][aw] = 1;
+    if (S[i].mill && S[i].hasV) {
+      const auto& v = S[i].v;
+      bool same = true;
+      for (int s = i; s <= last && same; s++) same = S[s].hasV && !S[s].rotV && S[s].v[0] * v[0] + S[s].v[1] * v[1] + S[s].v[2] * v[2] > 1 - 1e-6;
+      double l = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+      if (same && l > 1e-9) {
+        double w[3] = {v[0] / l, v[1] / l, v[2] / l}, a[3] = {0, 0, 0};
+        a[std::fabs(w[0]) < 0.9 ? 0 : 1] = 1;
+        double d = a[0] * w[0] + a[1] * w[1] + a[2] * w[2], e = 0;
+        for (int k = 0; k < 3; k++) { a[k] -= d * w[k]; e += a[k] * a[k]; }
+        for (int k = 0; k < 3; k++) { E[0][k] = a[k] / std::sqrt(e); E[2][k] = w[k]; }
+        for (int k = 0; k < 3; k++) E[1][k] = w[(k + 1) % 3] * E[0][(k + 2) % 3] - w[(k + 2) % 3] * E[0][(k + 1) % 3];
+      }
+    }
+    auto co = [&](int c, int pi) { return P[pi * 3] * E[c][0] + P[pi * 3 + 1] * E[c][1] + P[pi * 3 + 2] * E[c][2]; };
     struct Q { double u, v; int k; double w; };
     std::vector<Q> q;
     auto add = [&](int pi, int st, double w) {
-      Q x{P[pi * 3 + au], P[pi * 3 + av], pi, w};
-      if (!q.empty() && std::hypot(x.u - q.back().u, x.v - q.back().v) < 1e-7 && std::fabs(P[pi * 3 + aw] - P[q.back().k * 3 + aw]) < 1e-7) { q.back().w = w; q.back().k = pi; return; }
+      Q x{co(0, pi), co(1, pi), pi, w};
+      if (!q.empty() && std::hypot(x.u - q.back().u, x.v - q.back().v) < 1e-7 && std::fabs(co(2, pi) - co(2, q.back().k)) < 1e-7) { q.back().w = w; q.back().k = pi; return; }
       q.push_back(x); (void)st;
     };
     std::vector<int> stOf;
@@ -114,9 +133,9 @@ std::vector<CompPath> compensate(const Machine& m, const std::vector<ToolInfo>& 
     for (int s = i; s <= last; s++) {
       int a = S[s].a, b = S[s].b;
       double L = 0, acc = 0;
-      for (int k = a; k < b; k++) L += std::hypot(P[(k + 1) * 3 + au] - P[k * 3 + au], P[(k + 1) * 3 + av] - P[k * 3 + av]);
+      for (int k = a; k < b; k++) L += std::hypot(co(0, k + 1) - co(0, k), co(1, k + 1) - co(1, k));
       for (int k = a + 1; k <= b; k++) {
-        acc += std::hypot(P[k * 3 + au] - P[(k - 1) * 3 + au], P[k * 3 + av] - P[(k - 1) * 3 + av]);
+        acc += std::hypot(co(0, k) - co(0, k - 1), co(1, k) - co(1, k - 1));
         double f = L > 0 ? acc / L : 1;
         double w = (s == i && start) ? f : (s == j + 1 && cancel) ? 1 - f : 1;
         size_t before = q.size();
@@ -129,8 +148,8 @@ std::vector<CompPath> compensate(const Machine& m, const std::vector<ToolInfo>& 
     if (q.size() >= 2 && r > 0) {
       CompPath cp; cp.step0 = i; cp.step1 = last;
       auto emit = [&](double u, double v, int pi, int st) {
-        double x[3] = {P[pi * 3], P[pi * 3 + 1], P[pi * 3 + 2]};
-        x[au] = u; x[av] = v;
+        double w = co(2, pi), x[3];
+        for (int k = 0; k < 3; k++) x[k] = u * E[0][k] + v * E[1][k] + w * E[2][k];
         cp.p.insert(cp.p.end(), {(float)x[0], (float)x[1], (float)x[2]});
         cp.st.push_back(st);
       };
