@@ -271,8 +271,13 @@ void App::runTest() {
     else if (cmd == "toolwin") { toolWin = true; toolSel.clear(); for (size_t i = 0; i < tnames.size(); i++) if (!arg.empty() && (tnames[i] + " " + ttexts[i]).find(arg) != std::string::npos) toolSel = toolKey(tnames[i], ttexts[i]); }
     else if (cmd == "model") { modelWin = true; openModel(arg); }
     else if (cmd == "fit") {
+      for (int k = 0; k < 1200 && loadJob && !loadJob->done; k++) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+      modelUpdate();
       for (int k = 0; k < 1200 && fitJob && !fitJob->done; k++) std::this_thread::sleep_for(std::chrono::milliseconds(50));
-      modelUpdate(); auto& r = *cur()->model;
+      modelUpdate(); if (!cur()->model) { wait = 3; return; }
+      auto& r = *cur()->model;
+      if (modelRaw) std::fprintf(stderr, "modell: step %d, %d legemer, %d flater, %d feil, %zu trekanter\n", modelRaw->step, modelRaw->info.solids, modelRaw->info.faces, modelRaw->info.bad, modelRaw->p.size() / 3);
+      if (!modelErr.empty()) std::fprintf(stderr, "modellfeil: %s\n", modelErr.c_str());
       std::fprintf(stderr, "tilpasning: %.3f akse %d c %.2f z %.3f\n", fitScore, r.axis, r.c, r.z);
     }
     else if (cmd == "devwait") { static int k = 0; if (plot.devBusy() && k++ < 4000) { si--; wait = 1; std::this_thread::sleep_for(std::chrono::milliseconds(20)); return; } k = 0; auto& s = plot.dev; std::fprintf(stderr, "avvik: ok %d innen %.2f mer %.2f mindre %.2f maks %.3f %.3f linje %d\n", s.ok, 100 * s.in / std::max(1e-9, s.area), 100 * s.more / std::max(1e-9, s.area), 100 * s.less / std::max(1e-9, s.area), s.maxMore, s.maxLess, s.lineLess + 1); }

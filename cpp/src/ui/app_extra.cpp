@@ -519,11 +519,8 @@ void App::openModel(const std::string& path) {
   r.path = path;
   d->model = r;
   modelPath.clear(); modelKey.clear(); fitScore = -1;
+  loadFit = d->id;
   modelUpdate();
-  if (modelRaw) {
-    plot.solidCol == 2 ? (void)0 : setSolidCol(2);
-    if (matActive()) startFit();
-  }
   saveSession();
 }
 void App::modelUpdate() {
@@ -545,13 +542,32 @@ void App::modelUpdate() {
   if (sim) for (auto& x : docs) if (x->id == sim->docId) d = x.get();
   std::string want = d && d->model ? d->model->path : "";
   if (want != modelPath) {
-    modelPath = want; modelRaw.reset(); modelErr.clear(); fitScore = -1;
+    modelPath = want; modelRaw.reset(); modelErr.clear(); fitScore = -1; loadJob.reset();
     if (!want.empty()) {
-      std::string raw;
-      auto m = std::make_shared<StlModel>();
-      if (!files::read(want, raw)) modelErr = "Finner ikke filen " + files::baseName(want);
-      else if (m->load(raw, modelErr)) modelRaw = m;
+      auto j = std::make_shared<LoadJob>();
+      j->path = want;
+      loadJob = j;
+      std::thread([j] {
+        std::string raw;
+        auto m = std::make_shared<StlModel>();
+        try {
+          if (!files::read(j->path, raw)) j->err = "Finner ikke filen " + files::baseName(j->path);
+          else if (m->load(raw, j->err)) j->m = m;
+        } catch (const std::exception&) { j->err = "Modellen er for stor til å leses."; }
+        j->done = true;
+      }).detach();
     }
+  }
+  if (loadJob && loadJob->done) {
+    modelRaw = loadJob->m; modelErr = loadJob->err;
+    loadJob.reset();
+    if (modelRaw && modelRaw->step && d && d->model) d->model->inch = false;
+    if (!modelRaw && d && loadFit == d->id) loadFit = 0;
+  }
+  // nyåpnet modell: vis avviket og finn plasseringen så snart emnet er klart
+  if (loadFit && modelRaw && !loadJob && d && d == cur() && loadFit == d->id) {
+    if (plot.solidCol != 2) setSolidCol(2);
+    if (matActive() && !solidPending && !fitJob && solidSim == sim.get()) { loadFit = 0; startFit(); }
   }
   std::string k;
   if (modelRaw && d && d->model) { auto& r = *d->model; k = json{(uintptr_t)modelRaw.get(), r.axis, r.c, r.x, r.y, r.z, r.inch, r.tol}.dump(); }
@@ -566,7 +582,7 @@ void App::startFit() {
   double ext = 0;
   for (int k = 0; k < 3; k++) ext = std::max(ext, (double)modelRaw->hi[k] - modelRaw->lo[k]);
   double part = std::max(2 * solidRun->start.rmax, solidRun->start.zhi - solidRun->start.zlo);
-  j->r.inch = ext > 0 && ext < part / 8 && ext * 25.4 < part * 1.6;
+  j->r.inch = !modelRaw->step && ext > 0 && ext < part / 8 && ext * 25.4 < part * 1.6;
   fitJob = j;
   auto run = solidRun; auto s = sim; auto mo = modelRaw;
   std::thread([j, run, s, mo] {
@@ -622,10 +638,10 @@ void App::modelWindow() {
   Document* d = cur();
   if (!d) { ImGui::End(); return; }
   ImGui::PushTextWrapPos(0);
-  ImGui::TextDisabled("Åpne CAD-modellen som STL. Emnet farges etter avviket: grønt er innenfor, blått er materiale som står igjen, rødt er tatt for mye.");
+  ImGui::TextDisabled("Åpne CAD-modellen som STEP eller STL. Emnet farges etter avviket: grønt er innenfor, blått er materiale som står igjen, rødt er tatt for mye.");
   ImGui::PopTextWrapPos();
-  if (ImGui::Button("Velg STL …")) {
-    auto r = pfd::open_file("Åpne CAD-modell", d->path.empty() ? "" : files::dirName(d->path) + "/", {"STL-modell", "*.stl *.STL", "Alle filer", "*"}).result();
+  if (ImGui::Button("Velg modell …")) {
+    auto r = pfd::open_file("Åpne CAD-modell", d->path.empty() ? "" : files::dirName(d->path) + "/", {"CAD-modell (STEP, STL)", "*.stp *.step *.stl *.STP *.STEP *.STL", "Alle filer", "*"}).result();
     if (!r.empty()) openModel(r[0]);
   }
   if (d->model) {
@@ -637,6 +653,15 @@ void App::modelWindow() {
     ModelRef r = *d->model;
     ImGui::TextUnformatted(files::baseName(r.path).c_str());
     if (!modelErr.empty()) { ImGui::PushStyleColor(ImGuiCol_Text, TH.err); ImGui::TextWrapped("%s", modelErr.c_str()); ImGui::PopStyleColor(); }
+    if (loadJob) ImGui::TextDisabled("Leser modellen …");
+    if (modelRaw && modelRaw->step) {
+      const StepInfo& s = modelRaw->info;
+      if (s.solids) ImGui::TextDisabled("STEP: %d %s, %d flater", s.solids, s.solids == 1 ? "legeme" : "legemer", s.faces);
+      ImGui::PushStyleColor(ImGuiCol_Text, TH.warn);
+      if (!s.solids) ImGui::TextWrapped("STEP-filen har bare løse flater, ikke et helt legeme. Avviket kan få feil fortegn.");
+      if (s.bad) ImGui::TextWrapped("%d av %d flater kunne ikke leses. Avviket er ikke riktig ved dem.", s.bad, s.faces);
+      ImGui::PopStyleColor();
+    }
     if (modelRaw) { double k = r.inch ? 25.4 : 1; ImGui::TextDisabled("%s x %s x %s mm, %s trekanter", fmt((modelRaw->hi[0] - modelRaw->lo[0]) * k, 2).c_str(), fmt((modelRaw->hi[1] - modelRaw->lo[1]) * k, 2).c_str(), fmt((modelRaw->hi[2] - modelRaw->lo[2]) * k, 2).c_str(), thousands((long long)(modelRaw->p.size() / 3)).c_str()); }
     ImGui::SeparatorText("Plassering");
     bool can = modelRaw && matActive() && !fitJob;
@@ -671,9 +696,10 @@ void App::modelWindow() {
     num("Flytt X (radius)", r.x, -1e4, 1e4); num("Flytt Y", r.y, -1e4, 1e4); num("Flytt Z", r.z, -1e4, 1e4);
     label("Enhet");
     int u = r.inch;
-    if (ImGui::Combo("##u", &u, "mm\0tommer\0")) { r.inch = u == 1; ch = true; }
+    if (modelRaw && modelRaw->step) ImGui::TextDisabled("mm (enheten leses fra STEP-filen)");
+    else if (ImGui::Combo("##u", &u, "mm\0tommer\0")) { r.inch = u == 1; ch = true; }
     num("Toleranse (mm)", r.tol, 0.001, 20);
-    if (ch) { d->model = r; fitScore = -1; modelUpdate(); saveSession(); }
+    if (ch) { d->model = r; fitScore = -1; loadFit = 0; modelUpdate(); saveSession(); }
     if (modelRaw && modelErr.empty() && d->stock && matActive() && !fitJob) {
       // begge sider planes til Z0: lengden på modellen er avstanden mellom nullpunktene
       bool sub = false;

@@ -255,6 +255,7 @@ void App::addRecent(const std::string& p) {
 }
 void App::openFiles(const std::vector<std::string>& paths) {
   Document* last = nullptr;
+  std::string mod;
   int n = 0;
   for (auto& p : paths) {
     Document* ex = nullptr;
@@ -262,6 +263,10 @@ void App::openFiles(const std::vector<std::string>& paths) {
     if (ex) { last = ex; continue; }
     std::string raw;
     if (!files::read(p, raw)) { msg("Kan ikke åpne " + files::baseName(p)); continue; }
+    // en CAD-modell er ikke et program: legg den i sammenligningen
+    const auto dot = p.rfind('.');
+    const std::string ext = dot == std::string::npos ? "" : lower(p.substr(dot));
+    if (isStep(raw) || ext == ".stl") { mod = p; continue; }
     if (raw.substr(0, 4000).find('\0') != std::string::npos) { msg(files::baseName(p) + " er ikke en tekstfil"); continue; }
     bool u8 = validUtf8(raw);
     std::string text = u8 ? raw : latin1ToUtf8(raw);
@@ -284,6 +289,11 @@ void App::openFiles(const std::vector<std::string>& paths) {
       show(1 - act, other);
     }
     if (n == 1) msg("Åpnet " + last->name);
+  }
+  if (!mod.empty() && cur()) {
+    modelWin = true;
+    openModel(mod);
+    msg(files::baseName(mod) + " er lagt inn som modell for " + cur()->name + (O.matSim ? "" : ". Slå på «Solid emne» for å se avviket."), 8);
   }
 }
 void App::openDialog() {

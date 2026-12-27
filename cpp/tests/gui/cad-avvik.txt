@@ -32,6 +32,12 @@ model @UT@/finnes-ikke.stl
 wait 5
 model @UT@/s9.txt
 wait 5
+model @STEP@/avrundet-syl.step
+fit
+devwait
+open @STEP@/sammenstilling-in.step
+fit
+devwait
 matsim 0
 wait 5
 matsim 1
