@@ -280,6 +280,8 @@ void App::runTest() {
     else if (cmd == "fit3") plot.fit();
     else if (cmd == "hold") plot.holdMode = std::atoi(arg.c_str());
     else if (cmd == "yaw") { std::sscanf(arg.c_str(), "%f %f", &plot.yaw, &plot.pitch); for (auto& v : plot.vs) v.dirty = true; }
+    else if (cmd == "grooves") { if (solidPending) { si--; wait = 1; std::this_thread::sleep_for(std::chrono::milliseconds(20)); return; } static bool on = false; if (!on) { on = true; fitGrooves(); } if (grvJob) { si--; wait = 1; std::this_thread::sleep_for(std::chrono::milliseconds(20)); return; } on = false; }
+    else if (cmd == "subl") { if (cur()->stock) { cur()->stock->subL = std::atof(arg.c_str()); cutUpdate(); } }
     else if (cmd == "scol") setSolidCol(std::max(0, std::min(2, std::atoi(arg.c_str()))));
     else if (cmd == "stl") exportStl(arg);
     else if (cmd == "modelmove") { if (cur()->model) { cur()->model->z += std::atof(arg.c_str()); modelUpdate(); } }

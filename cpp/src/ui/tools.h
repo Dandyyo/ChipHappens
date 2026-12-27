@@ -24,7 +24,7 @@ struct ToolDef {
   // fres og bor
   double cr = 0;       // hjørneradius på fres
   double lc = 0;       // skjærlengde, stikkdybde (0 = standard)
-  double tip = 0;      // diameter på spissen (fasfres)
+  double tip = 0;      // diameter på spissen (fasfres), eller styrediameter på trinnbor (lc er da lengden til forsenkeren)
   double neck = 0;     // halsdiameter over skjæret (0 = standard)
   // holder for kollisjonskontroll (0 = ikke oppgitt)
   int comp = 0;            // G41/G42: 0 automatisk, 1 banen er konturen, 2 banen er verktøysenteret
@@ -37,6 +37,8 @@ struct ToolDef {
 };
 
 ToolDef toolDefFromText(const std::string& text);
+// Bruk resten av kommentarene ved verktøyskiftet: fabrikantkode, trinnbor, spissvinkel og platetype
+void refineTool(ToolDef& d, const std::string& more);
 const char* toolKindName(int k);
 // Kort beskrivelse av målene, f.eks. "CNMG 120408 · R0.8 · 80°"
 std::string toolSummary(const ToolDef& d);

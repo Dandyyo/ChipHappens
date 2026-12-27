@@ -284,6 +284,7 @@ MillGeo millGeo(const ToolDef& d) {
   g.ball = p.ball; g.onlyBall = p.ball && g.all->seg.empty();
   g.R = p.ballR; g.A = p.ballA; g.top = p.ballTop - p.ballA;
   if (p.ball) { g.all->ball = true; g.all->R = p.ballR; g.all->A = p.ballA; g.all->top = p.ballTop; }
+  if (d.kind == ToolDef::DRILL && d.tip > 0 && d.tip < 2 * d.R - 0.01) g.all->convex = false;
   g.all->done();
   g.len = p.len;
   const double tol = 0.15;
@@ -702,6 +703,81 @@ std::vector<std::array<double, 2>> insertPoly(const ToolDef& d, double beta, dou
     pts.push_back({az + std::cos(tm) * far, ar + std::sin(tm) * far});
   } else if (!(d.ic > 0)) pts.push_back({az + std::cos(tm) * L * 1.05, ar + std::sin(tm) * L * 1.05});
   return hull(pts);
+}
+
+bool fitGroove(const SolidRun& run, const Machine& m, const std::vector<int>& ti, const std::function<float(double, double)>& dist, ToolDef& d) {
+  if (d.kind != ToolDef::GROOVE) return false;
+  std::vector<std::vector<int>> ops;  // steg per operasjon
+  for (size_t k = 0; k < run.shapes.size(); k++) {
+    if (std::find(ti.begin(), ti.end(), run.shapes[k].tool) == ti.end()) continue;
+    std::vector<int> st;
+    for (size_t i = 0; i < run.shapeOf.size(); i++) if (run.shapeOf[i] == (int)k) st.push_back((int)i);
+    if (!st.empty()) ops.push_back(std::move(st));
+  }
+  // stikkbredder i handelen: metriske, og tommemål som 3/32 (2,39), 1/8 (3,18) og 3/16 (4,76)
+  std::vector<double> W = {1, 1.5, 1.6, 2, 2.39, 2.5, 2.65, 3, 3.18, 4, 4.76, 5, 6, 6.35, 8};
+  if (std::find_if(W.begin(), W.end(), [&](double w) { return std::fabs(w - 2 * d.R) < 0.01; }) == W.end() && d.R > 0.7) W.push_back(2 * d.R);
+  bool found = false;
+  ToolDef top = d;
+  struct Cand { double w; int ref; double deep, bad, mean; };
+  std::vector<Cand> cand;
+  for (double w : W) for (int ref = 0; ref < 3; ref++) {
+    if (w < 2 * d.R - 1e-6) continue;
+    ToolDef c = d; c.w = w; c.ref = ref;
+    double sum = 0, deep = 0; int n = 0, bad = 0;
+    for (auto& st : ops) {
+      if (deep <= -0.6) break;
+      TurnShape sh = makeTurnShape(c, m, st);
+      const double ez = std::cos(sh.beta), er = std::sin(sh.beta);
+      // punkter på skjæret: bunnen, hjørnene og 1,5 mm opp langs sidene
+      std::vector<P2> pts;
+      for (size_t i = 0; i < sh.poly.size(); i++) {
+        const P2 &a = sh.poly[i], &b = sh.poly[(i + 1) % sh.poly.size()];
+        int k = std::max(1, (int)std::ceil(std::hypot(b[0] - a[0], b[1] - a[1]) / 0.35));
+        for (int q = 0; q < k; q++) { P2 p{a[0] + (b[0] - a[0]) * q / k, a[1] + (b[1] - a[1]) * q / k}; if (p[0] * ez + p[1] * er < std::max(1.5, d.R + 0.5)) pts.push_back(p); }
+      }
+      double len = 0;
+      auto sl = [&](int i) { const Step& s = m.steps[i]; return std::hypot(m.pts[s.b * 3 + 2] - m.pts[s.a * 3 + 2], std::hypot(m.pts[s.b * 3], m.pts[s.b * 3 + 1]) - std::hypot(m.pts[s.a * 3], m.pts[s.a * 3 + 1])); };
+      for (int i : st) if (m.steps[i].t > 0) len += sl(i);
+      double step = std::max(0.15, len / 300), acc = step;
+      for (int i : st) {
+        const Step& s = m.steps[i];
+        if (s.t == 0 || s.ref) continue;
+        double shift = s.sp == 2 && run.xf.on ? -run.xf.L : 0;
+        for (int q = s.a; q < s.b; q++) {
+          double z0 = m.pts[q * 3 + 2] + shift, r0 = std::hypot(m.pts[q * 3], m.pts[q * 3 + 1]), z1 = m.pts[(q + 1) * 3 + 2] + shift, r1 = std::hypot(m.pts[(q + 1) * 3], m.pts[(q + 1) * 3 + 1]), L = std::hypot(z1 - z0, r1 - r0);
+          if (L < 1e-6) continue;
+          const double keep = acc;
+          bool ends = false;  // endepunktene avgjør om skjæret går klar av veggene
+          for (; (acc <= L || !ends) && deep > -0.6; acc += step) {  // langt inne i modellen: bredden er uansett ute
+            if (acc > L) { ends = true; acc = L; }
+            double z = z0 + (z1 - z0) * acc / L, r = r0 + (r1 - r0) * acc / L, lo = 1e9;
+            for (auto& p : pts) if (r + p[1] > 0) lo = std::min(lo, (double)dist(z + p[0], r + p[1]));
+            n++;
+            deep = std::min(deep, lo);
+            if (lo < -0.08) bad++; else sum += std::min(1.0, std::max(0.0, lo));
+          }
+          acc = keep > L ? keep - L : step - std::fmod(L - keep, step);
+        }
+      }
+    }
+    if (n >= 5) cand.push_back({w, ref, deep, (double)bad / n, sum / n});
+  }
+  if (cand.empty()) return false;
+  // hjørnet som går dårligst klart, faller ut: sammenlign den dypeste overskridelsen med den smaleste platen
+  double lim = -1e9, lb = 1e9;
+  for (auto& c : cand) lim = std::max(lim, c.deep);
+  if (lim < -0.35) return false;
+  for (auto& c : cand) if (c.deep > lim - 0.06) lb = std::min(lb, c.bad);
+  double score = -1;
+  for (auto& c : cand) {
+    if (c.deep < lim - 0.06 || c.bad > lb + 0.06) continue;
+    // den bredeste som går klar; full radius går foran
+    double q = c.w + (std::fabs(c.w - 2 * d.R) < 0.01 && d.R > 0.7 ? 100 : 0) - 0.01 * c.mean;
+    if (q > score) { score = q; top.w = c.w; top.ref = c.ref; found = true; }
+  }
+  if (found) d = top;
+  return found;
 }
 
 void runSolid(SolidRun& run, const Machine& m) {

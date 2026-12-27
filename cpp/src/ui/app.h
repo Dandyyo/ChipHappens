@@ -227,8 +227,10 @@ struct App {
   // sammenligning med CAD-modell
   bool modelWin = false; std::shared_ptr<const StlModel> modelRaw; std::string modelPath, modelErr, modelKey;
   struct FitJob { std::atomic<float> prog{0}; std::atomic<bool> done{false}; ModelRef r; double score = 0; int doc = 0; };
+  struct GrvJob { std::atomic<bool> done{false}; const void* sim = nullptr; std::map<std::string, ToolDef> res; std::string txt; int bad = 0; };
+  std::shared_ptr<GrvJob> grvJob;  // stikkstål fra modellen
   std::shared_ptr<FitJob> fitJob; double fitScore = -1;
-  void modelWindow(); void modelUpdate(); void openModel(const std::string& path); void exportStl(const std::string& path); void startFit();
+  void modelWindow(); void modelUpdate(); void openModel(const std::string& path); void exportStl(const std::string& path); void startFit(); void fitGrooves();
   void setSolidCol(int c);
   void cutUpdate(); void toolWindow(); bool toolWin = false, toolCat = false; int toolsRev = 0; std::string toolSel, toolFind, toolMyName;
   bool matActive() const { return O.matSim && solidRun && solidRun->start.ok; }

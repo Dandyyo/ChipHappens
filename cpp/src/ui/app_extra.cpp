@@ -377,6 +377,7 @@ void App::toolWindow() {
     case ToolDef::DRILL: case ToolDef::SPOT: case ToolDef::CHAMFER:
       dia();
       field("Spissvinkel", "", d.ang, 20, 180, "118 for HSS, 140 for hardmetall og 180 for vendeskjærbor (flat bunn)", [](ToolDef& n, double x) { if (x > 0) n.ang = x; n.name.clear(); });
+      if (d.kind == ToolDef::DRILL) field("Styrediameter", "ikke trinnbor", d.tip, 0.1, 200, "Trinnbor (bor med forsenker): diameteren foran trinnet. «Diameter» er da forsenkeren, og «Skjærlengde» er lengden fram til den.", [](ToolDef& n, double x) { n.tip = x; n.name.clear(); });
       if (d.kind == ToolDef::CHAMFER) field("Spissdiameter", "0", d.tip, 0.01, 200, nullptr, [](ToolDef& n, double x) { n.tip = x; n.name.clear(); });
       len("Skjærlengde", nullptr);
       break;
@@ -526,6 +527,15 @@ void App::openModel(const std::string& path) {
   saveSession();
 }
 void App::modelUpdate() {
+  if (grvJob && grvJob->done) {
+    auto j = grvJob;
+    grvJob.reset();
+    if (j->sim == sim.get()) {
+      for (auto& t : j->res) O.tools[t.first] = t.second;
+      if (!j->res.empty()) { toolsRev++; saveSettings(); }
+      msg((!j->res.empty() ? "Stikkstål fra modellen: " + j->txt : std::string("Fant ingen bredde som passer modellen")) + (j->bad && !j->res.empty() ? ". " + std::to_string(j->bad) + " passet ikke." : "."), 12);
+    }
+  }
   if (fitJob && fitJob->done) {
     for (auto& x : docs) if (x->id == fitJob->doc && x->model) { ModelRef r = fitJob->r; r.path = x->model->path; r.tol = x->model->tol; x->model = r; saveSession(); }
     fitScore = fitJob->score;
@@ -565,6 +575,37 @@ void App::startFit() {
     double sc = 0;
     j->r = fitModel(*mo, e, j->r, sc, &j->prog);
     j->score = sc; j->done = true;
+  }).detach();
+}
+void App::fitGrooves() {
+  Document* d = cur();
+  if (grvJob || solidPending || !modelRaw || !matActive() || !sim || !sim->m || !d || !d->model || d->id != sim->docId || tnames.size() != tdefs.size() || ttexts.size() != tdefs.size()) return;
+  auto j = std::make_shared<GrvJob>();
+  j->sim = sim.get();
+  grvJob = j;
+  auto run = solidRun; auto s = sim; auto mo = modelRaw;
+  std::thread([j, run, s, mo, ref = *d->model, defs = tdefs, names = tnames, texts = ttexts] {
+    StlModel P = mo->placed(ref);
+    P.build();
+    // medianen av tre vinkler, så hull og lommer ikke forstyrrer
+    auto dist = [&](double z, double r) {
+      float v[3];
+      int k = 0;
+      for (double a : {14.0, 133.0, 251.0}) v[k++] = P.dist({(float)(r * std::cos(a * PI / 180)), (float)(r * std::sin(a * PI / 180)), (float)z}, 2);
+      std::sort(v, v + 3);
+      return v[1];
+    };
+    std::map<std::string, std::vector<int>> g;
+    for (size_t i = 0; i < defs.size(); i++) if (defs[i].kind == ToolDef::GROOVE) g[toolKey(names[i], texts[i])].push_back((int)i);
+    for (auto& k : g) {
+      ToolDef t = defs[k.second[0]];
+      if (!fitGroove(*run, *s->m, k.second, dist, t)) { j->bad++; continue; }
+      t.src = 2; t.known = true;
+      j->res[k.first] = t;
+      static const char* C[3] = {"midt på", "ytre/venstre hjørne", "indre/høyre hjørne"};
+      j->txt += (j->txt.empty() ? "" : ", ") + names[k.second[0]] + ": " + fmt(t.w, 2) + " mm " + C[t.ref];
+    }
+    j->done = true;
   }).detach();
 }
 void App::exportStl(const std::string& path) {
@@ -633,6 +674,28 @@ void App::modelWindow() {
     if (ImGui::Combo("##u", &u, "mm\0tommer\0")) { r.inch = u == 1; ch = true; }
     num("Toleranse (mm)", r.tol, 0.001, 20);
     if (ch) { d->model = r; fitScore = -1; modelUpdate(); saveSession(); }
+    if (modelRaw && modelErr.empty() && d->stock && matActive() && !fitJob) {
+      // begge sider planes til Z0: lengden på modellen er avstanden mellom nullpunktene
+      bool sub = false;
+      if (sim && sim->m) for (auto& s : sim->m->steps) if (s.sp == 2 && s.t > 0) { sub = true; break; }
+      StlModel bx;
+      bx.p = {modelRaw->lo, modelRaw->hi};
+      StlModel q = bx.placed(r);
+      double L = -std::min(q.lo[2], q.hi[2]);
+      if (sub && L > 1 && std::fabs(std::max(q.lo[2], q.hi[2])) < 0.5 && std::fabs(L - d->stock->subL) > 0.01) {
+        ImGui::PushStyleColor(ImGuiCol_Text, TH.warn); ImGui::TextWrapped("Modellen er %s mm lang, men avstanden mellom spindlenes nullpunkt er satt til %s mm.", fmt(L, 3).c_str(), fmt(d->stock->subL, 3).c_str()); ImGui::PopStyleColor();
+        if (ImGui::Button(("Bruk " + fmt(L, 3) + " mm").c_str(), ImVec2(-1, 0))) { d->stock->subL = L; d->stock->sub = true; fitScore = -1; saveSession(); cutUpdate(); }
+      }
+      bool grv = false;
+      for (auto& t : tdefs) grv = grv || t.kind == ToolDef::GROOVE;
+      if (grv) {
+        const bool busy = solidPending || grvJob;  // emnet regnes om: vent, ellers brukes gammel plassering
+        ImGui::BeginDisabled(busy);
+        if (ImGui::Button(grvJob ? "Prøver bredder …###grv" : busy ? "Beregner emnet …###grv" : "Finn mål på stikkstål fra modellen###grv", ImVec2(-1, 0))) fitGrooves();
+        ImGui::EndDisabled();
+        ImGui::SetItemTooltip("Finner stikkbredde og hvilket hjørne som er programmert, ved å prøve standardbredder mot modellen.\nSett avstanden mellom spindlene først.");
+      }
+    }
     ImGui::SeparatorText("Resultat");
     if (O.solidCol != 2) { if (ImGui::Button("Vis avviket på emnet")) setSolidCol(2); }
     else if (plot.devBusy()) ImGui::TextDisabled("Måler avviket …");

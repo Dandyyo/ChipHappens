@@ -3,6 +3,14 @@
 NC-editor for Mazak Integrex (SmoothAi), DMG Mori NTX, Fanuc dreiebenk med C/Y og Mazak QuickTurn med C/Y og bakdokke.
 Skrevet i C++17 med Dear ImGui, GLFW og OpenGL 3.3. Samme kode for Windows og Linux.
 
+## Nytt i 2.5.2
+
+- **Spindelavstand fra modellen:** når CAD-modellen er lagt inn, foreslår modellvinduet lengden på delen som avstand mellom spindlenes nullpunkt.
+- **Finn mål på stikkstål fra modellen:** finner stikkbredde og programmert hjørne ved å prøve standardbredder mot modellen.
+- **Hele kommentarblokken** ved verktøyskiftet leses, ikke bare linjen med TOOL ID: fabrikantkode, platetype og spissvinkel («ARES 60 GRADER»).
+- **Trinnbor** (bor med forsenker), også fra koder som `462.2-0660-021`.
+- Formverktøy (FORM) regnes med hals, så de ikke skjærer med skaftet.
+
 ## Rettet i 2.5.1
 
 - G41/G42 med vippet plan (G68, G68.2, B-akse) la radiusen langs verktøyet i stedet for sideveis, så et hull kunne bli for stort med to ganger radiusen. På andre spindel kunne fresen havne på feil side av konturen.
@@ -68,9 +76,9 @@ Ideene er hentet fra OpenMill (MIT/Apache-2.0) og BlenderCAM/Fabex (GPL-3.0). Al
 - Overføring via mappe: maskinmapper på nettverk eller minnepinne, med navn etter O-nummer, filtype, linjeslutt (CRLF/LF) og tegnsett. Fanen «Maskiner» i sidepanelet viser filene i mappene og åpner dem med ett klikk.
 
 ## Kjøre
-- **Windows:** `NC-Editor-2.5.1-Windows.exe` er én fil uten installasjon. Krever OpenGL 3.3 (alle skjermkort fra de siste ti årene).
-- **Linux:** `NC-Editor-2.5.1-Linux.AppImage` (gjør den kjørbar). Kjører på distribusjoner med glibc 2.27 eller nyere (Ubuntu 18.04+, Debian 10+).
-  AppImage trenger libfuse2. Uten den: `./NC-Editor-2.5.1-Linux.AppImage --appimage-extract-and-run`, eller bruk `nceditor` fra kildekoden.
+- **Windows:** `NC-Editor-2.5.2-Windows.exe` er én fil uten installasjon. Krever OpenGL 3.3 (alle skjermkort fra de siste ti årene).
+- **Linux:** `NC-Editor-2.5.2-Linux.AppImage` (gjør den kjørbar). Kjører på distribusjoner med glibc 2.27 eller nyere (Ubuntu 18.04+, Debian 10+).
+  AppImage trenger libfuse2. Uten den: `./NC-Editor-2.5.2-Linux.AppImage --appimage-extract-and-run`, eller bruk `nceditor` fra kildekoden.
 - Fildialogene på Linux bruker zenity eller kdialog, som følger med vanlige skrivebord.
 
 Innstillinger og økt lagres i `%APPDATA%\NC Editor` (Windows) eller `~/.config/nc-editor` (Linux), alltid med trygg lagring (midlertidig fil som byttes inn).

@@ -130,7 +130,8 @@ ToolDef toolDefFromText(const std::string& text) {
   else if (has(t, "SPOT") || has(t, "CENTER") || has(t, "CENTRE") || has(t, "SENTER") || std::regex_search(t, std::regex("\\bNC[ -]?(BOR|DRILL)"))) g.kind = ToolDef::SPOT;
   else if (!millWord && (std::regex_search(t, reGro) || std::regex_search(t, reCoro) || has(t, "GROOV") || has(t, "PARTING") || has(t, "CUT-OFF") || has(t, "CUTOFF") || has(t, "CUT OFF") || has(t, "STIKK") || has(t, "SPOR"))) g.kind = ToolDef::GROOVE;
   else if (std::regex_search(t, reBor)) g.kind = ToolDef::DRILL;
-  else if (millWord || has(t, "SLOT") || has(t, "FORM")) g.kind = ToolDef::ENDMILL;
+  else if (has(t, "FORM") && !millWord) g.kind = ToolDef::LOLLI;  // formverktøy: bredest foran, med hals
+  else if (millWord || has(t, "SLOT")) g.kind = ToolDef::ENDMILL;
   else if (has(t, "DIAMOND") || has(t, "TRIANGLE") || has(t, "TRIGON") || has(t, "SQUARE") || has(t, "ROUND") || has(t, "BUTTON") || has(t, "BORING") || has(t, "BORESTANG") || has(t, "BORESTAL") || has(t, "BORESTÅL") || has(t, "TURN") || has(t, "DREI") || has(t, "INSERT")) g.kind = ToolDef::TURN;
   else if (std::regex_search(t, reDrill) || std::regex_search(t, re880)) g.kind = ToolDef::DRILL;
 
@@ -212,6 +213,37 @@ ToolDef toolDefFromText(const std::string& text) {
   return g;
 }
 
+void refineTool(ToolDef& d, const std::string& more) {
+  std::string t = upper(more.size() > 1000 ? more.substr(0, 1000) : more);
+  if (t.empty()) return;
+  std::smatch mm;
+  // CoroDrill 46x: 462.2-0660-021 er styrediameter 6,60 og 21 mm til forsenkeren på trinnbor
+  static const std::regex reStep("\\b(?:46\\d|86\\d)\\.\\d-(\\d{4})-(\\d{3})");
+  const bool sink = has(t, "FORSENK") || has(t, "TRINN") || has(t, "STEP") || has(t, "CHAMFER") || has(t, "FAS");
+  if ((d.round() || d.kind == ToolDef::UNKNOWN) && std::regex_search(t, mm, reStep)) {
+    double D = num(mm[1]) / 100, L = num(mm[2]);
+    if (D > 0.3) {
+      if (sink && d.known && d.R * 2 > D + 0.1 && d.R * 2 < 3 * D && L > D / 2) { d.kind = ToolDef::DRILL; d.tip = D; d.lc = L; d.ang = 140; d.src = 1; return; }
+      if (d.kind == ToolDef::DRILL || d.kind == ToolDef::UNKNOWN) { d.kind = ToolDef::DRILL; if (!d.known) d.R = D / 2; d.ang = 140; d.known = true; d.src = 1; }
+    }
+  }
+  static const std::regex reAng("(\\d+\\.?\\d*)\\s*-?\\s*(DEG|GRAD|GR\\b|°)");
+  if ((d.kind == ToolDef::SPOT || d.kind == ToolDef::CHAMFER) && std::regex_search(t, mm, reAng)) {
+    double a = num(mm[1]);
+    if (a == 45) a = 90;
+    if (a >= 30 && a <= 150) d.ang = a;
+  }
+  if (d.kind == ToolDef::TURN && d.ic <= 0) {
+    ToolDef q;
+    if (parseInsert(t, q) && (!d.shape || q.shape == d.shape)) {
+      if (!d.shape) { d.shape = q.shape; d.ang = q.ang; }
+      if (d.name.empty()) d.name = q.name;
+      if (q.ic > 0) { d.ic = q.ic; if (!d.known) { d.R = q.R; d.known = true; } }
+      d.src = 1;
+    }
+  }
+}
+
 std::string toolSummary(const ToolDef& d) {
   auto D = [&] { return "\xC3\x98" + fmt(2 * d.R, 3); };
   std::string s;
@@ -224,7 +256,7 @@ std::string toolSummary(const ToolDef& d) {
       return s;
     case ToolDef::GROOVE: return (d.w > 0 ? "B" + fmt(d.w, 2) : std::string("Bredde fra banen")) + "  R" + fmt(d.R, 2);
     case ToolDef::THREAD: return fmt(d.ang, 0) + "°";
-    case ToolDef::DRILL: return D() + (d.ang >= 179 ? "  flat bunn" : "  " + fmt(d.ang, 0) + "°");
+    case ToolDef::DRILL: if (d.tip > 0 && d.tip < 2 * d.R - 0.01) return "\xC3\x98" + fmt(d.tip, 2) + " x " + fmt(d.lc, 1) + "  forsenker " + D(); return D() + (d.ang >= 179 ? "  flat bunn" : "  " + fmt(d.ang, 0) + "°");
     case ToolDef::SPOT: case ToolDef::CHAMFER: s = D() + "  " + fmt(d.ang, 0) + "°"; if (d.tip > 0) s += "  spiss \xC3\x98" + fmt(d.tip, 2); return s;
     case ToolDef::ENDMILL: s = D(); if (d.cr > 0) s += "  R" + fmt(d.cr, 2); break;
     case ToolDef::FACE: s = D() + "  " + fmt(d.kr > 0 ? d.kr : 45, 0) + "°"; break;
@@ -246,7 +278,16 @@ ToolProfile toolProfile(const ToolDef& d) {
   };
   switch (d.kind) {
     case ToolDef::DRILL: case ToolDef::SPOT: case ToolDef::CHAMFER: {
-      double rt = std::max(0.0, std::min(d.tip / 2, R - 0.01));
+      if (d.kind == ToolDef::DRILL && d.tip > 0 && d.tip < 2 * R - 0.01) {  // trinnbor: styredel, 90° forsenker og kropp
+        double rp = d.tip / 2, hp = d.ang >= 179 ? 0 : rp / std::tan(std::max(20.0, d.ang) / 2 * DEG), L = std::max(hp + 0.1, d.lc > 0 ? d.lc : 3 * d.tip);
+        if (hp > 1e-6) p.cut.push_back({0, 0, hp, rp});
+        p.cut.push_back({hp, rp, L, rp});
+        p.cut.push_back({L, rp, L + R - rp, R});
+        p.len = L + R - rp + std::max(8.0, 4 * R);
+        p.cut.push_back({L + R - rp, R, p.len, R});
+        break;
+      }
+      double rt = d.kind == ToolDef::DRILL ? 0 : std::max(0.0, std::min(d.tip / 2, R - 0.01));
       double h = d.ang >= 179 ? 0 : (R - rt) / std::tan(std::max(20.0, d.ang) / 2 * DEG);
       if (h > 1e-6) p.cut.push_back({0, rt, h, R});
       double def = h + std::max(8.0, 4 * R);
@@ -463,6 +504,18 @@ std::vector<ToolDef> toolDefs(const Machine& m, const Analysis* a, const std::ma
     if (o != over.end()) { r[k] = o->second; r[k].src = 2; r[k].known = true; }
     else {
       r[k] = toolDefFromText(text);
+      // kommentarblokken rett før verktøyskiftet
+      for (auto& ix : m.all) if (ix->docId == t.doc) {
+        const auto& bl = ix->bl;
+        int l = std::min(t.line, (int)bl.size()) - 1, gap = 0, lo = std::max(0, t.line - 16);
+        while (l >= lo && bl[l]->cm.empty() && gap < 4) { l--; gap++; }
+        std::vector<std::string> cs;
+        while (l >= lo && !bl[l]->cm.empty()) { for (auto& c : bl[l]->cm) if (trim(c.t).find(text.empty() ? "\x01" : text) == std::string::npos) cs.push_back(trim(c.t)); l--; }
+        std::string more;
+        for (auto c = cs.rbegin(); c != cs.rend(); ++c) if (upper(*c).find("OPERATION") == std::string::npos) more += *c + " | ";
+        refineTool(r[k], more);
+        break;
+      }
       auto ro = rOver.find(name);
       if (ro != rOver.end() && ro->second > 0) { r[k].R = ro->second; r[k].known = true; r[k].src = 2; }
     }
