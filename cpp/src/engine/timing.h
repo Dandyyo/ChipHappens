@@ -31,7 +31,13 @@ extern const char* const TIME_KIND_NAMES[TK_N];
 // Standardverdier per maskin (Integrex kalibrert mot et virkelig program: 1 t 18 min)
 TimeCfg timeDefaults(const std::string& ctl);
 
-struct TimeEvent { int step; double sec; unsigned char kind; int line, doc; };
+struct TimeEvent { int step; double sec; unsigned char kind; int line, doc, head; };
+struct WaitMark { int step; int head; std::string code; int line, doc; };
+
+// Tidslinje for to kanaler (G109 L1/L2 i samme program, eller to programmer på NTX)
+struct TLSeg { double t0, t1; int kind; double T; int line, doc; std::string code; };  // kind: 0 arbeid, 1 venter, 2 ventekode
+struct TLLane { std::string name; std::vector<TLSeg> segs; double busy = 0, idle = 0, end = 0; };
+struct Timeline { TLLane lane[2]; double total = 0; std::vector<std::string> warn; bool ok = false; };
 struct TimeState { double rpm[3] = {0, 0, 0}; };
 struct TimeSum {
   double cut = 0, rapid = 0, thread = 0;     // minutter

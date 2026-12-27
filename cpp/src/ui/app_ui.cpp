@@ -7,6 +7,7 @@
 #include "files.h"
 #include "imgui_internal.h"
 #include "imgui_stdlib.h"
+#include "icons.h"
 #include "lang.h"
 #include "theme.h"
 
@@ -319,6 +320,7 @@ void App::editors(float w, float h) {
     P.ed.onCtrlClick = [this](Pos p, bool click) { return goDef(p, click); };
     P.ed.onHover = [this, i, D](Pos p, ImVec2 s) { std::string t = describe(D, p); if (!t.empty()) { hoverText = t; hoverPos = s; hoverAt = ImGui::GetTime(); hoverPane = i; } };
     P.ed.onKey = [this](int k, bool c, bool s, bool a) { return handleKey(k, c, s, a); };
+    P.ed.onContext = [this, i] { act = i; ImGui::OpenPopup("edctx"); };
     float eh = h - tabH - ImGui::GetStyle().ItemSpacing.y;
     if (O.split && act == i) {
       ImVec2 a = ImGui::GetCursorScreenPos();
@@ -327,6 +329,7 @@ void App::editors(float w, float h) {
     float prevY = P.ed.scrollY;
     (void)prevY;
     P.ed.draw("ed", ImVec2(pw, eh));
+    editorMenu();
     // synkron rulling i sammenligning
     if (cmp.on && i == 1) {
       ImGuiWindow* w0 = ImGui::FindWindowByName((std::string("##main/0/ed_") ).c_str());
@@ -353,17 +356,17 @@ void App::editors(float w, float h) {
 /* ---------- Sidepanel ---------- */
 void App::sidePanel(float w, float h) {
   ImGui::BeginChild("side", ImVec2(w, h), ImGuiChildFlags_None);
-  const char* T[4][2] = {{"nav", "Navigator"}, {"var", "Makro"}, {"ref", "Oppslag"}, {"prob", "Kontroll"}};
+  const char* T[5][2] = {{"nav", "Navigator"}, {"var", "Makro"}, {"ref", "Oppslag"}, {"prob", "Kontroll"}, {"mach", "Maskiner"}};
   static std::string shown;
-  if (ImGui::BeginTabBar("st")) {
+  if (ImGui::BeginTabBar("st", ImGuiTabBarFlags_FittingPolicyShrink)) {
     for (auto& t : T) {
       ImGuiTabItemFlags f = O.tab == t[0] && shown != O.tab ? ImGuiTabItemFlags_SetSelected : 0;
       if (ImGui::BeginTabItem(t[1], nullptr, f)) {
         if (f) shown = O.tab;
         else if (O.tab != t[0] && shown == O.tab) { O.tab = shown = t[0]; saveSettings(); }
         ImGui::BeginChild("sb", ImVec2(0, 0));
-        if (sim) {
-          if (O.tab == "nav") navTab(); else if (O.tab == "var") varTab(); else if (O.tab == "ref") refTab(); else probTab();
+        if (sim || O.tab == "mach") {
+          if (O.tab == "nav") navTab(); else if (O.tab == "var") varTab(); else if (O.tab == "ref") refTab(); else if (O.tab == "mach") machinesTab(); else probTab();
         } else ImGui::TextDisabled("Regner …");
         ImGui::EndChild();
         ImGui::EndTabItem();
@@ -691,46 +694,50 @@ void App::probTab() {
 void App::plotPanel(float w, float h) {
   ImGui::BeginChild("plotp", ImVec2(w, h), ImGuiChildFlags_None, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
   Document* d = cur();
+  auto ib = [&](const char* icon, const char* tip, bool on = false, bool en = true) {
+    ImGui::PushFont(fIcon, 16);
+    ImGui::PushStyleColor(ImGuiCol_Button, on ? TH.chon : TH.bg);
+    ImGui::PushStyleColor(ImGuiCol_Text, en ? TH.ch : TH.mut);
+    ImGui::BeginDisabled(!en);
+    bool r = ImGui::Button(icon, ImVec2(ImGui::GetFrameHeight() * 1.15f, ImGui::GetFrameHeight()));
+    ImGui::EndDisabled();
+    ImGui::PopStyleColor(2);
+    ImGui::PopFont();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort | ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("%s", tip);
+    ImGui::SameLine(0, 2);
+    return r;
+  };
   const char* V[5][2] = {{"XY", "XY"}, {"ZX", "ZX"}, {"YZ", "YZ"}, {"3D", "3D"}, {"4", "Alle"}};
   for (auto& v : V) {
     bool on = plot.mode == v[0];
-    if (chip(v[1], on)) { O.view[d->vk()] = v[0]; saveSettings(); plot.layout(v[0]); plot.refresh(); }
-    ImGui::SameLine(0, 3);
+    ImGui::PushStyleColor(ImGuiCol_Button, on ? TH.chon : TH.bg);
+    ImGui::PushStyleColor(ImGuiCol_Text, on ? TH.chont : TH.ink);
+    if (ImGui::Button(v[1])) { O.view[d->vk()] = v[0]; saveSettings(); plot.layout(v[0]); plot.refresh(); }
+    ImGui::PopStyleColor(2);
+    ImGui::SameLine(0, 2);
   }
-  ImGui::SameLine(0, 10);
-  if (ImGui::Button("Emne")) openDlg("stock");
-  ImGui::SameLine();
+  ImGui::SameLine(0, 8);
+  if (ib(IC_MAXIMIZE_2, "Tilpass")) plot.fit();
+  if (ib(IC_BOX, "Emne", d->stock.has_value())) openDlg("stock");
   bool limOn = limOpt(d->ctl).has_value();
-  if (limOn) { ImGui::PushStyleColor(ImGuiCol_Button, TH.lim); ImGui::PushStyleColor(ImGuiCol_Text, IM_COL32_WHITE); ImGui::PushStyleColor(ImGuiCol_ButtonHovered, TH.lim); }
-  if (ImGui::Button("Grenser")) openDlg("lim");
-  if (limOn) ImGui::PopStyleColor(3);
-  if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) {
-    auto L = limOpt(d->ctl);
-    if (L) {
-      std::string t = "Endebegrensninger er på:";
-      auto v = [](double x) { return isNil(x) ? std::string("–") : fmt(x); };
-      if (L->x) t += " X " + v(L->x0) + " til " + v(L->x1);
-      if (L->y) t += " Y " + v(L->y0) + " til " + v(L->y1);
-      ImGui::SetTooltip("%s", t.c_str());
-    } else ImGui::SetTooltip("Endebegrensninger for X og Y");
-  }
-  ImGui::SameLine();
-  if (ImGui::Button("Tilpass")) plot.fit();
-  ImGui::SameLine();
-  if (ImGui::Checkbox("Ilgang", &O.rap)) { plot.rap = O.rap; plot.refresh(); saveSettings(); }
-  ImGui::SetNextItemWidth(200 * scale);
+  if (ib(IC_SCAN, "Endebegrensninger", limOn)) openDlg("lim");
+  if (ib(IC_ZAP, "Vis ilgang", O.rap)) { O.rap = !O.rap; plot.rap = O.rap; plot.refresh(); saveSettings(); }
+  if (ib(IC_TEXT_SELECT, "Simuler merket kode", selSim)) { selSim = !selSim; applySel(); }
+  if (ib(IC_FILE_WARNING, "Simuleringsrapport", false, sim != nullptr)) openDlg("report");
+  ImGui::NewLine();
+  ImGui::SetNextItemWidth(190 * scale);
   const char* FL[4][2] = {{"alt", "Vis alt"}, {"t", "Verktøyet ved markøren"}, {"1", "Spindel 1"}, {"2", "Spindel 2"}};
   const char* cf = "Vis alt";
   for (auto& f : FL) if (O.flt == f[0]) cf = f[1];
   if (ImGui::BeginCombo("##flt", cf)) {
-    for (auto& f : FL) if (ImGui::Selectable(f[1], O.flt == f[0])) { O.flt = f[0]; saveSettings(); setFlt(true); }
+    for (auto& f : FL) if (ImGui::Selectable(f[1], O.flt == f[0])) { O.flt = f[0]; selSim = false; saveSettings(); setFlt(true); }
     ImGui::EndCombo();
   }
   ImGui::SameLine();
-  ImGui::SetNextItemWidth(170 * scale);
-  if (ImGui::BeginCombo("##col", O.col ? "Farge: verktøy" : "Farge: bevegelse")) {
-    if (ImGui::Selectable("Farge: bevegelse", O.col == 0)) { O.col = 0; plot.col = 0; plot.refresh(); saveSettings(); }
-    if (ImGui::Selectable("Farge: verktøy", O.col == 1)) { O.col = 1; plot.col = 1; plot.refresh(); saveSettings(); }
+  ImGui::SetNextItemWidth(200 * scale);
+  const char* CN[4] = {"Farge: bevegelse", "Farge: verktøy", "Farge: programmert mating", "Farge: faktisk fart"};
+  if (ImGui::BeginCombo("##col", CN[std::max(0, std::min(3, O.col))])) {
+    for (int k = 0; k < 4; k++) if (ImGui::Selectable(CN[k], O.col == k)) { O.col = k; plot.col = k; plot.refresh(); saveSettings(); }
     ImGui::EndCombo();
   }
   // DRO og avspilling under plottet
@@ -759,7 +766,15 @@ void App::plotPanel(float w, float h) {
     ImGui::Dummy(ImVec2(20, 1)); ImGui::SameLine(0, 2); ImGui::TextUnformatted(t); ImGui::SameLine(0, 14);
   };
   key(TH.rap, "G0 ilgang", true);
-  if (O.col == 1 && sim) {
+  if (O.col >= 2) {
+    ImVec2 p = ImGui::GetCursorScreenPos();
+    float w = 160 * scale, hgt = ImGui::GetTextLineHeight() * 0.7f, y = p.y + ImGui::GetTextLineHeight() * 0.15f;
+    ImGui::TextUnformatted(fmt(plot.colMin, 0).c_str()); ImGui::SameLine(0, 4);
+    p = ImGui::GetCursorScreenPos();
+    for (int i = 0; i < 32; i++) dl->AddRectFilled(ImVec2(p.x + w * i / 32, y), ImVec2(p.x + w * (i + 1) / 32 + 1, y + hgt), Plot::ramp(i / 31.0));
+    ImGui::Dummy(ImVec2(w, 1)); ImGui::SameLine(0, 4);
+    ImGui::TextUnformatted((fmt(plot.colMax, 0) + " mm/min").c_str()); ImGui::SameLine(0, 14);
+  } else if (O.col == 1 && sim) {
     std::vector<double> ts;
     for (auto& s : sim->m->steps) if (std::find(ts.begin(), ts.end(), s.T) == ts.end()) { ts.push_back(s.T); if (ts.size() >= 10) break; }
     for (double t : ts) key(toolColor(t), ("T" + fmt(t)).c_str(), false);
@@ -797,21 +812,38 @@ void App::plotPanel(float w, float h) {
       }
       ImGui::EndTable();
     }
-    if (ImGui::Button("Start")) { stop(); setT(0); }
-    ImGui::SameLine(); if (ImGui::Button("−1")) stepBy(-1);
-    ImGui::SameLine();
+    if (ib(IC_SKIP_BACK, "Til start")) { stop(); setT(0); }
+    if (ib(IC_STEP_BACK, "Én blokk tilbake (Shift+F10)")) stepBy(-1);
+    ImGui::PushFont(fIcon, 16);
     ImGui::PushStyleColor(ImGuiCol_Button, TH.ch); ImGui::PushStyleColor(ImGuiCol_Text, TH.chi); ImGui::PushStyleColor(ImGuiCol_ButtonHovered, TH.chh);
-    if (ImGui::Button(playing ? "Pause" : "Spill av", ImVec2(90 * scale, 0))) play();
+    if (ImGui::Button(playing ? IC_PAUSE "##pl" : IC_PLAY "##pl", ImVec2(ImGui::GetFrameHeight() * 2, ImGui::GetFrameHeight()))) play();
     ImGui::PopStyleColor(3);
-    ImGui::SameLine(); if (ImGui::Button("+1")) stepBy(1);
-    ImGui::SameLine(); if (ImGui::Button("Slutt")) { stop(); setT(1 << 30); }
-    ImGui::SameLine();
-    if (ImGui::Button("Til markør")) {
+    ImGui::PopFont();
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) ImGui::SetTooltip(playing ? "Pause (F5)" : "Spill av (F5)");
+    ImGui::SameLine(0, 2);
+    if (ib(IC_STEP_FORWARD, "Én blokk fram (F10)")) stepBy(1);
+    if (ib(IC_SKIP_FORWARD, "Til slutten")) { stop(); setT(1 << 30); }
+    if (ib(IC_CROSSHAIR, "Spill av til markøren")) {
       int l = ed().cur.line, id = cur()->id, i = -1;
       for (int k = tpos; k < (int)m.tl.size(); k++) if (m.tl[k] == l && m.td[k] == id) { i = k; break; }
       if (i < 0) for (int k = 0; k < (int)m.tl.size(); k++) if (m.tl[k] == l && m.td[k] == id) { i = k; break; }
       if (i < 0) msg("Linjen ble ikke kjørt i simuleringen"); else { stop(); setT(i + 1, true); }
     }
+    if (ib(IC_OCTAGON_PAUSE, "Stoppbetingelser")) ImGui::OpenPopup("stopc2");
+    if (ImGui::BeginPopup("stopc2")) {
+      ImGui::TextDisabled("Avspillingen stopper ved");
+      bool ch = false;
+      ch |= ImGui::Checkbox("Brudd på endebegrensningene", &O.stopLim);
+      ch |= ImGui::Checkbox("Verktøyskifte", &O.stopTool);
+      ch |= ImGui::Checkbox("M0 og M1", &O.stopM0);
+      ch |= ImGui::Checkbox("Ilgang gjennom emnet", &O.stopStock);
+      ch |= ImGui::Checkbox("Ilgang under Z", &O.stopZ);
+      ImGui::SameLine(); ImGui::SetNextItemWidth(90 * scale); ch |= ImGui::InputDouble("##sz", &O.stopZv, 0, 0, "%.3f");
+      ImGui::TextDisabled("Stoppunkter (klikk i margen) stopper alltid.");
+      if (ch) saveSettings();
+      ImGui::EndPopup();
+    }
+    ImGui::NewLine();
     int t = tpos;
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.7f);
     if (ImGui::SliderInt("##pos", &t, 0, (int)m.tl.size(), "")) { stop(); setT(t, true); }
@@ -827,6 +859,7 @@ bool App::handleKey(int key, bool c, bool s, bool a) {
   if (a && k == ImGuiKey_UpArrow) { hopTool(-1); return true; }
   if (a && k == ImGuiKey_LeftArrow) { back(); return true; }
   if (c && k == ImGuiKey_Space) { openDlg("hint"); return true; }
+  if (k == ImGuiKey_F2) { openDlg("assist", {{"line", ed().cur.line}}); return true; }
   if (c && k == ImGuiKey_Slash) { toggleSkip(); return true; }
   if (k == ImGuiKey_F12) { goDef(ed().cur, false); return true; }
   return false;

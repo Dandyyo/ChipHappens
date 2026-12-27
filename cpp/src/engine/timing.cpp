@@ -28,6 +28,7 @@ double trap(double d, double v0, double v1, double vm, double a) {
 double axisTime(double d, double vmax, double a) { return trap(std::fabs(d), 0, 0, vmax, a); }
 }  // namespace
 
+Timeline timeline(const Machine* a, int ha, const Machine* b, int hb);
 TimeCfg timeDefaults(const std::string& ctl) {
   TimeCfg c;
   if (ctl == "ntx") {  // DMG Mori NTX 1000/2000: anslag
@@ -143,6 +144,69 @@ void Machine::finish() {
   }
   tsum.total = acc;
   time = acc;
+  timeSum = acc;
+  for (auto& s : steps) if (s.hd == 2) { twoHeads = true; break; }
+  if (twoHeads) {  // kanalene går samtidig: totaltiden er den synkroniserte
+    Timeline tl = timeline(this, 1, this, 2);
+    if (tl.ok) { tsum.total = tl.total; time = tl.total; }
+  }
+}
+
+namespace {
+struct Item { double dur; int kind; double T; int line, doc; std::string code; };
+std::vector<Item> channel(const Machine* m, int head) {
+  std::vector<Item> o;
+  int N = (int)m->steps.size();
+  size_t e = 0, w = 0;
+  auto ev = m->events; auto wm = m->waitMarks;
+  std::stable_sort(ev.begin(), ev.end(), [](auto& a, auto& b) { return a.step < b.step; });
+  for (int i = 0; i <= N; i++) {
+    for (; e < ev.size() && ev[e].step <= i; e++) if (ev[e].head == head) o.push_back({ev[e].sec * m->opt.tm.factor / 100 / 60, 0, i < N ? m->steps[i].T : 0, ev[e].line, ev[e].doc, ""});
+    for (; w < wm.size() && wm[w].step <= i; w++) if (wm[w].head == head) o.push_back({0, 2, 0, wm[w].line, wm[w].doc, wm[w].code});
+    if (i < N && m->steps[i].hd == head) o.push_back({m->steps[i].dt, 0, m->steps[i].T, m->steps[i].line, m->steps[i].doc, ""});
+  }
+  return o;
+}
+}  // namespace
+
+Timeline timeline(const Machine* a, int ha, const Machine* b, int hb) {
+  Timeline r;
+  std::vector<Item> c[2] = {channel(a, ha), channel(b, hb)};
+  size_t ix[2] = {0, 0};
+  double T[2] = {0, 0};
+  auto run = [&](int k) {  // kjør kanal k fram til neste ventekode; gir false hvis slutt
+    auto& L = r.lane[k];
+    while (ix[k] < c[k].size()) {
+      Item& it = c[k][ix[k]++];
+      if (it.kind == 2) { L.segs.push_back({T[k], T[k], 2, 0, it.line, it.doc, it.code}); return true; }
+      if (it.dur <= 0) continue;
+      if (!L.segs.empty() && L.segs.back().kind == 0 && L.segs.back().T == it.T && std::fabs(L.segs.back().t1 - T[k]) < 1e-12) L.segs.back().t1 = T[k] + it.dur;
+      else L.segs.push_back({T[k], T[k] + it.dur, 0, it.T, it.line, it.doc, ""});
+      T[k] += it.dur;
+      L.busy += it.dur;
+    }
+    return false;
+  };
+  for (int guard = 0; guard < 100000; guard++) {
+    bool m0 = run(0), m1 = run(1);
+    if (m0 && m1) {
+      std::string a0 = r.lane[0].segs.back().code, a1 = r.lane[1].segs.back().code;
+      if (a0 != a1 && r.warn.size() < 20) r.warn.push_back("Ventekodene passer ikke sammen: " + a0 + " mot " + a1 + ". Maskinen vil stå og vente.");
+      double t = std::max(T[0], T[1]);
+      for (int k = 0; k < 2; k++) if (t > T[k] + 1e-9) { r.lane[k].segs.push_back({T[k], t, 1, 0, r.lane[k].segs.back().line, r.lane[k].segs.back().doc, a0}); r.lane[k].idle += t - T[k]; T[k] = t; }
+      continue;
+    }
+    if (m0 != m1) {
+      int k = m0 ? 0 : 1;
+      if (r.warn.size() < 20) r.warn.push_back("Ventekoden " + r.lane[k].segs.back().code + " har ingen motpart i den andre kanalen. Maskinen vil stå og vente.");
+      while (run(k)) {}
+    }
+    break;
+  }
+  for (int k = 0; k < 2; k++) r.lane[k].end = T[k];
+  r.total = std::max(T[0], T[1]);
+  r.ok = true;
+  return r;
 }
 
 }  // namespace nc

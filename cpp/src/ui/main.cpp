@@ -63,6 +63,7 @@ void App::init(const std::vector<std::string>& args) {
   fUiB = io.Fonts->AddFontFromMemoryTTF((void*)font_ui_bold, font_ui_bold_len, 0, &cfg);
   io.Fonts->AddFontFromMemoryTTF((void*)font_mono, font_mono_len, 0, &mc);
   fMono = io.Fonts->AddFontFromMemoryTTF((void*)font_mono, font_mono_len, 0, &cfg);
+  fIcon = io.Fonts->AddFontFromMemoryTTF((void*)font_icons, font_icons_len, 0, &cfg);
   io.FontDefault = fUi;
   applyTheme();
   plot.init();
@@ -89,6 +90,8 @@ void App::frameUI() {
   ImGuiIO& io = ImGui::GetIO();
   frame++;
   pollSim();
+  if (sheetStage == 1) sheetStage = 2;
+  else if (sheetStage == 2) { sheetStage = 0; if (sim && writeSheet(sheetPath, sheetPng)) { if (testScript.empty()) openExternal(sheetPath); msg("Oppsettarket er lagret: " + files::baseName(sheetPath)); } }
   if (!gDropped.empty()) { auto d = gDropped; gDropped.clear(); openFiles(d); }
   // avspilling
   if (playing && sim) {
@@ -99,13 +102,13 @@ void App::frameUI() {
       playAcc -= k;
       int t = tpos;
       bool hit = false;
+      std::string why;
       for (int i = 0; i < k && t < (int)m.tl.size(); i++) {
         t++;
-        for (auto& d : docs) if (d->id == m.td[t - 1] && d->bps.count(m.tl[t - 1])) hit = true;
-        if (hit) break;
+        if (stopHit(t, why)) { hit = true; break; }
       }
       setT(t, true);
-      if (hit) { stop(); msg("Stoppunkt på linje " + std::to_string(m.tl[t - 1] + 1)); }
+      if (hit) { stop(); msg("Stoppet: " + why, 8); }
       if (t >= (int)m.tl.size()) stop();
     }
   }
@@ -125,6 +128,7 @@ void App::frameUI() {
     else if (P(ImGuiKey_F5)) play();
     else if (P(ImGuiKey_F7) && cmp.on) goDiff(cmp.i + (s ? -1 : 1));
     else if (P(ImGuiKey_F9)) cycleDlg();
+    else if (P(ImGuiKey_F2)) openDlg("assist", {{"line", ed().cur.line}});
     else if (ImGui::IsKeyPressed(ImGuiKey_F10, true)) stepBy(s ? -1 : 1);
     else if (P(ImGuiKey_Escape) && findOn) findClose();
   }
@@ -137,7 +141,7 @@ void App::frameUI() {
   ImGui::SetNextWindowPos(ImVec2(0, 0));
   ImGui::SetNextWindowSize(io.DisplaySize);
   ImGui::Begin("##main", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoScrollWithMouse);
-  toolbar();
+  ribbon();
   float statusH = ImGui::GetFrameHeight() + 10 * scale;
   float H = ImGui::GetContentRegionAvail().y - statusH;
   float W = ImGui::GetContentRegionAvail().x;
@@ -231,6 +235,12 @@ void App::runTest() {
     else if (cmd == "line") { auto k = arg.find(' '); int l = std::atoi(arg.substr(0, k).c_str()) - 1; std::string want = k == std::string::npos ? "" : arg.substr(k + 1); std::string got = l >= 0 && l < (int)cur()->text.lines.size() ? cur()->text.lines[l] : "<mangler>"; std::fprintf(stderr, "%s linje %d: «%s»\n", got == want ? "OK" : "AVVIK", l + 1, got.c_str()); }
     else if (cmd == "dirty") std::fprintf(stderr, "ENDRET %d\n", (int)cur()->text.dirty());
     else if (cmd == "key") { ed().focused = true; ImGuiKey k = arg == "enter" ? ImGuiKey_Enter : arg == "bs" ? ImGuiKey_Backspace : arg == "del" ? ImGuiKey_Delete : arg == "home" ? ImGuiKey_Home : arg == "end" ? ImGuiKey_End : ImGuiKey_None; ImGui::GetIO().AddKeyEvent(k, true); pendingUp = k; }
+    else if (cmd == "ribbon") { O.ribbon = arg; O.ribbonMin = false; }
+    else if (cmd == "dest") { auto k = arg.find(' '); Dest d; d.name = arg.substr(0, k); d.dir = arg.substr(k + 1); d.nameMode = 1; d.ext = ".EIA"; O.dests.push_back(d); }
+    else if (cmd == "sel") { int a = 0, b = 0; std::sscanf(arg.c_str(), "%d %d", &a, &b); ed().selectRange({a - 1, 0}, {b, 0}); }
+    else if (cmd == "selsim") { selSim = true; applySel(); }
+    else if (cmd == "col") { O.col = std::atoi(arg.c_str()); plot.col = O.col; plot.refresh(); }
+    else if (cmd == "sheet") { sheetPath = arg; sheetPng = cfgDir + "/oppsett-plott.png"; plot.savePng(sheetPng); sheetStage = 1; }
     else if (cmd == "quit") { quit = true; return; }
     wait = 3;
     return;

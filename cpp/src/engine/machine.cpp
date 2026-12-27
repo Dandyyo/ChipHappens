@@ -345,7 +345,7 @@ int Machine::mkTool(double T, int ln, int kind) {
 }
 void Machine::event(int kind, double sec) {
   if (sec <= 0) return;
-  events.push_back({(int)steps.size(), sec, (unsigned char)kind, line, fr.empty() ? ix->docId : top().ix->docId});
+  events.push_back({(int)steps.size(), sec, (unsigned char)kind, line, fr.empty() ? ix->docId : top().ix->docId, head});
   if (!opt.legacyTime) time += sec / 60;
 }
 
@@ -609,6 +609,8 @@ void Machine::words(const Block& blk, const std::vector<Word>& ws) {
     if (!tc && Ts.size() > 1) pend = Ts[1];
   }
   for (int x : M) m.M = x;
+  for (int x : M) if (isWait(x, ctl)) waitMarks.push_back({(int)steps.size(), head, "M" + std::to_string(x), line, top().ix->docId});
+  if (itx && ws.size() == 1 && ws[0].L == 'P' && !ws[0].comma && H('P') && Wv('P')) waitMarks.push_back({(int)steps.size(), head, "P" + jsNum(Wv('P')), line, top().ix->docId});
   // tidsmodell: spindel, modusbytte, andre M-funksjoner
   if (!opt.legacyTime) {
     const TimeCfg& c = opt.tm;

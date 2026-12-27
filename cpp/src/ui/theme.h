@@ -8,7 +8,7 @@ struct Theme {
   ImU32 g, m, ax, ijk, fsx, var, kw, cm, no, prog;
   ImU32 stock, stockE, lim, dch, dchx, ddel, dadd, dpad;
   ImU32 ch, chi, chh, chon, chont;  // verktøylinje
-  ImU32 err, warn, bp, find, findCur, gutter, gutterTxt, curLine;
+  ImU32 err, warn, bp, find, findCur, gutter, gutterTxt, curLine, plotTop;
   void set(bool dark);
   void apply(float scale) const;  // ImGui-stil
 };

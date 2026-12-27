@@ -12,7 +12,7 @@ using namespace nc;
 static const char* VS = R"(#version 330 core
 layout(location=0) in vec3 aP0; layout(location=1) in vec3 aP1; layout(location=2) in vec4 aC; layout(location=3) in vec4 aI;
 uniform vec3 uM0; uniform vec3 uM1; uniform float uS; uniform vec2 uO; uniform vec2 uWH; uniform float uW;
-uniform float uPos; uniform int uFm; uniform float uFv;
+uniform float uPos; uniform int uFm; uniform float uFv; uniform vec2 uFr;
 out vec4 vC; out float vD; flat out float vK; out float vF;
 void main(){
   int id = gl_VertexID; float t = float(id & 1); float sd = (id >> 1) == 1 ? 1.0 : -1.0;
@@ -24,7 +24,7 @@ void main(){
   gl_Position = vec4(p.x / uWH.x * 2.0 - 1.0, 1.0 - p.y / uWH.y * 2.0, 0.0, 1.0);
   vD = t * l; vK = aI.x;
   float alpha = aI.y < uPos ? 1.0 : 0.2;
-  bool hit = uFm == 0 || (uFm == 1 ? abs(aI.z - uFv) < 0.5 : abs(aI.w - uFv) < 0.5);
+  bool hit = uFm == 0 || (uFm == 1 ? abs(aI.z - uFv) < 0.5 : uFm == 2 ? abs(aI.w - uFv) < 0.5 : (aI.y >= uFr.x && aI.y < uFr.y));
   if (!hit) alpha *= 0.12;
   vC = vec4(aC.rgb, aC.a * alpha); vF = 1.0;
 })";
@@ -84,7 +84,13 @@ void Plot::mat(const View& v, float M[2][3]) const {
   }
 }
 
-bool Plot::pass(const Step& s) const { return fltMode == 0 || (fltMode == 1 ? s.k == (int)fltV : s.sp == (int)fltV); }
+bool Plot::pass(const Step& s) const { return fltMode == 0 || (fltMode == 1 ? s.k == (int)fltV : fltMode == 2 ? s.sp == (int)fltV : true); }
+ImU32 Plot::ramp(double t) {
+  t = std::max(0.0, std::min(1.0, t));
+  static const float C[5][3] = {{0.15f, 0.35f, 0.85f}, {0.1f, 0.7f, 0.8f}, {0.2f, 0.7f, 0.25f}, {0.95f, 0.75f, 0.1f}, {0.85f, 0.15f, 0.1f}};
+  double x = t * 4; int i = std::min(3, (int)x); double f = x - i;
+  return ImGui::ColorConvertFloat4ToU32(ImVec4(C[i][0] + (C[i + 1][0] - C[i][0]) * f, C[i][1] + (C[i + 1][1] - C[i][1]) * f, C[i][2] + (C[i + 1][2] - C[i][2]) * f, 1));
+}
 
 void Plot::setMachine(std::shared_ptr<Machine> mm, bool la) {
   bool first = !m || la != lathe;
@@ -95,9 +101,13 @@ void Plot::setMachine(std::shared_ptr<Machine> mm, bool la) {
   build();
   for (auto& v : vs) { if (v.fit || first) v.fit = true; v.dirty = true; }
 }
-void Plot::setFilter(int fm, double fv) {
-  fltMode = fm; fltV = fv;
-  if (m) bb = m->bounds(fm, fv);
+void Plot::setFilter(int fm, double fv, int a, int b) {
+  fltMode = fm; fltV = fv; selA = a; selB = b;
+  if (m && fm == 3) {  // utstrekning av merkede steg
+    Machine::BB r{{1e99, 1e99, 1e99}, {-1e99, -1e99, -1e99}};
+    for (int i = std::max(0, a); i < std::min(b, (int)m->steps.size()); i++) { auto& s = m->steps[i]; if (s.t == 0 && b - a > 1) continue; for (int j = s.a; j <= s.b; j++) for (int k = 0; k < 3; k++) { r.lo[k] = std::min(r.lo[k], m->pts[j * 3 + k]); r.hi[k] = std::max(r.hi[k], m->pts[j * 3 + k]); } }
+    bb = r.lo[0] <= r.hi[0] ? std::optional<Machine::BB>(r) : m->bounds();
+  } else if (m) bb = m->bounds(fm, fv);
   for (auto& v : vs) { v.fit = true; v.dirty = true; }
 }
 
@@ -108,9 +118,19 @@ void Plot::build() {
   std::vector<I> buf;
   buf.reserve(m->pts.size() / 3);
   const auto& P = m->pts;
+  // skala for mating og faktisk fart: 2. til 98. persentil
+  auto speed = [&](const Step& s) { return col == 2 ? s.rate : s.dt > 1e-12 ? s.len / s.dt : 0.0; };
+  if (col >= 2) {
+    std::vector<double> v;
+    for (auto& s : m->steps) if (s.t > 0 && s.len > 1e-6) { double x = speed(s); if (x > 0) v.push_back(x); }
+    std::sort(v.begin(), v.end());
+    colMin = v.empty() ? 0 : v[v.size() * 2 / 100];
+    colMax = v.empty() ? 1 : v[std::min(v.size() - 1, v.size() * 98 / 100)];
+    if (colMax <= colMin) colMax = colMin + 1;
+  }
   for (size_t si = 0; si < m->steps.size(); si++) {
     const Step& s = m->steps[si];
-    ImU32 c = s.lim ? TH.lim : s.t == 0 ? TH.rap : col == 1 ? toolColor(s.T) : s.t == 2 || s.t == 3 ? TH.arc : s.t == 4 ? TH.thr : TH.feed;
+    ImU32 c = s.lim ? TH.lim : s.t == 0 ? TH.rap : col == 1 ? toolColor(s.T) : col >= 2 ? ramp((speed(s) - colMin) / (colMax - colMin)) : s.t == 2 || s.t == 3 ? TH.arc : s.t == 4 ? TH.thr : TH.feed;
     uint8_t cc[4] = {uint8_t(c & 255), uint8_t((c >> 8) & 255), uint8_t((c >> 16) & 255), 255};
     float kind = s.t == 0 ? 0.f : 1.f;
     if (s.t == 0 && !rap) continue;
@@ -242,6 +262,7 @@ void Plot::render(View& v) {
     glUniform1f(glGetUniformLocation(prog, "uPos"), (float)pos);
     glUniform1i(glGetUniformLocation(prog, "uFm"), fltMode);
     glUniform1f(glGetUniformLocation(prog, "uFv"), (float)fltV);
+    glUniform2f(glGetUniformLocation(prog, "uFr"), (float)selA, (float)selB);
     glBindVertexArray(vao);
     glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, nSeg);
     glBindVertexArray(0);
@@ -261,7 +282,7 @@ static double niceStep(double raw) {
 }
 void Plot::grid(View& v, ImDrawList* dl, ImVec2 o) {
   ImVec2 e(o.x + v.lw, o.y + v.lh);
-  dl->AddRectFilled(o, e, TH.bg);
+  dl->AddRectFilledMultiColor(o, e, TH.plotTop, TH.plotTop, TH.bg, TH.bg);
   if (v.ax == "3D") {  // aksekors
     float M[2][3];
     mat(v, M);

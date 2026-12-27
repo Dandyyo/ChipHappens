@@ -2,7 +2,7 @@
 # Bygger inn skrifter og data som C-tabeller i gen/embedded.cpp
 import os
 os.chdir(os.path.join(os.path.dirname(__file__), '..'))
-items = [('font_ui', 'fonts/Barlow-Medium.ttf'), ('font_ui_bold', 'fonts/Barlow-SemiBold.ttf'), ('font_mono', 'fonts/JetBrainsMono-Regular.ttf'), ('font_mono_bold', 'fonts/JetBrainsMono-Bold.ttf'), ('data_json', 'data/data.json')]
+items = [('font_ui', 'fonts/Barlow-Medium.ttf'), ('font_ui_bold', 'fonts/Barlow-SemiBold.ttf'), ('font_mono', 'fonts/JetBrainsMono-Regular.ttf'), ('font_mono_bold', 'fonts/JetBrainsMono-Bold.ttf'), ('font_icons', 'fonts/lucide.ttf'), ('data_json', 'data/data.json')]
 os.makedirs('gen', exist_ok=True)
 with open('gen/embedded.h', 'w') as h:
     h.write('#pragma once\n')

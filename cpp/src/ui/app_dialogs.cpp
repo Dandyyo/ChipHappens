@@ -15,7 +15,7 @@
 using namespace nc;
 std::string ctlName(const std::string& c);
 
-void App::openDlg(const std::string& name, json st) { dlg = name; dlgState = std::move(st); dlgState["_open"] = true; }
+void App::openDlg(const std::string& name, json st) { dlg = name; dlgState = std::move(st); dlgState["_open"] = true; dlgState["_o"] = true; }
 
 namespace {
 // Syklusveiviser: bygg kode av verdier, les verdier fra kode og finn syklus ved markøren
@@ -210,6 +210,12 @@ void App::dialogs() {
   auto close = [&] { ImGui::CloseCurrentPopup(); dlg.clear(); };
   float W = 520 * scale;
   auto& S = dlgState;
+  if (dlg == "report") { reportDlg(); return; }
+  if (dlg == "assist") { assistDlg(); return; }
+  if (dlg == "sheet") { sheetDlg(); return; }
+  if (dlg == "timeline") { timelineDlg(); return; }
+  if (dlg == "dests") { destDlg(); return; }
+  if (dlg == "send") { extern void sendDialog(App&); sendDialog(*this); return; }
   if (dlg == "save") {
     if (beginDlg("Lagre endringer?", open, W)) {
       Document* d = closeQueue.empty() ? nullptr : closeQueue.front();
@@ -622,7 +628,7 @@ void App::dialogs() {
     }
   } else if (dlg == "about") {
     if (beginDlg("Om NC Editor", open, W)) {
-      ImGui::PushFont(fUiB, 0); ImGui::TextUnformatted("NC Editor 2.0"); ImGui::PopFont();
+      ImGui::PushFont(fUiB, 0); ImGui::TextUnformatted("NC Editor 2.1"); ImGui::PopFont();
       ImGui::TextWrapped("NC-editor med Macro B, simulering og tidsberegning for Mazak Integrex, DMG Mori NTX, Fanuc dreiebenk med C/Y og Mazak QuickTurn. Skrevet i C++ med Dear ImGui, GLFW og OpenGL.");
       ImGui::TextDisabled("Innstillinger og økt: %s", cfgDir.c_str());
       ImGui::TextDisabled("Grafikk: %s", plot.glInfo.c_str());

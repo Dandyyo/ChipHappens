@@ -92,6 +92,9 @@ struct Machine : Ctx {
   std::vector<OutLine> out;
   std::vector<Tool> tools;
   std::vector<TimeEvent> events;
+  std::vector<WaitMark> waitMarks;
+  double timeSum = 0;     // sum av alle kanaler etter hverandre
+  bool twoHeads = false;
   TimeSum tsum;
   double time = 0;   // minutter
   long long count = 0;
@@ -203,5 +206,7 @@ struct Machine : Ctx {
   void event(int kind, double sec);
   friend struct TimePlanner;
 };
+
+Timeline timeline(const Machine* a, int ha, const Machine* b, int hb);
 
 }  // namespace nc

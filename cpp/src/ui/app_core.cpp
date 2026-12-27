@@ -70,6 +70,11 @@ void App::loadSettings() {
       for (auto [n, p] : {std::pair<const char*, std::string*>{"x0", &L.x0}, {"x1", &L.x1}, {"y0", &L.y0}, {"y1", &L.y1}}) if (v.contains(n) && v[n].is_string()) *p = v[n];
       O.lim[k] = L;
     }
+  B("stopLim", O.stopLim); B("stopTool", O.stopTool); B("stopM0", O.stopM0); B("stopZ", O.stopZ); B("stopStock", O.stopStock); D("stopZv", O.stopZv); S("ribbon", O.ribbon); B("ribbonMin", O.ribbonMin);
+  if (j.contains("dests") && j["dests"].is_array()) for (auto& v : j["dests"]) if (v.is_object()) {
+    Dest d; d.name = v.value("name", ""); d.dir = v.value("dir", ""); d.ext = v.value("ext", ""); d.nameMode = v.value("nameMode", 0); d.eol = v.value("eol", "crlf"); d.enc = v.value("enc", "keep"); d.check = v.value("check", true);
+    O.dests.push_back(d);
+  }
   if (j.contains("time") && j["time"].is_object()) for (auto& [k, v] : j["time"].items()) if (v.is_object()) O.time[k] = timeF(v, k);
   if (O.mach == "mill" || O.mach == "lathe" || O.mach == "mazt") O.mach = "auto";
   O.fs = std::max(9.f, std::min(32.f, O.fs));
@@ -85,6 +90,10 @@ void App::saveSettings() {
   json l = json::object();
   for (auto& [k, L] : O.lim) l[k] = {{"on", L.on}, {"sys", L.sys}, {"x0", L.x0}, {"x1", L.x1}, {"y0", L.y0}, {"y1", L.y1}};
   j["lim"] = l;
+  j["stopLim"] = O.stopLim; j["stopTool"] = O.stopTool; j["stopM0"] = O.stopM0; j["stopZ"] = O.stopZ; j["stopStock"] = O.stopStock; j["stopZv"] = O.stopZv; j["ribbon"] = O.ribbon; j["ribbonMin"] = O.ribbonMin;
+  json ds = json::array();
+  for (auto& d : O.dests) ds.push_back({{"name", d.name}, {"dir", d.dir}, {"ext", d.ext}, {"nameMode", d.nameMode}, {"eol", d.eol}, {"enc", d.enc}, {"check", d.check}});
+  j["dests"] = ds;
   json tm = json::object();
   for (auto& [k, c] : O.time) tm[k] = timeJ(c);
   j["time"] = tm;
@@ -395,6 +404,7 @@ void App::ready() {
   plot.setMachine(m, true);
   if (newD) plot.fit();
   plot.setPos((int)m->steps.size());
+  if (selSim) applySel();
   simStatus = thousands(m->count) + " blokker, " + thousands((long long)m->steps.size()) + " bevegelser, ca. " + dur(m->time);
   cursorMoved();
 }

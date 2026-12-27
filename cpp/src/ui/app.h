@@ -18,6 +18,13 @@
 
 using json = nlohmann::json;
 
+struct Dest {  // maskinmappe for overføring
+  std::string name, dir, ext;
+  int nameMode = 0;          // 0 samme navn, 1 O-nummer
+  std::string eol = "crlf", enc = "keep";
+  bool check = true;
+};
+
 struct LimSet { bool on = true; std::string sys = "w"; std::string x0, x1, y0, y1; };
 
 struct Settings {
@@ -37,6 +44,12 @@ struct Settings {
   float speed = 1.2f;
   float sideW = 300, plotW = 0.44f;
   std::vector<std::string> recent;
+  // stoppbetingelser
+  bool stopLim = true, stopTool = false, stopM0 = true, stopZ = false, stopStock = true;
+  double stopZv = 0;
+  std::vector<Dest> dests;
+  std::string ribbon = "home";
+  bool ribbonMin = false;
   int winW = 1500, winH = 920, winX = -1, winY = -1; bool winMax = false;
   nc::TimeCfg tm(const std::string& ctl) const { auto it = time.find(ctl); return it == time.end() ? nc::timeDefaults(ctl) : it->second; }
 };
@@ -77,7 +90,7 @@ struct App {
   int act = 0;
   int uid = 1;
   json data;   // oppslag, sykluser, eksempler
-  ImFont *fUi = nullptr, *fUiB = nullptr, *fMono = nullptr;
+  ImFont *fUi = nullptr, *fUiB = nullptr, *fMono = nullptr, *fIcon = nullptr;
   Plot plot;
   std::string cfgDir;
   bool quit = false, wantClose = false;
@@ -178,7 +191,15 @@ struct App {
   void applyTheme();
   void setSplit(bool on);
   // grensesnitt
-  void toolbar(); void statusBar(); void sidePanel(float w, float h); void plotPanel(float w, float h); void editors(float w, float h);
+  void ribbon(); void statusBar(); void editorMenu(); void machinesTab();
+  bool stopHit(int t, std::string& why);
+  bool selSim = false; void applySel();
+  void reportDlg(); void assistDlg(); void sheetDlg(); void timelineDlg(); void destDlg();
+  void sendTo(int dest, const std::string& dir = ""); void fetchFrom(int dest);
+  bool writeSheet(const std::string& path, const std::string& png);
+  std::string sheetPath, sheetPng; int sheetStage = 0;
+  void openExternal(const std::string& path);
+  void toolbar(); void sidePanel(float w, float h); void plotPanel(float w, float h); void editors(float w, float h);
   void navTab(); void varTab(); void refTab(); void probTab();
   void dialogs();
   void openDlg(const std::string& name, json st = json::object());

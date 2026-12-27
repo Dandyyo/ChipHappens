@@ -76,6 +76,7 @@ class EditorView {
   std::function<void()> onChange;                        // tekst endret
   std::function<bool(int key, bool ctrl, bool shift, bool alt)> onKey;  // true = håndtert
   std::function<void()> onCursor;
+  std::function<void()> onContext;              // høyreklikk
   bool readOnly = false;
   float scrollLock = -1;  // synkron rulling i sammenligning (y i rader)
 

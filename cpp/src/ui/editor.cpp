@@ -349,6 +349,13 @@ void EditorView::draw(const char* label, ImVec2 size) {
       }
     }
   }
+  if (hovered && inText && ImGui::IsMouseClicked(1)) {
+    Pos p = hit(ImVec2(mp.x - org.x, mp.y - org.y));
+    if (!hasSel() || p < selA() || selB() < p) { cur = anchor = p; if (onCursor) onCursor(); }
+    if (!focused && onFocus) onFocus();
+    focused = true;
+    if (onContext) onContext();
+  }
   if (dragging) {
     if (ImGui::IsMouseDown(0)) {
       Pos p = hit(ImVec2(mp.x - org.x, mp.y - org.y));
