@@ -1,8 +1,9 @@
-// Skjærradius, kompensert bane og materialfjerning for dreiing
+// Skjærradius og kompensert bane (G41/G42)
 #include "cutsim.h"
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <regex>
 
 #include "../engine/analyze.h"
@@ -71,6 +72,19 @@ std::vector<CompPath> compensate(const Machine& m, const std::vector<ToolInfo>& 
   const auto& S = m.steps;
   const auto& P = m.pts;
   int n = (int)S.size();
+  // Fresing: gir programmet konturen eller senteret av fresen (bare slitasje)? CAM-systemer lager innkjøringen
+  // minst like lang som radiusen når maskinen skal legge inn hele radiusen. Flertallet av verktøyene avgjør.
+  std::map<int, double> ratio;  // største innkjøring / radius per verktøy
+  for (int i = 1; i < n; i++) {
+    int t = S[i].ti;
+    if (S[i].comp == 40 || S[i].ref || S[i - 1].comp != 40 || !S[i].mill || t < 0 || t >= (int)tools.size() || !(tools[t].geo.r > 0)) continue;
+    double L = 0;
+    for (int k = S[i].a; k < S[i].b; k++) L += std::hypot(std::hypot(P[(k + 1) * 3] - P[k * 3], P[(k + 1) * 3 + 1] - P[k * 3 + 1]), P[(k + 1) * 3 + 2] - P[k * 3 + 2]);
+    ratio[t] = std::max(ratio[t], L / tools[t].geo.r);
+  }
+  int shortN = 0;
+  for (auto& x : ratio) shortN += x.second < 0.95;
+  const bool wearAll = shortN * 2 > (int)ratio.size();
   for (int i = 0; i < n;) {
     if (S[i].comp == 40 || S[i].ref) { i++; continue; }
     int j = i;
@@ -80,18 +94,21 @@ std::vector<CompPath> compensate(const Machine& m, const std::vector<ToolInfo>& 
     int last = cancel ? j + 1 : j;
     int ti = S[i].ti;
     double r = ti >= 0 && ti < (int)tools.size() ? tools[ti].geo.r : 0;
+    if (S[i].mill && r > 0 && (tools[ti].geo.comp ? tools[ti].geo.comp == 2 : wearAll)) { i = last + 1; continue; }
     int pl = S[i].plane;
     double side = S[i].comp == 41 ? 1 : -1;
     // planakser: u, v og den tredje
     int au = pl == 17 ? 0 : pl == 18 ? 2 : 1, av = pl == 17 ? 1 : pl == 18 ? 0 : 2;
+    int aw = 3 - au - av;
     struct Q { double u, v; int k; double w; };
     std::vector<Q> q;
     auto add = [&](int pi, int st, double w) {
       Q x{P[pi * 3 + au], P[pi * 3 + av], pi, w};
-      if (!q.empty() && std::hypot(x.u - q.back().u, x.v - q.back().v) < 1e-7) { q.back().w = w; q.back().k = pi; return; }
+      if (!q.empty() && std::hypot(x.u - q.back().u, x.v - q.back().v) < 1e-7 && std::fabs(P[pi * 3 + aw] - P[q.back().k * 3 + aw]) < 1e-7) { q.back().w = w; q.back().k = pi; return; }
       q.push_back(x); (void)st;
     };
     std::vector<int> stOf;
+    int kS = -1, kC = 1 << 30;  // slutten på innkjøringen og starten på utkjøringen
     add(S[i].a, i, start ? 0 : 1);
     stOf.push_back(i);
     for (int s = i; s <= last; s++) {
@@ -104,6 +121,8 @@ std::vector<CompPath> compensate(const Machine& m, const std::vector<ToolInfo>& 
         double w = (s == i && start) ? f : (s == j + 1 && cancel) ? 1 - f : 1;
         size_t before = q.size();
         add(k, s, w);
+        if (s == i && start) kS = (int)q.size() - 1;
+        if (cancel && s == j) kC = (int)q.size() - 1;
         if (q.size() > before) stOf.push_back(s); else stOf.back() = s;
       }
     }
@@ -119,10 +138,16 @@ std::vector<CompPath> compensate(const Machine& m, const std::vector<ToolInfo>& 
       std::vector<std::array<double, 2>> nrm(N - 1);
       for (int k = 0; k + 1 < N; k++) {
         double du = q[k + 1].u - q[k].u, dv = q[k + 1].v - q[k].v, L = std::hypot(du, dv);
-        nrm[k] = {-dv / L * side, du / L * side};  // venstre normal for G41
+        if (L < 1e-7) nrm[k] = {0, 0};  // bare på tvers av planet: samme side som naboen
+        else nrm[k] = {-dv / L * side, du / L * side};  // venstre normal for G41
       }
+      for (int k = 1; k + 1 < N; k++) if (nrm[k][0] == 0 && nrm[k][1] == 0) nrm[k] = nrm[k - 1];
+      for (int k = N - 3; k >= 0; k--) if (nrm[k][0] == 0 && nrm[k][1] == 0) nrm[k] = nrm[k + 1];
       for (int k = 0; k < N; k++) {
         double rr = r * q[k].w;
+        // oppstart og avslutning: vinkelrett på første og siste bevegelse langs konturen
+        if (kS >= 0 && k <= kS && kS < N - 1) { emit(q[k].u + nrm[kS][0] * rr, q[k].v + nrm[kS][1] * rr, q[k].k, stOf[k]); continue; }
+        if (k >= kC && kC > 0) { emit(q[k].u + nrm[kC - 1][0] * rr, q[k].v + nrm[kC - 1][1] * rr, q[k].k, stOf[k]); continue; }
         if (k == 0) { emit(q[k].u + nrm[0][0] * rr, q[k].v + nrm[0][1] * rr, q[k].k, stOf[k]); continue; }
         if (k == N - 1) { emit(q[k].u + nrm[k - 1][0] * rr, q[k].v + nrm[k - 1][1] * rr, q[k].k, stOf[k]); continue; }
         auto n0 = nrm[k - 1], n1 = nrm[k];
@@ -149,122 +174,3 @@ std::vector<CompPath> compensate(const Machine& m, const std::vector<ToolInfo>& 
   return out;
 }
 
-/* ---------- Materiale ---------- */
-void Material::init(double zFront, double len, double dOut, double dIn) {
-  ok = false;
-  if (!(len > 0) || !(dOut > 0)) return;
-  rmax = dOut / 2; rin = std::max(0.0, dIn / 2);
-  z1 = zFront; z0 = zFront - len;
-  cell = std::max(0.02, std::sqrt(len * rmax / 400000.0));
-  nz = std::max(1, (int)std::ceil(len / cell));
-  nr = std::max(1, (int)std::ceil(rmax / cell));
-  g.assign((size_t)nz * nr, 0);
-  for (int r = 0; r < nr; r++) {
-    double rc = (r + 0.5) * cell;
-    if (rc >= rin && rc <= rmax) for (int z = 0; z < nz; z++) g[(size_t)r * nz + z] = 1;
-  }
-  done = 0;
-  ok = true;
-}
-bool Material::at(double z, double r) const {
-  int c = (int)std::floor((z - z0) / cell), w = (int)std::floor(r / cell);
-  if (c < 0 || c >= nz || w < 0 || w >= nr) return false;
-  return g[(size_t)w * nz + c] != 0;
-}
-void Material::sweep(double za, double ra, double zb, double rb, double dz0, double dz1, double dr0, double dr1) {
-  double zlo = std::min(za, zb) + dz0, zhi = std::max(za, zb) + dz1;
-  int c0 = std::max(0, (int)std::floor((zlo - z0) / cell)), c1 = std::min(nz - 1, (int)std::floor((zhi - z0) / cell));
-  for (int c = c0; c <= c1; c++) {
-    double zc = z0 + (c + 0.5) * cell;
-    double t0, t1;
-    if (std::fabs(zb - za) < 1e-12) {
-      if (zc - dz1 > za || zc - dz0 < za) continue;
-      t0 = 0; t1 = 1;
-    } else {
-      double ta = (zc - dz1 - za) / (zb - za), tb = (zc - dz0 - za) / (zb - za);
-      t0 = std::max(0.0, std::min(ta, tb)); t1 = std::min(1.0, std::max(ta, tb));
-      if (t0 > t1) continue;
-    }
-    double r0 = ra + (rb - ra) * t0, r1 = ra + (rb - ra) * t1;
-    double lo = std::min(r0, r1) + dr0, hi = std::max(r0, r1) + dr1;
-    int w0 = std::max(0, (int)std::ceil(lo / cell - 0.5)), w1 = std::min(nr - 1, (int)std::floor(hi / cell - 0.5));
-    for (int w = w0; w <= w1; w++) g[(size_t)w * nz + c] = 0;
-  }
-}
-void Material::apply(const Machine& m, int step, const std::vector<ToolInfo>& tools) {
-  const Step& s = m.steps[step];
-  if (s.t == 0 || s.ref || s.sp == 2) return;
-  const auto& P = m.pts;
-  ToolGeo g0 = s.ti >= 0 && s.ti < (int)tools.size() ? tools[s.ti].geo : ToolGeo{};
-  double r = std::max(0.05, g0.r);
-  const double L = 12;
-  bool axial = true;
-  for (int k = s.a; k <= s.b; k++) if (std::fabs(P[k * 3]) > 0.05 || std::fabs(P[k * 3 + 1]) > 0.05) { axial = false; break; }
-  int kind = g0.kind;
-  if (s.mill || kind == TK_MILL || kind == TK_DRILL) {
-    if (!axial) return;  // fresing utenfor senter tas ikke med i dreiemodellen
-    kind = TK_DRILL;
-  }
-  double dz0, dz1, dr0, dr1;
-  switch (kind) {
-    case TK_INT: dz0 = -r; dz1 = L; dr0 = -L; dr1 = r; break;
-    case TK_GROOVE: dz0 = -r; dz1 = r; dr0 = -r; dr1 = L; break;
-    case TK_DRILL: dz0 = 0; dz1 = 1e4; dr0 = -r; dr1 = r; break;
-    default: dz0 = -r; dz1 = L; dr0 = -r; dr1 = L; break;
-  }
-  for (int k = s.a; k < s.b; k++) {
-    double za = P[k * 3 + 2], zb = P[(k + 1) * 3 + 2];
-    double ra = std::hypot(P[k * 3], P[k * 3 + 1]), rb = std::hypot(P[(k + 1) * 3], P[(k + 1) * 3 + 1]);
-    sweep(za, ra, zb, rb, dz0, dz1, dr0, dr1);
-  }
-}
-bool Material::rapidHit(const Machine& m, int step) const {
-  const Step& s = m.steps[step];
-  if (s.t != 0 || s.ref || s.sp == 2 || s.mill) return false;  // fresemodus kan ha andre koordinater (B-akse), kontrolleres ikke
-  const auto& P = m.pts;
-  double tol = std::max(cell, 0.05);
-  for (int k = s.a; k < s.b; k++) {
-    double za = P[k * 3 + 2], zb = P[(k + 1) * 3 + 2];
-    double ra = std::hypot(P[k * 3], P[k * 3 + 1]), rb = std::hypot(P[(k + 1) * 3], P[(k + 1) * 3 + 1]);
-    double len = std::hypot(zb - za, rb - ra);
-    int n = std::min(20000, std::max(1, (int)std::ceil(len / (cell * 0.5))));
-    for (int i = 1; i <= n; i++) {
-      double f = double(i) / n, z = za + (zb - za) * f, r = ra + (rb - ra) * f;
-      if (at(z, r) && at(z - tol, r) && at(z + tol, r) && at(z, r - tol) && at(z, r + tol)) return true;
-    }
-  }
-  return false;
-}
-
-std::shared_ptr<MatRun> runMaterial(const Machine& m, const Material& start, const std::vector<ToolInfo>& tools) {
-  auto run = std::make_shared<MatRun>();
-  run->start = start; run->tools = tools;
-  if (!start.ok) return run;
-  Material cur = start;
-  const int K = 1500;
-  int n = (int)m.steps.size();
-  for (int i = 0; i < n; i++) {
-    if (i % K == 0) run->ck.push_back({i, std::make_shared<Material>(cur)});
-    const Step& s = m.steps[i];
-    if (s.t == 0) { if (cur.rapidHit(m, i)) run->hits.push_back(i); }
-    else {
-      if (s.mill && !s.ref) {
-        bool axial = true;
-        for (int k = s.a; k <= s.b; k++) if (std::fabs(m.pts[k * 3]) > 0.05 || std::fabs(m.pts[k * 3 + 1]) > 0.05) { axial = false; break; }
-        if (!axial) run->skipped++;
-      }
-      cur.apply(m, i, tools);
-    }
-  }
-  return run;
-}
-Material materialAt(const MatRun& run, const Machine& m, int pos) {
-  if (run.ck.empty()) return run.start;
-  pos = std::max(0, std::min(pos, (int)m.steps.size()));
-  size_t k = 0;
-  for (size_t i = 0; i < run.ck.size(); i++) if (run.ck[i].first <= pos) k = i;
-  Material cur = *run.ck[k].second;
-  for (int i = run.ck[k].first; i < pos; i++) if (m.steps[i].t != 0) cur.apply(m, i, run.tools);
-  cur.done = pos;
-  return cur;
-}

@@ -211,7 +211,7 @@ void App::dialogs() {
   float W = 520 * scale;
   auto& S = dlgState;
   if (dlg == "report") { reportDlg(); return; }
-  if (dlg == "toolr") { toolRDlg(); return; }
+  if (dlg == "toolr") { toolWin = true; dlg.clear(); ImGui::SetWindowFocus("Verktøy i simuleringen"); return; }
   if (dlg == "snip") { snipDlg(); return; }
   if (dlg == "hist") { histDlg(); return; }
   if (dlg == "job") { jobDlg(); return; }
@@ -507,7 +507,11 @@ void App::dialogs() {
       Document* d = cur();
       err.clear();
       if (d->stock) s = *d->stock;
-      else {
+      else if (sim && sim->m && guessStock(*sim->m, &tdefs).d > 0) {
+        s = Stock();
+        auto g = guessStock(*sim->m, &tdefs);
+        s.d = g.d; s.l = g.l; s.z = g.z; s.sub = g.hasSub; s.subL = g.subL;
+      } else {
         s = Stock();
         auto bb = sim ? sim->m->bounds() : std::nullopt;
         if (bb) {
@@ -520,13 +524,29 @@ void App::dialogs() {
       }
     }
     if (beginDlg("Emne i plottet", open, W)) {
-      ImGui::TextWrapped("%s", cur()->stock ? "Emnet vises bak banen i alle visninger." : "Verdiene er foreslått ut fra banen. Rett dem til det virkelige emnet.");
+      ImGui::TextWrapped("%s", cur()->stock ? "Emnet vises i alle visninger. Med «Solid emne» på tas materialet bort etter hvert som verktøyene går." : "Verdiene er foreslått ut fra banen. Rett dem til det virkelige emnet.");
       int t = s.cyl ? 0 : 1;
       ImGui::RadioButton("Sylinder (rundt emne)", &t, 0); ImGui::SameLine(); ImGui::RadioButton("Blokk", &t, 1);
       s.cyl = t == 0;
       ImGui::Checkbox("Vis emnet", &s.on);
       if (s.cyl) { numField("Diameter", s.d); numField("Innerdiameter (rør)", s.id, "0 for massivt emne."); numField("Lengde", s.l); numField("Z på forkanten", s.z, "Emnet går fra denne Z og bakover (minus)."); }
       else { numField("X fra", s.x0); numField("X til", s.x1); numField("Y fra", s.y0); numField("Y til", s.y1); numField("Z fra (bunn)", s.z0); numField("Z til (topp)", s.z1); }
+      bool hasSub = false;
+      if (sim && sim->m) for (auto& st : sim->m->steps) if (st.sp == 2) { hasSub = true; break; }
+      if (hasSub || s.subL != 0) {
+        ImGui::Separator();
+        ImGui::Checkbox("Andre spindel jobber på samme emne", &s.sub);
+        if (s.sub) {
+          numField("Avstand mellom nullpunktene", s.subL, "Z0 på andre spindel ligger så mange mm bak Z0 på hovedspindelen, målt langs delen. Er Z0 på andre spindel bakkanten av ferdig del, er dette delens lengde.");
+          numField("Vinkel ved overføring (C)", s.subC, "Hvor mye delen er dreid når den står i andre spindel. Vanligvis 0.");
+          ImGui::Checkbox("Speil Y på andre spindel", &s.subMir);
+        }
+      }
+      if (sim && sim->m && ImGui::Button("Foreslå fra programmet")) {
+        auto g = guessStock(*sim->m, &tdefs);
+        if (g.d > 0) { s.cyl = true; s.d = g.d; s.l = g.l; s.z = g.z; s.sub = g.hasSub; s.subL = g.subL; s.id = 0; }
+      }
+      if (ImGui::IsItemHovered()) ImGui::SetTooltip("Diameter fra første planing, forkant fra ilgangene, og avstanden til andre spindel ut fra boringer og planing.");
       if (!err.empty()) { ImGui::PushStyleColor(ImGuiCol_Text, TH.err); ImGui::TextWrapped("%s", err.c_str()); ImGui::PopStyleColor(); }
       if (ImGui::Button("Fjern emnet")) { cur()->stock.reset(); plotExtra(); saveSession(); close(); }
       ImGui::SameLine();
@@ -632,7 +652,7 @@ void App::dialogs() {
     }
   } else if (dlg == "about") {
     if (beginDlg("Om NC Editor", open, W)) {
-      ImGui::PushFont(fUiB, 0); ImGui::TextUnformatted("NC Editor 2.2"); ImGui::PopFont();
+      ImGui::PushFont(fUiB, 0); ImGui::TextUnformatted("NC Editor 2.3"); ImGui::PopFont();
       ImGui::TextWrapped("NC-editor med Macro B, simulering og tidsberegning for Mazak Integrex, DMG Mori NTX, Fanuc dreiebenk med C/Y og Mazak QuickTurn. Skrevet i C++ med Dear ImGui, GLFW og OpenGL.");
       ImGui::TextDisabled("Innstillinger og økt: %s", cfgDir.c_str());
       ImGui::TextDisabled("Grafikk: %s", plot.glInfo.c_str());

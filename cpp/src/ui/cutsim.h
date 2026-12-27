@@ -1,4 +1,4 @@
-// Skjærradius, kompensert bane (G41/G42) og materialfjerning for dreiing
+// Skjærradius og kompensert bane (G41/G42)
 #pragma once
 #include <array>
 #include <map>
@@ -15,6 +15,7 @@ struct ToolGeo {
   double r = 0;          // skjærradius (dreiing) eller verktøyradius (fres/bor)
   int kind = TK_EXT;
   bool known = false;    // radius funnet i kommentar eller tabell
+  int comp = 0;          // G41/G42: 0 finnes fra innkjøringen, 1 banen er konturen, 2 banen er verktøysenteret (bare slitasje)
   std::string src;       // "kommentar", "tabell" eller "standard"
 };
 // Tolker f.eks. "1.2 RAD. 80-DEG. DIAMOND", "R0.4", "NR0.8", "25. DIA. DRILL", "D10"
@@ -28,26 +29,3 @@ std::vector<ToolInfo> toolInfos(const nc::Machine& m, const nc::Analysis* a, con
 struct CompPath { int step0 = 0, step1 = 0; std::vector<float> p; std::vector<int> st; };  // p: x,y,z per punkt, st: steg per punkt
 std::vector<CompPath> compensate(const nc::Machine& m, const std::vector<ToolInfo>& tools);
 
-// Restmateriale for dreiing i (Z, radius). 1 = materiale.
-struct Material {
-  bool ok = false;
-  double z0 = 0, z1 = 0, cell = 0.2, rmax = 0, rin = 0;
-  int nz = 0, nr = 0;
-  std::vector<uint8_t> g;
-  int done = 0;   // antall steg som er tatt med
-  void init(double zFront, double len, double dOut, double dIn);
-  bool at(double z, double r) const;
-  void sweep(double za, double ra, double zb, double rb, double dz0, double dz1, double dr0, double dr1);
-  void apply(const nc::Machine& m, int step, const std::vector<ToolInfo>& tools);
-  bool rapidHit(const nc::Machine& m, int step) const;
-};
-// Hele programmet: ilgang gjennom restmateriale (stegindekser) og sjekkpunkter for visning
-struct MatRun {
-  Material start;
-  std::vector<int> hits;                    // ilgang gjennom materialet
-  std::vector<std::pair<int, std::shared_ptr<Material>>> ck;  // sjekkpunkter
-  std::vector<ToolInfo> tools;
-  int skipped = 0;                          // fresesteg som ikke er tatt med
-};
-std::shared_ptr<MatRun> runMaterial(const nc::Machine& m, const Material& start, const std::vector<ToolInfo>& tools);
-Material materialAt(const MatRun& run, const nc::Machine& m, int pos);

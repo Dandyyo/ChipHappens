@@ -1,7 +1,18 @@
-# NC Editor 2.2 (C++)
+# NC Editor 2.3 (C++)
 
 NC-editor for Mazak Integrex (SmoothAi), DMG Mori NTX, Fanuc dreiebenk med C/Y og Mazak QuickTurn med C/Y og bakdokke.
 Skrevet i C++17 med Dear ImGui, GLFW og OpenGL 3.3. Samme kode for Windows og Linux.
+
+## Nytt i 2.3
+
+- **Solid emne** (Plott → Solid emne): 3D-modell der dreiing, fresing og boring i alle retninger tar bort materiale på samme emne. Erstatter restmaterialet for dreiing fra 2.2. Emnet følger avspillingen, og «Snitt» viser det innvendige. Løse biter faller av.
+- **Andre spindel på samme emne:** operasjonene på spindel 2 fortsetter på emnet fra spindel 1. Avstanden mellom nullpunktene, vinkelen ved overføring og speiling settes under Emne. «Foreslå fra programmet» gjetter målene ut fra banen; kontroller dem.
+- **Verktøy i simuleringen:** liste over verktøyene i programmet med type og mål lest fra kommentarene (ISO-koder som CNMG 120408, holderkoder som PDJNL, «1.2 RAD. 55-DEG. DIAMOND», «D16 R1», «MGMN 300» osv.). Hvert verktøy kan justeres eller byttes mot et av 339 i katalogen, og egne verktøy kan lagres. Endringer huskes per verktøynavn og kommentar.
+- Dreieplaten stilles slik at den går klar av banen, og tegnes i plottet sammen med omrisset av freser og bor.
+- Gjenger skjæres som ekte skruelinjer, og G41/G42 tas med i det solide emnet. Programmet finner ut om banen er konturen eller fresens senter (slitasje); valget og radiusen i D-registeret kan settes per verktøy.
+- Simuleringen er målt mot fire åpne deler med CAD-modell, blant dem en frest del fra NIST (827-9999-904): over 99 % av flatene ligger innenfor 0,1 mm.
+- Rettet: `U` i G270–G276 på Integrex ble lest som C-akse og dreide konturen.
+- Kontroll av ilgang gjennom materialet på begge spindler, og av hals og holder når målene er oppgitt.
 
 ## Nytt i 2.2
 
@@ -27,9 +38,9 @@ Skrevet i C++17 med Dear ImGui, GLFW og OpenGL 3.3. Samme kode for Windows og Li
 - Overføring via mappe: maskinmapper på nettverk eller minnepinne, med navn etter O-nummer, filtype, linjeslutt (CRLF/LF) og tegnsett. Fanen «Maskiner» i sidepanelet viser filene i mappene og åpner dem med ett klikk.
 
 ## Kjøre
-- **Windows:** `NC-Editor-2.2.0-Windows.exe` er én fil uten installasjon. Krever OpenGL 3.3 (alle skjermkort fra de siste ti årene).
-- **Linux:** `NC-Editor-2.2.0-Linux.AppImage` (gjør den kjørbar). Kjører på distribusjoner med glibc 2.27 eller nyere (Ubuntu 18.04+, Debian 10+).
-  AppImage trenger libfuse2. Uten den: `./NC-Editor-2.2.0-Linux.AppImage --appimage-extract-and-run`, eller bruk `nceditor` fra kildekoden.
+- **Windows:** `NC-Editor-2.3.0-Windows.exe` er én fil uten installasjon. Krever OpenGL 3.3 (alle skjermkort fra de siste ti årene).
+- **Linux:** `NC-Editor-2.3.0-Linux.AppImage` (gjør den kjørbar). Kjører på distribusjoner med glibc 2.27 eller nyere (Ubuntu 18.04+, Debian 10+).
+  AppImage trenger libfuse2. Uten den: `./NC-Editor-2.3.0-Linux.AppImage --appimage-extract-and-run`, eller bruk `nceditor` fra kildekoden.
 - Fildialogene på Linux bruker zenity eller kdialog, som følger med vanlige skrivebord.
 
 Innstillinger og økt lagres i `%APPDATA%\NC Editor` (Windows) eller `~/.config/nc-editor` (Linux), alltid med trygg lagring (midlertidig fil som byttes inn).

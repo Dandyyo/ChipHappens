@@ -1,6 +1,7 @@
-// NC Editor 2.2: dreiemodell, verktøyradius, bretting, makro-feilsøker, kodesnutter, historikk og jobbinfo
+// NC Editor 2.3: solid emne, verktøy, bretting, makro-feilsøker, kodesnutter, historikk og jobbinfo
 #include <algorithm>
 #include <chrono>
+#include <thread>
 #include <cmath>
 #include <cstring>
 #include <ctime>
@@ -52,84 +53,376 @@ bool setupOnly(const std::string& l) {  // bare G-koder og N, ingen akser eller 
 }
 }  // namespace
 
-/* ---------- Dreiemodell og kompensert bane ---------- */
+/* ---------- Solid emne og kompensert bane ---------- */
+std::string App::solidStatus() const {
+  if (solidPending) return "Beregner emnet … " + std::to_string((int)(solidPending->progress * 100)) + " %";
+  if (O.matSim && sim && sim->m && !solidRun) { const Document* d = nullptr; for (auto& x : docs) if (x->id == sim->docId) d = x.get(); if (!d || !d->stock || !d->stock->on) return "Solid emne: legg inn emnet under Plott → Emne"; }
+  return "";
+}
 void App::cutUpdate() {
+  // ferdig beregning i bakgrunnen
+  if (solidPending && solidPending->done) {
+    if (!solidPending->cancel) {
+      solidRun = solidPending;
+      matHits.clear(); matHits.insert(solidRun->hits.begin(), solidRun->hits.end());
+      bodyHits.clear(); bodyHits.insert(solidRun->bodyHits.begin(), solidRun->bodyHits.end());
+      matMs = solidRun->ms;
+      plot.setSolid(solidRun);
+    }
+    solidPending.reset();
+  }
   Document* d = nullptr;
   if (sim && sim->m) for (auto& x : docs) if (x->id == sim->docId) d = x.get();
   if (!sim || !sim->m || !d) {
-    if (!cutKey.empty()) { cutKey.clear(); tinfo.clear(); matRun.reset(); matHits.clear(); plot.comp.clear(); plot.setMaterial(nullptr); }
+    if (!cutKey.empty()) {
+      cutKey.clear(); tinfo.clear(); matHits.clear(); bodyHits.clear(); plot.comp.clear(); plot.tools.clear();
+      if (solidPending) solidPending->cancel = true;
+      solidPending.reset(); solidRun.reset(); plot.setSolid(nullptr);
+    }
     return;
   }
-  json k = {(uintptr_t)sim.get(), O.matSim, O.showComp, O.toolR};
-  if (d->stock) { auto& s = *d->stock; k.push_back({s.on, s.cyl, s.d, s.id, s.l, s.z}); }
+  json k = {(uintptr_t)sim.get(), O.matSim, O.showComp, toolsRev, O.solidFine};
+  if (d->stock) { auto& s = *d->stock; k.push_back({s.on, s.cyl, s.d, s.id, s.l, s.z, s.x0, s.x1, s.y0, s.y1, s.z0, s.z1, s.sub, s.subL, s.subC, s.subMir}); }
   std::string key = k.dump();
   if (key == cutKey) return;
   cutKey = key;
+  tdefs = toolDefs(*sim->m, sim->ana.get(), O.toolR, O.tools, &tnames, &ttexts);
   tinfo = toolInfos(*sim->m, sim->ana.get(), O.toolR);
-  plot.comp = O.showComp ? compensate(*sim->m, tinfo) : std::vector<CompPath>{};
+  for (size_t i = 0; i < tinfo.size() && i < tdefs.size(); i++) { if (tdefs[i].src > 0) { tinfo[i].geo.r = compRadius(tdefs[i]); tinfo[i].geo.known = true; } tinfo[i].geo.comp = tdefs[i].comp; }
+  auto cps = compensate(*sim->m, tinfo);
+  plot.comp = O.showComp ? cps : std::vector<CompPath>{};
   plot.showComp = O.showComp;
-  matRun.reset(); matHits.clear(); matMs = 0;
-  if (O.matSim && d->stock && d->stock->on && d->stock->cyl && d->stock->d > 0 && d->stock->l > 0) {
-    Material st;
-    st.init(d->stock->z, d->stock->l, d->stock->d, d->stock->id);
-    double t0 = msNow();
-    matRun = runMaterial(*sim->m, st, tinfo);
-    matMs = msNow() - t0;
-    matHits.insert(matRun->hits.begin(), matRun->hits.end());
-  }
-  plot.setMaterial(matActive() ? matRun : nullptr);
+  plot.tools = tdefs;
+  if (solidPending) solidPending->cancel = true;
+  solidPending.reset();
+  // ved endring av verktøy vises det gamle emnet til det nye er klart
+  bool want = O.matSim && d->stock && d->stock->on;
+  if (!want || !solidRun || solidSim != sim.get()) { solidRun.reset(); matHits.clear(); bodyHits.clear(); matMs = 0; plot.setSolid(nullptr); }
+  for (auto& v : plot.vs) v.dirty = true;
+  if (!O.matSim || !d->stock || !d->stock->on) return;
+  auto run = std::make_shared<SolidRun>();
+  run->defs = tdefs;
+  run->comp = std::move(cps);
+  const Stock& st = *d->stock;
+  run->xf.on = st.sub; run->xf.L = st.subL; run->xf.C = st.subC; run->xf.mirY = st.subMir;
+  if (st.cyl) run->start.initCyl(st.z, st.l, st.d, st.id, O.solidFine);
+  else run->start.initBox(st.x0, st.x1, st.y0, st.y1, st.z0, st.z1, O.solidFine);
+  if (!run->start.ok) { solidRun.reset(); matHits.clear(); bodyHits.clear(); plot.setSolid(nullptr); return; }
+  solidPending = run; solidSim = sim.get();
+  auto s = sim;
+  std::thread([s, run] { runSolid(*run, *s->m); }).detach();
 }
 
-void App::toolRDlg() {
-  bool open = dlgState.value("_o", true);
-  dlgState["_o"] = false;
-  if (open) ImGui::OpenPopup("Verktøyradius");
-  ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-  ImGui::SetNextWindowSize(ImVec2(760 * scale, 560 * scale), ImGuiCond_Appearing);
-  if (!ImGui::BeginPopupModal("Verktøyradius", nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
-  ImGui::PushTextWrapPos(0);
-  ImGui::TextUnformatted("Skjærradius (dreiing) og verktøyradius (fres og bor) brukes til kompensert bane (G41/G42) og til restmaterialet. Radiusen leses fra verktøykommentaren, f.eks. «0.8 RAD.», «R0.4» eller «25. DIA. DRILL». Skriv inn en verdi for å overstyre.");
-  ImGui::PopTextWrapPos();
-  ImGui::Spacing();
-  static const char* KIND[5] = {"Utvendig", "Innvendig", "Stikk/spor", "Bor", "Fres"};
-  if (!sim) ImGui::TextDisabled("Ingen simulering ennå.");
-  bool ch = false;
-  if (sim && ImGui::BeginTable("tr", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerH, ImVec2(0, ImGui::GetContentRegionAvail().y - 44 * scale))) {
-    ImGui::TableSetupScrollFreeze(0, 1);
-    ImGui::TableSetupColumn("Verktøy", ImGuiTableColumnFlags_WidthFixed, 90 * scale);
-    ImGui::TableSetupColumn("Kommentar", ImGuiTableColumnFlags_WidthStretch);
-    ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 90 * scale);
-    ImGui::TableSetupColumn("Radius", ImGuiTableColumnFlags_WidthFixed, 110 * scale);
-    ImGui::TableSetupColumn("Kilde", ImGuiTableColumnFlags_WidthFixed, 90 * scale);
-    ImGui::TableHeadersRow();
+/* ---------- Verktøy i simuleringen ---------- */
+namespace {
+// Tegning av verktøyet: plate med holder, eller profil av fres/bor
+void drawTool(ImDrawList* dl, ImVec2 a, ImVec2 b, const ToolDef& d, const TurnShape* sh, float scale) {
+  ImU32 bg = TH.dark ? IM_COL32(30, 34, 40, 255) : IM_COL32(246, 248, 250, 255), body = TH.dark ? IM_COL32(96, 106, 120, 255) : IM_COL32(178, 188, 200, 255), cut = IM_COL32(226, 178, 60, 255), ln = TH.dark ? IM_COL32(220, 226, 234, 255) : IM_COL32(40, 48, 58, 255);
+  dl->AddRectFilled(a, b, bg, 4 * scale);
+  dl->AddRect(a, b, TH.ln, 4 * scale);
+  dl->PushClipRect(a, b, true);
+  float W = b.x - a.x, H = b.y - a.y;
+  using P2 = std::array<double, 2>;
+  if (d.turning()) {
+    std::vector<P2> poly;
+    double cz = 0, cr = 0;
+    if (sh && !sh->poly.empty()) { poly = sh->poly; cz = sh->cz; cr = sh->cr; }
+    else if (d.kind == ToolDef::GROOVE) { double w = d.w > 0 ? d.w : 3, l = d.lc > 0 ? d.lc : 12; poly = {{-w / 2, 0}, {w / 2, 0}, {w / 2, l}, {-w / 2, l}}; }
+    else { double ang = std::max(10.0, std::min(170.0, d.ang)) * PI / 180; poly = insertPoly(d, PI / 4, -ang / 2, ang, cz, cr); }
+    double z0 = 1e30, z1 = -1e30, r0 = 1e30, r1 = -1e30;
+    for (auto& p : poly) { z0 = std::min(z0, p[0]); z1 = std::max(z1, p[0]); r0 = std::min(r0, p[1]); r1 = std::max(r1, p[1]); }
+    double s = std::min(W * 0.72 / std::max(1.0, z1 - z0), H * 0.72 / std::max(1.0, r1 - r0));
+    auto S = [&](double z, double r) { return ImVec2((float)(a.x + W / 2 + (z - (z0 + z1) / 2) * s), (float)(a.y + H / 2 - (r - (r0 + r1) / 2) * s)); };
+    std::vector<ImVec2> q;
+    for (auto& p : poly) q.push_back(S(p[0], p[1]));
+    dl->AddConvexPolyFilled(q.data(), (int)q.size(), cut);
+    dl->AddPolyline(q.data(), (int)q.size(), ln, ImDrawFlags_Closed, 1.5f * scale);
+    ImVec2 o = S(0, 0);  // programmert punkt
+    dl->AddLine(ImVec2(o.x - 6 * scale, o.y), ImVec2(o.x + 6 * scale, o.y), TH.acc, 1.5f * scale);
+    dl->AddLine(ImVec2(o.x, o.y - 6 * scale), ImVec2(o.x, o.y + 6 * scale), TH.acc, 1.5f * scale);
+    dl->AddText(ImVec2(a.x + 8 * scale, b.y - 20 * scale), TH.mut, sh ? "Slik den står i programmet (Z mot høyre)" : "Prinsippskisse");
+  } else if (d.round()) {
+    ToolProfile p = toolProfile(d);
+    double top = std::max(p.len, p.neckTo);
+    if (d.out > 0 && d.hd > 0) top = std::max(top, d.out + d.hd * 0.6); else top *= 1.35;
+    double wmax = std::max(p.R, d.out > 0 ? d.hd / 2 : 0);
+    double s = std::min(H * 0.42 / wmax, W * 0.86 / top);
+    // liggende: spissen til venstre
+    auto S = [&](double ax, double r) { return ImVec2((float)(a.x + W * 0.07 + ax * s), (float)(a.y + H * 0.46 - r * s)); };
+    double nr = p.neckR > 0 ? p.neckR : p.R * (d.kind == ToolDef::FACE ? 0.6 : 1), nt = d.out > 0 && d.hd > 0 ? d.out : top;
+    dl->AddRectFilled(S(p.len, nr), S(nt, -nr), body);
+    if (d.out > 0 && d.hd > 0) dl->AddRectFilled(S(d.out, d.hd / 2), S(top, -d.hd / 2), TH.dark ? IM_COL32(70, 78, 90, 255) : IM_COL32(150, 160, 172, 255));
+    for (auto& g : p.cut) { ImVec2 q[4] = {S(g.a0, g.r0), S(g.a1, g.r1), S(g.a1, -g.r1), S(g.a0, -g.r0)}; dl->AddConvexPolyFilled(q, 4, cut); }
+    if (p.ball) {
+      std::vector<ImVec2> q;
+      double tm = std::acos(std::max(-1.0, std::min(1.0, (p.ballA - p.ballTop) / p.ballR)));  // fra spissen
+      for (int i = -24; i <= 24; i++) { double t = tm * i / 24; q.push_back(S(p.ballA - p.ballR * std::cos(t), p.ballR * std::sin(t))); }
+      dl->AddConvexPolyFilled(q.data(), (int)q.size(), cut);
+      dl->AddPolyline(q.data(), (int)q.size(), ln, 0, 1.5f * scale);
+    }
+    for (auto& g : p.cut) for (double sg : {1.0, -1.0}) dl->AddLine(S(g.a0, sg * g.r0), S(g.a1, sg * g.r1), ln, 1.5f * scale);
+    if (!p.cut.empty() && p.cut[0].r0 > 0 && !p.ball) dl->AddLine(S(p.cut[0].a0, p.cut[0].r0), S(p.cut[0].a0, -p.cut[0].r0), ln, 1.5f * scale);
+    dl->AddText(ImVec2(a.x + 8 * scale, b.y - 20 * scale), TH.mut, ("Skjærende lengde " + fmt(p.len, 1) + " mm" + (d.lc > 0 || p.neckR > 0 ? "" : " (standard)")).c_str());
+  }
+  dl->PopClipRect();
+}
+}  // namespace
+
+void App::toolWindow() {
+  if (!toolWin) return;
+  ImVec2 vp = ImGui::GetMainViewport()->Size;
+  ImGui::SetNextWindowSize(ImVec2(std::min(960 * scale, vp.x * 0.62f), std::min(620 * scale, vp.y * 0.72f)), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowPos(ImVec2(12 * scale, 150 * scale), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSizeConstraints(ImVec2(620 * scale, 360 * scale), ImVec2(4000, 4000));
+  if (!ImGui::Begin("Verktøy i simuleringen", &toolWin, ImGuiWindowFlags_NoCollapse)) { ImGui::End(); return; }
+  if (!sim || !sim->m || tdefs.size() != sim->m->tools.size() || tnames.size() != tdefs.size() || ttexts.size() != tdefs.size()) { ImGui::TextDisabled("Venter på simuleringen …"); ImGui::End(); return; }
+  const Machine& m = *sim->m;
+  // én rad per verktøy (navn + kommentar) som skjærer
+  struct Row { std::string key; int ti; };
+  std::vector<Row> rows;
+  {
+    std::set<int> used;
+    for (auto& s : m.steps) if (s.t > 0 && !s.ref && s.ti >= 0) used.insert(s.ti);
     std::set<std::string> seen;
-    for (auto& t : tinfo) {
-      if (!seen.insert(t.name).second) continue;
+    for (int i : used) if (i < (int)tdefs.size()) { std::string k = toolKey(tnames[i], ttexts[i]); if (seen.insert(k).second) rows.push_back({k, i}); }
+  }
+  if (rows.empty()) { ImGui::TextDisabled("Ingen verktøy med matebevegelser i programmet."); ImGui::End(); return; }
+  int curTi = plot.pos > 0 && plot.pos <= (int)m.steps.size() ? m.steps[plot.pos - 1].ti : -1;
+  std::string curKey = curTi >= 0 && curTi < (int)tdefs.size() ? toolKey(tnames[curTi], ttexts[curTi]) : "";
+  const Row* sel = nullptr;
+  for (auto& r : rows) if (r.key == toolSel) sel = &r;
+  if (!sel) { sel = &rows[0]; toolSel = sel->key; }
+  auto shapesOf = [&](const std::string& key) {
+    std::vector<const TurnShape*> v;
+    if (solidRun && solidSim == sim.get()) for (auto& s : solidRun->shapes) if (s.tool >= 0 && s.tool < (int)tdefs.size() && toolKey(tnames[s.tool], ttexts[s.tool]) == key) v.push_back(&s);
+    return v;
+  };
+  bool ch = false;
+  float RW = 350 * scale;
+  ImU32 warn = TH.dark ? IM_COL32(240, 180, 70, 255) : IM_COL32(170, 100, 0, 255);
+  ImGui::BeginChild("tl", ImVec2(ImGui::GetContentRegionAvail().x - RW - 8 * scale, 0));
+  float bh = ImGui::GetFrameHeightWithSpacing() + 4 * scale;
+  if (ImGui::BeginTable("tw", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_Resizable, ImVec2(0, ImGui::GetContentRegionAvail().y - bh))) {
+    ImGui::TableSetupScrollFreeze(0, 1);
+    ImGui::TableSetupColumn("Verktøy", ImGuiTableColumnFlags_WidthFixed, 74 * scale);
+    ImGui::TableSetupColumn("Kommentar", ImGuiTableColumnFlags_WidthStretch, 1.1f);
+    ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 84 * scale);
+    ImGui::TableSetupColumn("Mål", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+    ImGui::TableSetupColumn("Kilde", ImGuiTableColumnFlags_WidthFixed, 80 * scale);
+    ImGui::TableHeadersRow();
+    for (auto& r : rows) {
+      const ToolDef& t = tdefs[r.ti];
       ImGui::TableNextRow();
-      ImGui::PushID(t.name.c_str());
-      ImGui::TableNextColumn(); ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted(t.name.c_str());
-      ImGui::TableNextColumn(); ImGui::TextUnformatted(t.text.empty() ? "–" : t.text.c_str());
-      ImGui::TableNextColumn(); ImGui::TextUnformatted(KIND[std::max(0, std::min(4, t.geo.kind))]);
+      ImGui::PushID(r.key.c_str());
       ImGui::TableNextColumn();
-      auto it = O.toolR.find(t.name);
-      std::string v = it != O.toolR.end() ? fmt(it->second, 3) : "";
-      ImGui::SetNextItemWidth(-1);
-      if (ImGui::InputTextWithHint("##r", fmt(t.geo.r, 3).c_str(), &v, ImGuiInputTextFlags_EnterReturnsTrue) || ImGui::IsItemDeactivatedAfterEdit()) {
-        double x = parseNum(v);
-        if (trim(v).empty() || isNil(x) || x <= 0) O.toolR.erase(t.name); else O.toolR[t.name] = x;
-        ch = true;
+      if (ImGui::Selectable(tnames[r.ti].c_str(), r.key == toolSel, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick)) {
+        toolSel = r.key;
+        if (ImGui::IsMouseDoubleClicked(0)) for (auto& d : docs) if (d->id == m.tools[r.ti].doc) gotoLine(m.tools[r.ti].line, d.get());
       }
+      if (r.key == curKey) ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, (TH.acc & 0x00ffffff) | 0x30000000);
+      ImGui::TableNextColumn(); ImGui::TextUnformatted(ttexts[r.ti].empty() ? "–" : ttexts[r.ti].c_str());
+      ImGui::TableNextColumn(); ImGui::TextUnformatted(toolKindName(t.kind));
+      ImGui::TableNextColumn(); ImGui::TextUnformatted(toolSummary(t).c_str());
       ImGui::TableNextColumn();
-      ImGui::TextDisabled("%s", t.geo.src.c_str());
+      if (t.src == 2) ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(TH.acc), "valgt");
+      else if (t.src == 1) ImGui::TextDisabled("kommentar");
+      else ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(warn), t.kind == ToolDef::UNKNOWN ? "ukjent" : "gjettet");
       ImGui::PopID();
     }
     ImGui::EndTable();
   }
-  if (ch) { saveSettings(); cutUpdate(); }
-  if (ImGui::Button("Nullstill alle")) { O.toolR.clear(); saveSettings(); cutUpdate(); }
-  ImGui::SameLine(ImGui::GetContentRegionAvail().x - 60 * scale);
-  if (ImGui::Button("Lukk", ImVec2(70 * scale, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) { ImGui::CloseCurrentPopup(); dlg.clear(); }
-  ImGui::EndPopup();
+  if (ImGui::Button("Nullstill alle")) { for (auto& r : rows) { O.tools.erase(r.key); O.toolR.erase(tnames[r.ti]); } ch = true; }
+  ImGui::SetItemTooltip("Bruk målene fra kommentarene for alle verktøy i dette programmet");
+  ImGui::SameLine();
+  { std::string st = solidStatus(); if (!st.empty()) ImGui::TextDisabled("%s", st.c_str()); else if (!O.matSim) ImGui::TextDisabled("Slå på «Solid emne» for å se virkningen."); else ImGui::TextDisabled("Dobbeltklikk for å gå til linjen"); }
+  ImGui::EndChild();
+  ImGui::SameLine(0, 8 * scale);
+  ImGui::BeginChild("te", ImVec2(0, 0), ImGuiChildFlags_Borders);
+  int ti = sel->ti;
+  std::string key = sel->key, name = tnames[ti], text = ttexts[ti];
+  ToolDef d = tdefs[ti];
+  auto apply = [&](ToolDef nd) { nd.src = 2; nd.known = true; O.tools[key] = std::move(nd); ch = true; };
+  ImGui::TextUnformatted(name.c_str());
+  ImGui::SameLine(); ImGui::TextDisabled("%s", text.c_str());
+  auto shs = shapesOf(key);
+  ImVec2 a = ImGui::GetCursorScreenPos(), sz(ImGui::GetContentRegionAvail().x, 150 * scale);
+  ImGui::Dummy(sz);
+  drawTool(ImGui::GetWindowDrawList(), a, ImVec2(a.x + sz.x, a.y + sz.y), d, shs.empty() ? nullptr : shs[0], scale);
+  if (ImGui::Button("Bytt fra katalogen …", ImVec2(-1, 0))) { toolFind.clear(); ImGui::OpenPopup("tcat"); }
+  if (toolCat) { toolCat = false; ImGui::OpenPopup("tcat"); }
+  ImGui::SetNextWindowSize(ImVec2(380 * scale, 430 * scale));
+  if (ImGui::BeginPopup("tcat")) {
+    ImGui::SetNextItemWidth(-1);
+    if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+    ImGui::InputTextWithHint("##f", "Søk, f.eks. «dnmg 08», «torus 16» eller «lollipop»", &toolFind);
+    ImGui::BeginChild("cl");
+    std::vector<std::string> ws;
+    { std::string u = upper(toolFind), w; for (char c : u + " ") { if (c == ' ') { if (!w.empty()) ws.push_back(w); w.clear(); } else w += c; } }
+    auto match = [&](const std::string& n) { std::string u = upper(n); for (auto& w : ws) if (u.find(w) == std::string::npos) return false; return true; };
+    auto pick = [&](const ToolDef& c) { ToolDef n = c; n.hd = d.hd; n.out = d.out; n.comp = d.comp; if (n.kind == ToolDef::GROOVE) n.ref = d.ref; apply(n); ImGui::CloseCurrentPopup(); };
+    if (!O.myTools.empty() && ImGui::TreeNodeEx("Mine verktøy", ImGuiTreeNodeFlags_DefaultOpen)) {
+      for (size_t i = 0; i < O.myTools.size(); i++) {
+        if (!match("MINE " + O.myTools[i].name)) continue;
+        ImGui::PushID((int)i);
+        ImGui::SetNextItemAllowOverlap();
+        if (ImGui::Selectable(O.myTools[i].name.c_str())) pick(O.myTools[i]);
+        ImGui::SameLine(ImGui::GetContentRegionAvail().x - 20 * scale);
+        bool del = ImGui::SmallButton("x");
+        ImGui::SetItemTooltip("Fjern fra mine verktøy");
+        ImGui::PopID();
+        if (del) { O.myTools.erase(O.myTools.begin() + (long)i); saveSettings(); break; }
+      }
+      ImGui::TreePop();
+    }
+    const auto& cat = toolCatalog();
+    for (size_t i = 0; i < cat.size();) {
+      size_t j = i;
+      int hit = 0;
+      while (j < cat.size() && cat[j].group == cat[i].group) { hit += match(cat[j].group + " " + cat[j].name); j++; }
+      if (hit) {
+        if (!ws.empty()) ImGui::SetNextItemOpen(true);
+        if (ImGui::TreeNode(cat[i].group.c_str())) {
+          for (size_t k = i; k < j; k++) if (match(cat[k].group + " " + cat[k].name)) if (ImGui::Selectable(cat[k].name.c_str(), d.name == cat[k].name)) pick(cat[k].def);
+          ImGui::TreePop();
+        }
+      }
+      i = j;
+    }
+    ImGui::EndChild();
+    ImGui::EndPopup();
+  }
+  // felter
+  float lw = 150 * scale;
+  auto label = [&](const char* l, const char* tip) { ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted(l); if (tip) ImGui::SetItemTooltip("%s", tip); ImGui::SameLine(lw); ImGui::SetNextItemWidth(-1); };
+  auto field = [&](const char* l, const char* hint, double v, double lo, double hi, const char* tip, const std::function<void(ToolDef&, double)>& set) {
+    ImGui::PushID(l);
+    ImGui::PushID(key.c_str());
+    label(l, tip);
+    std::string s = v > 0 ? fmt(v, 3) : "";
+    bool e = ImGui::InputTextWithHint("##v", hint, &s, ImGuiInputTextFlags_EnterReturnsTrue);
+    if (e || ImGui::IsItemDeactivatedAfterEdit()) {
+      std::string t = trim(s);
+      for (char& c : t) if (c == ',') c = '.';
+      double x = t.empty() ? 0 : parseNum(t);
+      if (!isNil(x) && (t.empty() || (x >= lo && x <= hi)) && std::fabs(x - v) > 1e-9) { ToolDef n = d; set(n, x); apply(n); }
+    }
+    ImGui::PopID(); ImGui::PopID();
+  };
+  label("Type", nullptr);
+  if (ImGui::BeginCombo("##k", toolKindName(d.kind))) {
+    for (int k = 0; k < ToolDef::UNKNOWN; k++) if (ImGui::Selectable(toolKindName(k), k == d.kind) && k != d.kind) {
+      ToolDef n; n.kind = k; n.hd = d.hd; n.out = d.out;
+      ToolDef probe; probe.kind = k;
+      n.R = probe.round() ? (d.round() ? d.R : 5) : (d.turning() ? d.R : 0.4);
+      n.ang = k == ToolDef::DRILL ? 118 : k == ToolDef::SPOT || k == ToolDef::CHAMFER ? 90 : k == ToolDef::THREAD ? 60 : 80;
+      if (k == ToolDef::TURN) n.shape = 'C';
+      if (k == ToolDef::FACE) n.kr = 45;
+      apply(n);
+    }
+    ImGui::EndCombo();
+  }
+  auto dia = [&] { field("Diameter", "", 2 * d.R, 0.02, 800, nullptr, [](ToolDef& n, double x) { if (x > 0) n.R = x / 2; n.name.clear(); }); };
+  auto len = [&](const char* l, const char* tip) { field(l, "standard", d.lc, 0.05, 1000, tip, [](ToolDef& n, double x) { n.lc = x; }); };
+  switch (d.kind) {
+    case ToolDef::TURN: {
+      label("Plateform", "Formbokstaven i ISO-koden");
+      static const std::pair<char, const char*> F[] = {{'C', "C  rombe 80°"}, {'W', "W  trigon 80°"}, {'D', "D  rombe 55°"}, {'V', "V  rombe 35°"}, {'T', "T  trekant 60°"}, {'S', "S  firkant 90°"}, {'E', "E  rombe 75°"}, {'K', "K  parallellogram 55°"}, {'R', "R  rund"}};
+      const char* fn = "Egen vinkel";
+      for (auto& f : F) if (f.first == d.shape) fn = f.second;
+      if (ImGui::BeginCombo("##s", fn)) {
+        for (auto& f : F) if (ImGui::Selectable(f.second, f.first == d.shape) && f.first != d.shape) { ToolDef n = d; n.shape = f.first; n.ang = insertAngle(f.first); n.name.clear(); if (f.first == 'R') { if (n.ic <= 0) n.ic = 12; n.R = n.ic / 2; } else if (d.shape == 'R') n.R = 0.8; apply(n); }
+        if (ImGui::Selectable("Egen vinkel", !d.shape)) { ToolDef n = d; n.shape = 0; n.name.clear(); apply(n); }
+        ImGui::EndCombo();
+      }
+      if (d.shape == 'R') field("Platediameter", "", d.ic, 1, 60, nullptr, [](ToolDef& n, double x) { if (x > 0) { n.ic = x; n.R = x / 2; } n.name.clear(); });
+      else {
+        field("Neseradius", "", d.R, 0.01, 30, nullptr, [](ToolDef& n, double x) { if (x > 0) n.R = x; n.name.clear(); });
+        if (!d.shape) field("Platevinkel", "", d.ang, 10, 170, nullptr, [](ToolDef& n, double x) { if (x > 0) n.ang = x; });
+        field("Innskrevet sirkel", "ukjent", d.ic, 2, 60, "9.525 for plater med 09/11/16, 12.7 for 12/15/22/08. Uten verdi regnes platen som stor nok.", [](ToolDef& n, double x) { n.ic = x; n.name.clear(); });
+        if (d.ic > 0 && d.shape) { ImGui::SetCursorPosX(ImGui::GetCursorPosX() + lw - ImGui::GetStyle().WindowPadding.x); ImGui::TextDisabled("skjærlengde %s mm", fmt(insertEdge(d.shape, d.ic), 1).c_str()); }
+        field("Innstillingsvinkel κ", "fra banen", d.kr, 20, 160, "Vinkelen på holderen: 95 for PCLNR, 93 for PDJNR og SVJBR, 72.5 for SVVBN, 107.5 for SDQCR.\nTom: stillingen finnes ut fra banen. På B-akse varierer vinkelen, så la feltet stå tomt der.", [](ToolDef& n, double x) { n.kr = x; });
+      }
+      break;
+    }
+    case ToolDef::GROOVE: {
+      field("Bredde", !shs.empty() && shs[0]->w > 0 ? ("fra banen: " + fmt(shs[0]->w, 2)).c_str() : "fra banen", d.w, 0.1, 100, nullptr, [](ToolDef& n, double x) { n.w = x; n.name.clear(); });
+      field("Hjørneradius", "", d.R, 0.01, 30, nullptr, [](ToolDef& n, double x) { if (x > 0) n.R = x; n.name.clear(); });
+      len("Stikkdybde", "Hvor dypt verktøyet kan stikke");
+      label("Programmert punkt", "Hvilket hjørne nullpunktet på verktøyet er satt til");
+      const char* RN[] = {"Midt på platen", "Venstre / ytre hjørne", "Høyre / indre hjørne"};
+      int r = d.ref;
+      if (ImGui::Combo("##r", &r, RN, 3) && r != d.ref) { ToolDef n = d; n.ref = r; apply(n); }
+      break;
+    }
+    case ToolDef::THREAD: field("Profilvinkel", "", d.ang, 10, 120, nullptr, [](ToolDef& n, double x) { if (x > 0) n.ang = x; n.name.clear(); }); break;
+    case ToolDef::DRILL: case ToolDef::SPOT: case ToolDef::CHAMFER:
+      dia();
+      field("Spissvinkel", "", d.ang, 20, 180, "118 for HSS, 140 for hardmetall og 180 for vendeskjærbor (flat bunn)", [](ToolDef& n, double x) { if (x > 0) n.ang = x; n.name.clear(); });
+      if (d.kind == ToolDef::CHAMFER) field("Spissdiameter", "0", d.tip, 0.01, 200, nullptr, [](ToolDef& n, double x) { n.tip = x; n.name.clear(); });
+      len("Skjærlengde", nullptr);
+      break;
+    case ToolDef::ENDMILL: dia(); field("Hjørneradius", "skarp", d.cr, 0.01, 200, nullptr, [](ToolDef& n, double x) { n.cr = x; n.name.clear(); }); len("Skjærlengde", "Standard følger DIN 6527 L"); break;
+    case ToolDef::FACE: dia(); field("Innstillingsvinkel κ", "45", d.kr, 10, 90, nullptr, [](ToolDef& n, double x) { n.kr = x; n.name.clear(); }); len("Største ap", nullptr); break;
+    case ToolDef::TSLOT: dia(); field("Bredde", "standard", d.w, 0.1, 100, nullptr, [](ToolDef& n, double x) { n.w = x; n.name.clear(); }); field("Hjørneradius", "skarp", d.cr, 0.01, 50, nullptr, [](ToolDef& n, double x) { n.cr = x; }); break;
+    case ToolDef::UNKNOWN: ImGui::TextWrapped("Kommentaren sier ikke hva slags verktøy dette er. Velg type eller hent det fra katalogen."); break;
+    case ToolDef::LOLLI: dia(); break;
+    default: dia(); len("Skjærlengde", nullptr);
+  }
+  if (d.kind == ToolDef::LOLLI || d.kind == ToolDef::TSLOT) field("Halsdiameter", "standard", d.neck, 0.1, 400, "Når halsdiameteren er oppgitt, kontrolleres den mot materialet", [](ToolDef& n, double x) { n.neck = x; });
+  if (d.kind >= ToolDef::CHAMFER && d.kind < ToolDef::UNKNOWN && d.kind != ToolDef::TAP && d.kind != ToolDef::REAM) {
+    label("Banen ved G41/G42", "Automatisk ser på innkjøringene i hele programmet: er de fleste kortere enn radiusen, er banen fresens senter og G41/G42 bare slitasje");
+    const char* CN[] = {"Automatisk", "Konturen (full radius)", "Fresens senter (slitasje)"};
+    int c = d.comp;
+    if (ImGui::Combo("##c", &c, CN, 3) && c != d.comp) { ToolDef n = d; n.comp = c; apply(n); }
+    if (d.comp != 2) field("Radius i D-register", fmt(compRadius(d), 3).c_str(), d.dr, 0.001, 500, "Radiusen maskinen flytter banen med ved G41/G42. Tom: verktøyets radius.", [](ToolDef& n, double x) { n.dr = x; });
+  }
+  if (d.round()) {
+    field("Holderdiameter", "ingen kontroll", d.hd, 1, 500, "Oppgi både holderdiameter og utstikk for å kontrollere holderen mot materialet", [](ToolDef& n, double x) { n.hd = x; });
+    field("Utstikk", "spiss til holder", d.out, 1, 2000, nullptr, [](ToolDef& n, double x) { n.out = x; });
+  }
+  // passer platen til banen?
+  double worst = 0;
+  for (auto* s : shs) worst = std::max(worst, s->gouge);
+  if (d.kind == ToolDef::TURN && worst > 0.5) {
+    ImGui::PushStyleColor(ImGuiCol_Text, warn);
+    ImGui::TextWrapped("Platen går ikke klar av konturen på %s mm av banen. Kontroller plateform og innstillingsvinkel.", fmt(worst, 1).c_str());
+    ImGui::PopStyleColor();
+  }
+  int bh2 = 0;
+  for (int i : bodyHits) if (i < (int)m.steps.size() && m.steps[i].ti >= 0 && m.steps[i].ti < (int)tdefs.size() && toolKey(tnames[m.steps[i].ti], ttexts[m.steps[i].ti]) == key) { if (!bh2) bh2 = m.steps[i].line + 1; }
+  if (bh2) { ImGui::PushStyleColor(ImGuiCol_Text, warn); ImGui::TextWrapped("Halsen eller holderen går inn i materialet, første gang på linje %d.", bh2); ImGui::PopStyleColor(); }
+  ImGui::Spacing();
+  bool ov = O.tools.count(key) || O.toolR.count(name);
+  ImGui::BeginDisabled(!ov);
+  if (ImGui::Button("Bruk kommentaren")) { O.tools.erase(key); O.toolR.erase(name); ch = true; }
+  ImGui::EndDisabled();
+  if (!text.empty()) {
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!ov);
+    if (ImGui::Button("Bruk på like")) { for (auto& r : rows) if (ttexts[r.ti] == text) { ToolDef n = d; n.src = 2; O.tools[r.key] = n; } ch = true; }
+    ImGui::SetItemTooltip("Bruk de samme målene på alle verktøy med samme kommentar");
+    ImGui::EndDisabled();
+  }
+  ImGui::BeginDisabled(d.kind == ToolDef::UNKNOWN);
+  if (ImGui::Button("Lagre i mine verktøy …")) { toolMyName = d.name.empty() ? std::string(toolKindName(d.kind)) + " " + toolSummary(d) : d.name; ImGui::OpenPopup("tmy"); }
+  ImGui::EndDisabled();
+  if (ImGui::BeginPopup("tmy")) {
+    ImGui::TextUnformatted("Navn i katalogen");
+    ImGui::SetNextItemWidth(280 * scale);
+    bool ok = ImGui::InputText("##n", &toolMyName, ImGuiInputTextFlags_EnterReturnsTrue);
+    ok |= ImGui::Button("Lagre");
+    if (ok && !trim(toolMyName).empty()) {
+      ToolDef n = d; n.name = trim(toolMyName); n.src = 2; n.known = true;
+      bool rep = false;
+      for (auto& x : O.myTools) if (x.name == n.name) { x = n; rep = true; }
+      if (!rep) O.myTools.push_back(n);
+      saveSettings(); ImGui::CloseCurrentPopup(); msg("Lagret i mine verktøy: " + n.name);
+    }
+    ImGui::EndPopup();
+  }
+  ImGui::EndChild();
+  ImGui::End();
+  if (ch) { toolsRev++; saveSettings(); cutUpdate(); }
 }
 
 /* ---------- Bretting per verktøy og program ---------- */

@@ -3,7 +3,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <chrono>
 #include <cstdio>
+#include <thread>
 #include <cstring>
 #include <cstdlib>
 
@@ -191,6 +193,7 @@ void App::frameUI() {
   if (ImGui::BeginPopup("snipm")) { ImGui::TextDisabled("Sett inn kodesnutt"); ImGui::Separator(); snipMenu(); ImGui::EndPopup(); }
   ImGui::End();
   debugger();
+  toolWindow();
   if (!testScript.empty()) runTest();
 }
 
@@ -258,7 +261,16 @@ void App::runTest() {
     else if (cmd == "calc") { calcQ = arg; }
     else if (cmd == "foldall") { cur()->text.foldAll(true); std::fprintf(stderr, "bretting: %zu områder\n", cur()->text.folds.size()); }
     else if (cmd == "unfoldall") { cur()->text.foldAll(false); }
-    else if (cmd == "matsim") { O.matSim = arg != "0"; cutUpdate(); std::fprintf(stderr, "restmateriale: %s, %zu treff, %.0f ms, %d fresesteg utelatt\n", matActive() ? "på" : "av", matHits.size(), matMs, matRun ? matRun->skipped : 0); }
+    else if (cmd == "matsim") {
+      O.matSim = arg != "0"; cutUpdate();
+      for (int k = 0; k < 600 && solidPending; k++) { std::this_thread::sleep_for(std::chrono::milliseconds(50)); cutUpdate(); }
+      std::fprintf(stderr, "solid emne: %s, %zu treff, %.0f ms, %d steg utelatt\n", matActive() ? "på" : "av", matHits.size(), matMs, solidRun ? solidRun->skipped : 0);
+    }
+    else if (cmd == "section") { O.section = arg != "0"; plot.section = O.section; for (auto& v : plot.vs) v.dirty = true; }
+    else if (cmd == "toolwin") { toolWin = true; toolSel.clear(); for (size_t i = 0; i < tnames.size(); i++) if (!arg.empty() && (tnames[i] + " " + ttexts[i]).find(arg) != std::string::npos) toolSel = toolKey(tnames[i], ttexts[i]); }
+    else if (cmd == "toolcat") { toolCat = true; toolFind = arg; }
+    else if (cmd == "toolset") { ToolDef d = toolDefFromText(arg); d.src = 2; O.tools[toolSel] = d; toolsRev++; cutUpdate(); }
+    else if (cmd == "guess") { if (sim && sim->m) { auto g = guessStock(*sim->m, &tdefs); Stock k; k.d = g.d; k.l = g.l; k.z = g.z; k.subL = g.subL; k.sub = g.hasSub; cur()->stock = k; plotExtra(); std::fprintf(stderr, "emne: d %.1f l %.1f z %.1f avstand %.1f\n", g.d, g.l, g.z, g.subL); } }
     else if (cmd == "comp") { O.showComp = arg != "0"; cutUpdate(); size_t n = 0; for (auto& c : plot.comp) n += c.st.size(); std::fprintf(stderr, "kompensert bane: %zu deler, %zu punkter\n", plot.comp.size(), n); }
     else if (cmd == "snip") { snipReq = true; }
     else if (cmd == "tools") { for (auto& t : tinfo) std::fprintf(stderr, "  %s r=%.3f type=%d %s [%s]\n", t.name.c_str(), t.geo.r, t.geo.kind, t.geo.src.c_str(), t.text.c_str()); }

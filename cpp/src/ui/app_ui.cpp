@@ -707,6 +707,15 @@ void App::plotPanel(float w, float h) {
   ImGui::SameLine(0, 8);
   if (ib(IC_MAXIMIZE_2, "Tilpass")) plot.fit();
   if (ib(IC_BOX, "Emne", d->stock.has_value())) openDlg("stock");
+  if (ib(IC_LAYERS, "Solid emne: ta bort materialet underveis", O.matSim)) {
+    O.matSim = !O.matSim;
+    if (O.matSim && !d->stock && sim && sim->m) {
+      auto g = guessStock(*sim->m, &tdefs);
+      if (g.d > 0) { Stock k; k.d = g.d; k.l = g.l; k.z = g.z; k.sub = g.hasSub; k.subL = g.subL; d->stock = k; plotExtra(); saveSession(); msg("Emnet er foreslått ut fra banen. Kontroller målene under Emne."); }
+    }
+    saveSettings(); cutUpdate();
+  }
+  if (ib(IC_COLUMNS_2, "Snitt gjennom emnet", O.section, O.matSim)) { O.section = !O.section; plot.section = O.section; for (auto& v : plot.vs) v.dirty = true; saveSettings(); }
   bool limOn = limOpt(d->ctl).has_value();
   if (ib(IC_SCAN, "Endebegrensninger", limOn)) openDlg("lim");
   if (ib(IC_ZAP, "Vis ilgang", O.rap)) { O.rap = !O.rap; plot.rap = O.rap; plot.refresh(); saveSettings(); }
@@ -728,6 +737,7 @@ void App::plotPanel(float w, float h) {
     for (int k = 0; k < 4; k++) if (ImGui::Selectable(CN[k], O.col == k)) { O.col = k; plot.col = k; plot.refresh(); saveSettings(); }
     ImGui::EndCombo();
   }
+  { std::string st = solidStatus(); if (!st.empty()) { ImGui::SameLine(); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", st.c_str()); } }
   // DRO og avspilling under plottet
   float droH = (ImGui::GetTextLineHeightWithSpacing() * 4 + ImGui::GetFrameHeightWithSpacing() * 2 + 20 * scale);
   float keyH = ImGui::GetTextLineHeightWithSpacing() + 4;

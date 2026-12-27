@@ -58,6 +58,15 @@ typedef unsigned int GLuint; typedef float GLfloat; typedef char GLchar; typedef
 #define GL_PACK_ALIGNMENT 0x0D05
 #define GL_VERSION 0x1F02
 #define GL_RENDERER 0x1F01
+#define GL_ELEMENT_ARRAY_BUFFER 0x8893
+#define GL_UNSIGNED_INT 0x1405
+#define GL_BYTE 0x1400
+#define GL_DEPTH_ATTACHMENT 0x8D00
+#define GL_DEPTH_COMPONENT24 0x81A6
+#define GL_DEPTH_BUFFER_BIT 0x00000100
+#define GL_LESS 0x0201
+#define GL_LEQUAL 0x0203
+#define GL_POLYGON_OFFSET_FILL 0x8037
 
 #define NCGL_FUNCS(X)                                                                                                  \
   X(void, GenBuffers, (GLsizei n, GLuint* b))                                                                          \
@@ -117,7 +126,13 @@ typedef unsigned int GLuint; typedef float GLfloat; typedef char GLchar; typedef
   X(void, ReadPixels, (GLint x, GLint y, GLsizei w, GLsizei h, GLenum f, GLenum t, void* p))                           \
   X(void, GetIntegerv, (GLenum p, GLint* v))                                                                           \
   X(void, PixelStorei, (GLenum p, GLint v))                                                                            \
-  X(const GLubyte*, GetString, (GLenum n))
+  X(const GLubyte*, GetString, (GLenum n))                                                                              \
+  X(void, DrawElements, (GLenum m, GLsizei c, GLenum t, const void* i))                                                \
+  X(void, DepthFunc, (GLenum f))                                                                                       \
+  X(void, DepthMask, (GLboolean f))                                                                                    \
+  X(void, ClearDepth, (double d))                                                                                      \
+  X(void, PolygonOffset, (GLfloat f, GLfloat u))                                                                       \
+  X(void, Uniform3f, (GLint l, GLfloat a, GLfloat b, GLfloat c))
 
 #define NCGL_DECL(R, N, A) typedef R(NCGL_API* PFN_ncgl##N) A; extern PFN_ncgl##N ncgl##N;
 NCGL_FUNCS(NCGL_DECL)
@@ -183,3 +198,9 @@ bool ncglLoad();  // etter at GL-konteksten er laget
 #define glGetIntegerv ncglGetIntegerv
 #define glPixelStorei ncglPixelStorei
 #define glGetString ncglGetString
+#define glDrawElements ncglDrawElements
+#define glDepthFunc ncglDepthFunc
+#define glDepthMask ncglDepthMask
+#define glClearDepth ncglClearDepth
+#define glPolygonOffset ncglPolygonOffset
+#define glUniform3f ncglUniform3f

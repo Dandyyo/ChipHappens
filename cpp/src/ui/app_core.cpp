@@ -74,6 +74,9 @@ void App::loadSettings() {
   B("matSim", O.matSim); B("showComp", O.showComp); B("spinCheck", O.spinCheck); D("arcTol", O.arcTol); S("dbgCond", O.dbgCond); B("dbgCondOn", O.dbgCondOn); I("histKeep", O.histKeep);
   O.arcTol = std::max(0.001, std::min(1.0, O.arcTol)); O.histKeep = std::max(5, std::min(500, O.histKeep));
   if (j.contains("toolR") && j["toolR"].is_object()) for (auto& [k, v] : j["toolR"].items()) if (v.is_number() && v.get<double>() > 0) O.toolR[k] = v;
+  if (j.contains("tools") && j["tools"].is_object()) for (auto& [k, v] : j["tools"].items()) { ToolDef d; if (toolFromJson(v, d)) O.tools[k] = d; }
+  if (j.contains("myTools") && j["myTools"].is_array()) for (auto& v : j["myTools"]) { ToolDef d; if (toolFromJson(v, d)) O.myTools.push_back(d); }
+  B("section", O.section); B("solidFine", O.solidFine);
   if (j.contains("snippets") && j["snippets"].is_array()) { O.snippets = json::array(); for (auto& v : j["snippets"]) if (v.is_object() && v.contains("name") && v["name"].is_string() && v.contains("text") && v["text"].is_string()) O.snippets.push_back({{"name", v["name"]}, {"ctl", v.contains("ctl") && v["ctl"].is_string() ? v["ctl"].get<std::string>() : ""}, {"text", v["text"]}}); }
   if (j.contains("watches") && j["watches"].is_array()) for (auto& v : j["watches"]) if (v.is_string()) O.watches.push_back(v);
   if (j.contains("dests") && j["dests"].is_array()) for (auto& v : j["dests"]) if (v.is_object()) {
@@ -101,7 +104,9 @@ void App::saveSettings() {
   json ds = json::array();
   for (auto& d : O.dests) ds.push_back({{"name", d.name}, {"dir", d.dir}, {"ext", d.ext}, {"nameMode", d.nameMode}, {"eol", d.eol}, {"enc", d.enc}, {"check", d.check}});
   j["dests"] = ds;
-  j["matSim"] = O.matSim; j["showComp"] = O.showComp; j["spinCheck"] = O.spinCheck; j["arcTol"] = O.arcTol; j["toolR"] = O.toolR;
+  j["matSim"] = O.matSim; j["showComp"] = O.showComp; j["spinCheck"] = O.spinCheck; j["arcTol"] = O.arcTol; j["toolR"] = O.toolR; j["tools"] = json::object(); for (auto& [k, v] : O.tools) j["tools"][k] = toolToJson(v);
+  j["myTools"] = json::array(); for (auto& v : O.myTools) j["myTools"].push_back(toolToJson(v));
+  j["section"] = O.section; j["solidFine"] = O.solidFine;
   if (O.snippets.is_array()) j["snippets"] = O.snippets;
   j["watches"] = O.watches; j["dbgCond"] = O.dbgCond; j["dbgCondOn"] = O.dbgCondOn; j["histKeep"] = O.histKeep;
   json tm = json::object();
@@ -117,7 +122,7 @@ void App::saveSession() {
     json x = {{"name", d->name}, {"path", d->path}, {"enc", d->enc}, {"eol", d->eol}, {"dirty", d->text.dirty()}, {"ctl", d->autoCtl ? json(nullptr) : json(d->ctl)}, {"bps", d->bps}};
     // uendrede filer på disk lastes på nytt; bare endrede og nye lagres med tekst
     if (d->path.empty() || d->text.dirty()) x["text"] = d->text.text("\n");
-    if (d->stock) { auto& s = *d->stock; x["stock"] = {{"on", s.on}, {"cyl", s.cyl}, {"d", s.d}, {"id", s.id}, {"l", s.l}, {"z", s.z}, {"x0", s.x0}, {"x1", s.x1}, {"y0", s.y0}, {"y1", s.y1}, {"z0", s.z0}, {"z1", s.z1}}; }
+    if (d->stock) { auto& s = *d->stock; x["stock"] = {{"on", s.on}, {"cyl", s.cyl}, {"d", s.d}, {"id", s.id}, {"l", s.l}, {"z", s.z}, {"x0", s.x0}, {"x1", s.x1}, {"y0", s.y0}, {"y1", s.y1}, {"z0", s.z0}, {"z1", s.z1}, {"sub", s.sub}, {"subL", s.subL}, {"subC", s.subC}, {"subMir", s.subMir}}; }
     ds.push_back(x);
   }
   j["docs"] = ds;
@@ -151,8 +156,10 @@ void App::loadSession() {
       if (x.contains("stock") && x["stock"].is_object()) {
         auto& s = x["stock"]; Stock k;
         k.on = s.value("on", true); k.cyl = s.value("cyl", true);
-        for (auto [n, p] : {std::pair<const char*, double*>{"d", &k.d}, {"id", &k.id}, {"l", &k.l}, {"z", &k.z}, {"x0", &k.x0}, {"x1", &k.x1}, {"y0", &k.y0}, {"y1", &k.y1}, {"z0", &k.z0}, {"z1", &k.z1}})
+        for (auto [n, p] : {std::pair<const char*, double*>{"d", &k.d}, {"id", &k.id}, {"l", &k.l}, {"z", &k.z}, {"x0", &k.x0}, {"x1", &k.x1}, {"y0", &k.y0}, {"y1", &k.y1}, {"z0", &k.z0}, {"z1", &k.z1}, {"subL", &k.subL}, {"subC", &k.subC}})
           if (s.contains(n) && s[n].is_number()) *p = s[n];
+        if (s.contains("sub") && s["sub"].is_boolean()) k.sub = s["sub"];
+        if (s.contains("subMir") && s["subMir"].is_boolean()) k.subMir = s["subMir"];
         d->stock = k;
       }
     } catch (...) { continue; }  // ødelagt oppføring i øktfilen
@@ -421,7 +428,7 @@ void App::ready() {
   tpos = (int)m->tl.size();
   setFlt(false);
   plotExtra();
-  plot.rap = O.rap; plot.col = O.col;
+  plot.rap = O.rap; plot.col = O.col; plot.section = O.section;
   plot.setMachine(m, true);
   if (newD) plot.fit();
   plot.setPos((int)m->steps.size());

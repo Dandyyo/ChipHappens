@@ -8,6 +8,7 @@
 
 #include "../engine/machine.h"
 #include "cutsim.h"
+#include "solid.h"
 #include "imgui.h"
 
 struct Stock {  // emne: sylinder langs Z eller blokk
@@ -15,12 +16,14 @@ struct Stock {  // emne: sylinder langs Z eller blokk
   bool cyl = true;
   double d = 0, id = 0, l = 0, z = 0;
   double x0 = 0, x1 = 0, y0 = 0, y1 = 0, z0 = 0, z1 = 0;
+  // andre spindel: Z0 der ligger subL bak Z0 på hovedspindelen
+  bool sub = true; double subL = 0, subC = 0; bool subMir = false;
 };
 struct PlotLim { bool x = false, y = false, m = false; double x0, x1, y0, y1; double xs = 2; double hm[3] = {0, 0, 0}; };
 
 class Plot {
  public:
-  struct View { std::string ax; float s = 1, x = 0, y = 0; bool fit = true; float lw = 0, lh = 0; int w = 0, h = 0; unsigned fbo = 0, tex = 0, msFbo = 0, msRb = 0; bool dirty = true; ImVec2 org; };
+  struct View { std::string ax; float s = 1, x = 0, y = 0; bool fit = true; float lw = 0, lh = 0; int w = 0, h = 0; unsigned fbo = 0, tex = 0, msFbo = 0, msRb = 0, msDepth = 0; bool dirty = true; ImVec2 org; };
   std::shared_ptr<nc::Machine> m;
   bool lathe = true;
   std::string mode = "4";
@@ -37,8 +40,14 @@ class Plot {
   std::optional<Stock> stock;
   std::vector<CompPath> comp;           // kompensert bane (G41/G42)
   bool showComp = true;
-  std::shared_ptr<MatRun> matRun;       // restmateriale for dreiing
-  void setMaterial(std::shared_ptr<MatRun> r) { matRun = r; matPos = -1; for (auto& v : vs) v.dirty = true; }
+  // solid emne (3D-modell av restmaterialet)
+  std::shared_ptr<SolidRun> solid;
+  bool showSolid = true, section = true;
+  void setSolid(std::shared_ptr<SolidRun> r);
+  bool solidReady() const { return solid && sCount > 0; }
+  std::vector<ToolDef> tools;           // geometrien til verktøyene (tegnes i gjeldende posisjon)
+  bool showTool = true;
+  int solidPos = -1;                    // posisjonen nettet gjelder for
   std::optional<PlotLim> lim;
   std::function<void(int step)> onPick;
   std::function<void(const std::string& txt)> onHover;
@@ -68,9 +77,15 @@ class Plot {
   void overlay(View& v, ImDrawList* dl, ImVec2 o);
   void grid(View& v, ImDrawList* dl, ImVec2 o);
   void drawStock(View& v, ImDrawList* dl, ImVec2 o);
-  bool drawMaterial(View& v, ImDrawList* dl, ImVec2 o);
-  int matPos = -1; unsigned matTex = 0; int matW = 0, matH = 0;
-  Material matCur;
+  // solid: GL og bakgrunnsjobb
+  struct MeshJob;
+  std::shared_ptr<MeshJob> job;
+  unsigned sProg = 0, sVao = 0, sVbo = 0, sNbo = 0, sEbo = 0;
+  int sCount = 0; double sR = 0, sZ0 = 0, sZ1 = 0;
+  void pollMesh();
+  void drawSolid(View& v);
+  int solidSp() const;
+  bool drawTool(View& v, ImDrawList* dl, ImVec2 o, const nc::Step& s, int si);
   void drawLim(View& v, ImDrawList* dl, ImVec2 o);
   bool pass(const nc::Step& s) const;
   void ensureFbo(View& v);

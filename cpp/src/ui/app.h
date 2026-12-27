@@ -53,6 +53,10 @@ struct Settings {
   bool matSim = true, showComp = true, spinCheck = true;
   double arcTol = 0.02;
   std::map<std::string, double> toolR;          // skjærradius per verktøynavn (overstyrer kommentaren)
+  ToolOver tools;                               // valgte verktøy per navn og kommentar (overstyrer kommentaren)
+  std::vector<ToolDef> myTools;                 // egne verktøy i katalogen
+  bool section = true;                          // snitt gjennom emnet i plan-visningene
+  bool solidFine = false;                       // finere oppløsning i solid emne
   json snippets;                                 // kodesnutter [{name, ctl, text}]
   std::vector<std::string> watches;              // makro-feilsøker
   std::string dbgCond;
@@ -210,9 +214,13 @@ struct App {
   std::string sheetPath, sheetPng; int sheetStage = 0;
   void openExternal(const std::string& path);
   // dreiemodell, kompensering og verktøyradius
-  std::vector<ToolInfo> tinfo; std::string cutKey; std::shared_ptr<MatRun> matRun; std::set<int> matHits; double matMs = 0;
-  void cutUpdate(); void toolRDlg();
-  bool matActive() const { return O.matSim && matRun && matRun->start.ok; }
+  std::vector<ToolInfo> tinfo; std::string cutKey; std::set<int> matHits; double matMs = 0;
+  std::shared_ptr<SolidRun> solidRun, solidPending;   // ferdig og under beregning
+  std::vector<ToolDef> tdefs; std::vector<std::string> tnames, ttexts;
+  std::set<int> bodyHits; const void* solidSim = nullptr;
+  void cutUpdate(); void toolWindow(); bool toolWin = false, toolCat = false; int toolsRev = 0; std::string toolSel, toolFind, toolMyName;
+  bool matActive() const { return O.matSim && solidRun && solidRun->start.ok; }
+  std::string solidStatus() const;
   // bretting
   void foldUpdate(Document* d);
   // makro-feilsøker

@@ -807,7 +807,8 @@ bool Machine::gcodes(const std::vector<int>& G, double* W, bool* has, bool* dec)
     if (H('C') && !noB) c = m.abs == 91 && !la ? abc[2] + Wv('C') : Wv('C');
     if (la && H('H') && !noB && !hasG(490)) c = abc[2] + Wv('H');
     double u = NIL;
-    if (ctl == "maz" && H('U')) u = m.abs == 91 ? abc[3] + Wv('U') : Wv('U');
+    bool lcyc = !opt.legacyTime && one >= 700 && one <= 760;  // U er kuttdybde/tillegg i G270–G276, ikke C2-aksen
+    if (ctl == "maz" && H('U') && !lcyc) u = m.abs == 91 ? abc[3] + Wv('U') : Wv('U');
     if (!isNil(c) || !isNil(u)) {
       if (isNil(c)) ci = 3; else if (isNil(u)) ci = 2; else ci = sp == 2 ? 3 : 2;
       if (!cm) { cm = true; cl = ang(); }

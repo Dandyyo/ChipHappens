@@ -327,11 +327,23 @@ void App::ribbon() {
     }
     if (big(IC_FILE_WARNING, "Simulerings-\nrapport", false, sim != nullptr)) openDlg("report");
     gEnd();
-    gBegin("Dreiing");
+    gBegin("Emne");
+    if (big(IC_BOX, "Solid\nemne", O.matSim, true, "Tar bort materialet etter hvert som verktøyene går: dreiing, fresing og boring på begge spindler. Ilgang kontrolleres mot materialet som er igjen.")) {
+      O.matSim = !O.matSim;
+      if (O.matSim && !cur()->stock && sim && sim->m) {  // foreslå emne ut fra banen
+        auto g = guessStock(*sim->m, &tdefs);
+        if (g.d > 0) { Stock k; k.d = g.d; k.l = g.l; k.z = g.z; k.sub = g.hasSub; k.subL = g.subL; cur()->stock = k; plotExtra(); saveSession(); msg("Emnet er foreslått ut fra banen. Kontroller målene under Emne."); }
+      }
+      saveSettings(); cutUpdate();
+    }
     col3Begin();
-    if (small(IC_LAYERS, "Restmateriale", O.matSim, true, "Vis materialet som er igjen etter dreiing (krever emne). Ilgang kontrolleres mot restmaterialet.")) { O.matSim = !O.matSim; saveSettings(); cutUpdate(); }
+    if (small(IC_SCAN, "Snitt", O.section, O.matSim, "Skjær emnet gjennom aksen i XY, ZX og YZ, så innvendige former vises")) { O.section = !O.section; plot.section = O.section; for (auto& v : plot.vs) v.dirty = true; saveSettings(); }
     if (small(IC_SPLINE, "Kompensert bane", O.showComp, true, "Vis senteret av skjærradien for G41/G42")) { O.showComp = !O.showComp; saveSettings(); cutUpdate(); }
-    if (small(IC_CIRCLE_DOT, "Verktøyradius …", false, true, "Skjærradius per verktøy")) openDlg("toolr");
+    if (small(IC_CIRCLE_DOT, "Verktøy …", toolWin, true, "Verktøyene i programmet: juster målene eller bytt mot et fra katalogen")) toolWin = !toolWin;
+    col3End();
+    col3Begin();
+    if (small(IC_GAUGE, "Fin oppløsning", O.solidFine, O.matSim, "Dobbelt så fin oppløsning i emnet. Bruker mer minne og tid.")) { O.solidFine = !O.solidFine; saveSettings(); cutUpdate(); }
+    if (small(IC_BOX, "Emne …", cur()->stock.has_value())) openDlg("stock");
     col3End();
     gEnd();
     gBegin("Bilde");
@@ -340,7 +352,7 @@ void App::ribbon() {
   } else if (R == "tools") {
     gBegin("Verktøy");
     if (big(IC_FILE_TEXT, "Oppsett-\nark", false, sim != nullptr, "Verktøyliste, nullpunkter, emne og tid. Skriv ut eller lagre.")) openDlg("sheet");
-    if (big(IC_CIRCLE_DOT, "Verktøy-\nradius", false, sim != nullptr, "Skjærradius for kompensering og restmateriale")) openDlg("toolr");
+    if (big(IC_CIRCLE_DOT, "Verktøy i\nsimulering", toolWin, sim != nullptr, "Verktøyene i programmet: juster målene eller bytt mot et fra katalogen")) toolWin = !toolWin;
     if (big(IC_ID_CARD, "Jobb-\ninfo", false, true, "Kunde, tegning, revisjon og merknad til oppsettarket")) openDlg("job");
     gEnd();
     gBegin("Tid");
@@ -498,6 +510,7 @@ bool App::stopHit(int t, std::string& why) {
     if (O.stopLim && s.lim) { why = "Utenfor endebegrensningen på linje " + std::to_string(line + 1); return true; }
     if (O.stopTool && i > 0 && s.ti != m.steps[i - 1].ti) { why = "Verktøyskifte på linje " + std::to_string(line + 1); return true; }
     if (O.stopZ && s.t == 0 && !s.ref && m.pts[s.b * 3 + 2] < O.stopZv - 1e-6) { why = "Ilgang under Z" + fmt(O.stopZv, 3) + " på linje " + std::to_string(line + 1); return true; }
+    if (O.stopStock && matActive() && bodyHits.count(i)) { why = "Hals eller holder i materialet på linje " + std::to_string(line + 1); return true; }
     if (O.stopStock && s.t == 0 && cd && cd->stock && cd->stock->on && (matActive() ? matHits.count(i) > 0 : rapidInStock(m, s, *cd->stock))) { why = std::string(matActive() ? "Ilgang gjennom restmaterialet" : "Ilgang gjennom råemnet") + " på linje " + std::to_string(line + 1); return true; }
   }
   return false;
@@ -528,6 +541,7 @@ void App::reportDlg() {
     for (int i = 0; i < (int)m.steps.size(); i++) {
       const Step& s = m.steps[i];
       if (s.lim) add(1, s.line, s.doc, std::string(s.lim & 1 ? "X" : "") + (s.lim == 3 ? " og " : "") + (s.lim & 2 ? "Y" : "") + " utenfor endebegrensningen");
+      if (d->stock && d->stock->on && matActive() && bodyHits.count(i)) add(2, s.line, s.doc, "Halsen eller holderen på verktøyet går inn i materialet");
       if (s.t == 0 && d->stock && d->stock->on && (matActive() ? matHits.count(i) > 0 : rapidInStock(m, s, *d->stock))) add(2, s.line, s.doc, matActive() ? "Ilgang går gjennom restmaterialet" : "Ilgang går gjennom råemnet (bortfrest materiale regnes ikke med)");
       if (O.stopZ && s.t == 0 && !s.ref && m.pts[s.b * 3 + 2] < O.stopZv - 1e-6) add(3, s.line, s.doc, "Ilgang til Z" + fmt(m.pts[s.b * 3 + 2], 3));
       if (s.t > 0 && s.t < 4 && s.len > 1e-6 && s.rate <= 0) add(4, s.line, s.doc, "Matebevegelse uten F eller turtall");
