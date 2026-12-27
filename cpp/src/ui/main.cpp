@@ -194,6 +194,7 @@ void App::frameUI() {
   ImGui::End();
   debugger();
   toolWindow();
+  modelWindow();
   if (!testScript.empty()) runTest();
 }
 
@@ -268,6 +269,16 @@ void App::runTest() {
     }
     else if (cmd == "section") { O.section = arg != "0"; plot.section = O.section; for (auto& v : plot.vs) v.dirty = true; }
     else if (cmd == "toolwin") { toolWin = true; toolSel.clear(); for (size_t i = 0; i < tnames.size(); i++) if (!arg.empty() && (tnames[i] + " " + ttexts[i]).find(arg) != std::string::npos) toolSel = toolKey(tnames[i], ttexts[i]); }
+    else if (cmd == "model") { modelWin = true; openModel(arg); }
+    else if (cmd == "fit") {
+      for (int k = 0; k < 1200 && fitJob && !fitJob->done; k++) std::this_thread::sleep_for(std::chrono::milliseconds(50));
+      modelUpdate(); auto& r = *cur()->model;
+      std::fprintf(stderr, "tilpasning: %.3f akse %d c %.2f z %.3f\n", fitScore, r.axis, r.c, r.z);
+    }
+    else if (cmd == "devwait") { static int k = 0; if (plot.devBusy() && k++ < 4000) { si--; wait = 1; std::this_thread::sleep_for(std::chrono::milliseconds(20)); return; } k = 0; auto& s = plot.dev; std::fprintf(stderr, "avvik: ok %d innen %.2f mer %.2f mindre %.2f maks %.3f %.3f linje %d\n", s.ok, 100 * s.in / std::max(1e-9, s.area), 100 * s.more / std::max(1e-9, s.area), 100 * s.less / std::max(1e-9, s.area), s.maxMore, s.maxLess, s.lineLess + 1); }
+    else if (cmd == "scol") setSolidCol(std::max(0, std::min(2, std::atoi(arg.c_str()))));
+    else if (cmd == "stl") exportStl(arg);
+    else if (cmd == "modelmove") { if (cur()->model) { cur()->model->z += std::atof(arg.c_str()); modelUpdate(); } }
     else if (cmd == "toolcat") { toolCat = true; toolFind = arg; }
     else if (cmd == "toolset") { ToolDef d = toolDefFromText(arg); d.src = 2; O.tools[toolSel] = d; toolsRev++; cutUpdate(); }
     else if (cmd == "guess") { if (sim && sim->m) { auto g = guessStock(*sim->m, &tdefs); Stock k; k.d = g.d; k.l = g.l; k.z = g.z; k.subL = g.subL; k.sub = g.hasSub; cur()->stock = k; plotExtra(); std::fprintf(stderr, "emne: d %.1f l %.1f z %.1f avstand %.1f\n", g.d, g.l, g.z, g.subL); } }

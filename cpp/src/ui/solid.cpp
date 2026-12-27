@@ -34,6 +34,7 @@ void Solid::initCyl(double zFront, double len, double dOut, double dIn, bool fin
   nZ = (int)std::ceil((len + 4 * dz) / dz);
   iv.assign((size_t)nT * nZ * K * 2, 0);
   n.assign((size_t)nT * nZ, 0);
+  tg.assign(iv.size(), 0); ct.assign(n.size(), 0);
   for (int j = 0; j < nZ; j++) {
     double zc = z0 + (j + 0.5) * dz;
     if (zc < zFront - len || zc > zFront) continue;
@@ -55,6 +56,7 @@ void Solid::initBox(double x0, double x1, double y0, double y1, double zb, doubl
   nZ = (int)std::ceil((len + 4 * dz) / dz);
   iv.assign((size_t)nT * nZ * K * 2, 0);
   n.assign((size_t)nT * nZ, 0);
+  tg.assign(iv.size(), 0); ct.assign(n.size(), 0);
   for (int i = 0; i < nT; i++) {
     double th = (i + 0.5) * dT, dx = std::cos(th), dy = std::sin(th);
     double t0 = 0, t1 = 1e30;
@@ -81,30 +83,35 @@ void Solid::sub(int c, float lo, float hi) {
   uint16_t* a = &iv[(size_t)c * K * 2];
   uint16_t L = q(lo), H = q(hi);
   if (H <= L) return;
+  const int film = std::max(1, (int)(0.005f / qs));  // hinner under 5 µm er avrunding, ikke materiale
   uint16_t o[2 * (K + 2)];
+  uint8_t g[2 * (K + 2)], *t = &tg[(size_t)c * K * 2];
   int m = 0;
   bool ch = false;
+  double rem = 0;
+  auto sq = [](double x, double y) { return y * y - x * x; };
   for (int k = 0; k < cnt; k++) {
     uint16_t s = a[2 * k], e = a[2 * k + 1];
-    if (e <= L || s >= H) { o[m++] = s; o[m++] = e; continue; }
+    if (e <= L || s >= H) { g[m] = t[2 * k]; o[m++] = s; g[m] = t[2 * k + 1]; o[m++] = e; continue; }
     ch = true;
-    if (s + 1 < L) { o[m++] = s; o[m++] = L; }
-    if (e > H + 1) { o[m++] = H; o[m++] = e; }
+    rem += sq(std::max(s, L), std::min(e, H));
+    if (s + film < L) { g[m] = t[2 * k]; o[m++] = s; g[m] = tag; o[m++] = L; }
+    if (e > H + film) { g[m] = tag; o[m++] = H; g[m] = t[2 * k + 1]; o[m++] = e; }
   }
   if (!ch) return;
+  cut += rem * qs * qs;
+  ct[c] = tag;
   int qn = m / 2;
+  auto shift = [&](int from) { for (int k = from; k + 1 < qn; k++) for (int e = 0; e < 2; e++) { o[2 * k + e] = o[2 * k + 2 + e]; g[2 * k + e] = g[2 * k + 2 + e]; } };
   while (qn > K) {  // for mange intervaller: fyll det minste hullet eller fjern den tynneste ringen, det som endrer minst
-    int bi = 0, bg = 1 << 30, ti = 0, tg = 1 << 30;
+    int bi = 0, bg = 1 << 30, ti = 0, tw = 1 << 30;
     for (int k = 0; k + 1 < qn; k++) { int gap = o[2 * k + 2] - o[2 * k + 1]; if (gap < bg) { bg = gap; bi = k; } }
-    for (int k = 0; k < qn; k++) { int th = o[2 * k + 1] - o[2 * k]; if (th < tg) { tg = th; ti = k; } }
-    if (tg < bg) { for (int k = ti; k + 1 < qn; k++) { o[2 * k] = o[2 * k + 2]; o[2 * k + 1] = o[2 * k + 3]; } }
-    else {
-      o[2 * bi + 1] = o[2 * bi + 3];
-      for (int k = bi + 1; k + 1 < qn; k++) { o[2 * k] = o[2 * k + 2]; o[2 * k + 1] = o[2 * k + 3]; }
-    }
+    for (int k = 0; k < qn; k++) { int th = o[2 * k + 1] - o[2 * k]; if (th < tw) { tw = th; ti = k; } }
+    if (tw < bg) shift(ti);
+    else { o[2 * bi + 1] = o[2 * bi + 3]; g[2 * bi + 1] = g[2 * bi + 3]; shift(bi + 1); }
     qn--;
   }
-  for (int k = 0; k < qn * 2; k++) a[k] = o[k];
+  for (int k = 0; k < qn * 2; k++) { a[k] = o[k]; t[k] = g[k]; }
   cnt = (uint8_t)qn;
 }
 bool Solid::inside(double x, double y, double z, double tol) const {
@@ -428,12 +435,8 @@ template <class F> void rayTool(const MillTool& t, const double P[3], const doub
     both(al, ah, A - f1 * f1, B - 2 * f0 * f1, C0 - f0 * f0);
   }
 }
-void millStamp(Solid& S, const MillTool& t, const double P[3], const double v[3], const std::vector<double>& cs, const std::vector<double>& sn) {
-  double E[3] = {P[0] + v[0] * t.Lt, P[1] + v[1] * t.Lt, P[2] + v[2] * t.Lt};
-  double R = t.R + 0.01;
-  double x0 = std::min(P[0], E[0]) - R, x1 = std::max(P[0], E[0]) + R, y0 = std::min(P[1], E[1]) - R, y1 = std::max(P[1], E[1]) + R;
-  double zl = std::min(P[2], E[2]) - R, zh = std::max(P[2], E[2]) + R;
-  // nærmeste avstand fra aksen til boksen
+// alle stråler som kan treffe boksen
+template <class F> void eachRay(const Solid& S, double x0, double x1, double y0, double y1, double zl, double zh, F&& f) {
   double nx = x0 > 0 ? x0 : x1 < 0 ? -x1 : 0, ny = y0 > 0 ? y0 : y1 < 0 ? -y1 : 0;
   if (std::hypot(nx, ny) > S.rmax) return;
   int j0 = std::max(0, (int)std::floor((zl - S.z0) / S.dz)), j1 = std::min(S.nZ - 1, (int)std::floor((zh - S.z0) / S.dz));
@@ -442,27 +445,96 @@ void millStamp(Solid& S, const MillTool& t, const double P[3], const double v[3]
   if (!(x0 <= 0 && x1 >= 0 && y0 <= 0 && y1 >= 0)) {
     double cA = std::atan2((y0 + y1) / 2, (x0 + x1) / 2), mn = 0, mx = 0;
     for (double x : {x0, x1}) for (double y : {y0, y1}) { double a = normA(std::atan2(y, x) - cA); mn = std::min(mn, a); mx = std::max(mx, a); }
-    double a0 = cA + mn, a1 = cA + mx;
-    i0 = (int)std::floor(a0 / S.dT) - 1; i1 = (int)std::floor(a1 / S.dT) + 1;
+    i0 = (int)std::floor((cA + mn) / S.dT) - 1; i1 = std::min(i0 + S.nT - 1, (int)std::floor((cA + mx) / S.dT) + 1);
   }
   for (int ii = i0; ii <= i1; ii++) {
     int i = ((ii % S.nT) + S.nT) % S.nT;
-    for (int j = j0; j <= j1; j++) {
-      int c = S.col(i, j);
-      if (!S.n[c]) continue;
-      // alle verktøyene er konvekse i den skjærende delen: ett samlet intervall
-      double lo = 1e30, hi = -1e30;
-      rayTool(t, P, v, cs[i], sn[i], S.z0 + (j + 0.5) * S.dz, [&](double l, double h) { if (h >= l) { lo = std::min(lo, l); hi = std::max(hi, h); } });
-      lo = std::max(lo, 0.0);
-      if (hi > lo) S.sub(c, (float)lo, (float)hi);
-    }
+    for (int j = j0; j <= j1; j++) { int c = S.col(i, j); if (S.n[c]) f(i, j, c); }
   }
+}
+void millStamp(Solid& S, const MillTool& t, const double P[3], const double v[3], const std::vector<double>& cs, const std::vector<double>& sn) {
+  double E[3] = {P[0] + v[0] * t.Lt, P[1] + v[1] * t.Lt, P[2] + v[2] * t.Lt};
+  double R = t.R + 0.01;
+  eachRay(S, std::min(P[0], E[0]) - R, std::max(P[0], E[0]) + R, std::min(P[1], E[1]) - R, std::max(P[1], E[1]) + R, std::min(P[2], E[2]) - R, std::max(P[2], E[2]) + R, [&](int i, int j, int c) {
+    // alle verktøyene er konvekse i den skjærende delen: ett samlet intervall
+    double lo = 1e30, hi = -1e30;
+    rayTool(t, P, v, cs[i], sn[i], S.z0 + (j + 0.5) * S.dz, [&](double l, double h) { if (h >= l) { lo = std::min(lo, l); hi = std::max(hi, h); } });
+    lo = std::max(lo, 0.0);
+    if (hi > lo) S.sub(c, (float)lo, (float)hi);
+  });
+}
+// Rett bevegelse på tvers av verktøyaksen: profilen sveiper et eksakt prisme mellom endene
+void millPrism(Solid& S, const MillTool& t, const std::array<double, 3>& a, const std::array<double, 3>& b, const double v[3], const std::vector<double>& cs, const std::vector<double>& sn) {
+  double u[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]}, L = std::sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]);
+  if (L < 1e-9 || t.p.cut.empty()) return;
+  for (double& x : u) x /= L;
+  double w[3] = {v[1] * u[2] - v[2] * u[1], v[2] * u[0] - v[0] * u[2], v[0] * u[1] - v[1] * u[0]};
+  double h0 = 1e30, h1 = -1e30;
+  for (auto& g : t.p.cut) { h0 = std::min(h0, g.a0); h1 = std::max(h1, g.a1); }
+  double lo[3] = {1e30, 1e30, 1e30}, hi[3] = {-1e30, -1e30, -1e30};
+  for (int k = 0; k < 8; k++) for (int q = 0; q < 3; q++) {
+    double x = a[q] + (k & 1 ? L : 0) * u[q] + (k & 2 ? h1 : h0) * v[q] + (k & 4 ? t.R : -t.R) * w[q];
+    lo[q] = std::min(lo[q], x); hi[q] = std::max(hi[q], x);
+  }
+  eachRay(S, lo[0], hi[0], lo[1], hi[1], lo[2], hi[2], [&](int i, int j, int c) {
+    double zc = S.z0 + (j + 0.5) * S.dz, l = 1e30, h = -1e30;
+    auto lin = [&](const double* x, double& o, double& d) { o = -a[0] * x[0] - a[1] * x[1] + (zc - a[2]) * x[2]; d = cs[i] * x[0] + sn[i] * x[1]; };
+    double ou, du, ov, dv, ow, dw;
+    lin(u, ou, du); lin(v, ov, dv); lin(w, ow, dw);
+    double T0 = 0, T1 = 1e30;
+    // d * r <= m
+    auto half = [](double d, double m, double& t0, double& t1) { if (std::fabs(d) < 1e-12) { if (m < 0) t1 = -1; } else if (d > 0) t1 = std::min(t1, m / d); else t0 = std::max(t0, m / d); };
+    half(du, L - ou, T0, T1); half(-du, ou, T0, T1);
+    if (T1 <= T0) return;
+    for (auto& g : t.p.cut) {
+      if (!(g.a1 > g.a0)) continue;
+      double t0 = T0, t1 = T1, k = (g.r1 - g.r0) / (g.a1 - g.a0);  // |w| <= r0 + k (h - a0)
+      half(dv, g.a1 - ov, t0, t1); half(-dv, ov - g.a0, t0, t1);
+      double m = g.r0 + k * (ov - g.a0);
+      half(dw - k * dv, m - ow, t0, t1); half(-dw - k * dv, m + ow, t0, t1);
+      if (t1 > t0) { l = std::min(l, t0); h = std::max(h, t1); }
+    }
+    if (h > l) S.sub(c, (float)l, (float)h);
+  });
+}
+// Kule langs en rett linje: eksakt kapsel mellom de to sentrene. n, top: kula skjærer bare opp til halsen (lollipop)
+void millCapsule(Solid& S, const double a[3], const double b[3], double R, const double* n, double top, const std::vector<double>& cs, const std::vector<double>& sn) {
+  double u[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]}, L = std::sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]);
+  if (L > 1e-9) for (double& x : u) x /= L; else { u[0] = 1; u[1] = u[2] = 0; L = 0; }
+  eachRay(S, std::min(a[0], b[0]) - R, std::max(a[0], b[0]) + R, std::min(a[1], b[1]) - R, std::max(a[1], b[1]) + R, std::min(a[2], b[2]) - R, std::max(a[2], b[2]) + R, [&](int i, int j, int c) {
+    double zc = S.z0 + (j + 0.5) * S.dz, l = 1e30, h = -1e30;
+    for (const double* e : {a, b}) {  // kulene
+      double B = -(e[0] * cs[i] + e[1] * sn[i]), C = e[0] * e[0] + e[1] * e[1] + (zc - e[2]) * (zc - e[2]) - R * R, D = B * B - C;
+      if (D > 0) { D = std::sqrt(D); l = std::min(l, -B - D); h = std::max(h, -B + D); }
+    }
+    double o = -a[0] * u[0] - a[1] * u[1] + (zc - a[2]) * u[2], d = cs[i] * u[0] + sn[i] * u[1];
+    double q0[3] = {-a[0] - o * u[0], -a[1] - o * u[1], zc - a[2] - o * u[2]}, q1[3] = {cs[i] - d * u[0], sn[i] - d * u[1], -d * u[2]};
+    double A = q1[0] * q1[0] + q1[1] * q1[1] + q1[2] * q1[2], B = q0[0] * q1[0] + q0[1] * q1[1] + q0[2] * q1[2], C = q0[0] * q0[0] + q0[1] * q0[1] + q0[2] * q0[2] - R * R;
+    double t0 = -1e30, t1 = 1e30;
+    bool ok = L > 0;
+    if (ok) {
+      if (A < 1e-12) ok = C <= 0;
+      else { double D = B * B - A * C; if (D <= 0) ok = false; else { D = std::sqrt(D); t0 = (-B - D) / A; t1 = (-B + D) / A; } }
+    }
+    if (ok) {
+      if (std::fabs(d) < 1e-12) ok = o >= 0 && o <= L;
+      else { double p = -o / d, q = (L - o) / d; t0 = std::max(t0, std::min(p, q)); t1 = std::min(t1, std::max(p, q)); }
+    }
+    if (ok && t1 > t0) { l = std::min(l, t0); h = std::max(h, t1); }
+    l = std::max(l, 0.0);
+    if (n) {
+      double on = -a[0] * n[0] - a[1] * n[1] + (zc - a[2]) * n[2], dn = cs[i] * n[0] + sn[i] * n[1];
+      if (std::fabs(dn) < 1e-12) { if (on > top) return; } else if (dn > 0) h = std::min(h, (top - on) / dn); else l = std::max(l, (top - on) / dn);
+    }
+    if (h > l) S.sub(c, (float)l, (float)h);
+  });
 }
 
 void applyStep(Solid& S, const SolidRun& run, const Machine& m, int i, const std::vector<double>& cs, const std::vector<double>& sn) {
   const Step& s = m.steps[i];
   if (s.t == 0 || s.ref) return;
   const auto& P = m.pts;
+  S.tag = s.ti >= 0 && s.ti < (int)run.tagOf.size() ? run.tagOf[s.ti] : 0;
   if (!s.mill) {
     int k = i < (int)run.shapeOf.size() ? run.shapeOf[i] : -1;
     if (k < 0) return;
@@ -502,27 +574,70 @@ void applyStep(Solid& S, const SolidRun& run, const Machine& m, int i, const std
   if (!d.round()) return;
   MillTool t = millTool(d);
   double v[3] = {0, 0, 1};
+  // aksen følger med når B eller C går under bevegelsen
+  auto axis = [&](double f) {
+    V3 w = stepAxis(s, f);
+    if (s.sp == 2 && run.xf.on) { auto q = toMain(run.xf, 2, w[0], w[1], w[2] + run.xf.L); w = {q[0], q[1], q[2]}; }
+    for (int k = 0; k < 3; k++) v[k] = w[k];
+  };
   if (s.hasV) { v[0] = s.v[0]; v[1] = s.v[1]; v[2] = s.v[2]; double l = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); if (l > 1e-9) for (double& x : v) x /= l; else { v[0] = 0; v[1] = 0; v[2] = 1; } }
   if (s.sp == 2 && run.xf.on) { auto q = toMain(run.xf, 2, v[0], v[1], v[2] + run.xf.L); v[0] = q[0]; v[1] = q[1]; v[2] = q[2]; }
-  double step = std::max(0.05, std::min(1.0, t.R / 2));
+  // stempelavstand: bølgene mellom to stempler skal være under 0,01 mm
+  double step = std::max(0.05, std::min(1.0, 2 * std::sqrt(2 * t.R * 0.01)));
   auto cp = run.compOf.find(i);
   const std::vector<std::array<double, 3>>* C = cp != run.compOf.end() ? &cp->second : nullptr;
   auto at = [&](int q) { return C ? toMain(run.xf, s.sp, (*C)[q][0], (*C)[q][1], (*C)[q][2]) : toMain(run.xf, s.sp, P[q * 3], P[q * 3 + 1], P[q * 3 + 2]); };
   int qa = C ? 0 : s.a, qb = C ? (int)C->size() - 1 : s.b;
   auto p0 = at(qa);
+  if (s.rotV) axis(0);
   millStamp(S, t, p0.data(), v, cs, sn);
   double carry = 0;
   for (int q = qa; q < qb; q++) {
     auto a = at(q), b = at(q + 1);
     double L = std::sqrt((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1]) + (b[2] - a[2]) * (b[2] - a[2]));
     if (L < 1e-9) continue;
-    double pos = step - carry;
+    const bool lolli = t.p.ball && t.p.cut.empty();
+    const double vu = ((b[0] - a[0]) * v[0] + (b[1] - a[1]) * v[1] + (b[2] - a[2]) * v[2]) / L;
+    if (t.p.ball && (!lolli || std::fabs(vu) < 0.02)) {  // kulen sveiper en kapsel
+      double A[3], B[3];
+      if (s.rotV) axis((double)(q - qa) / (qb - qa));
+      for (int k = 0; k < 3; k++) A[k] = a[k] + v[k] * t.p.ballA;
+      if (s.rotV) axis((double)(q - qa + 1) / (qb - qa));
+      for (int k = 0; k < 3; k++) B[k] = b[k] + v[k] * t.p.ballA;
+      double nn[3];
+      for (int k = 0; k < 3; k++) nn[k] = v[k] - vu * (b[k] - a[k]) / L;
+      millCapsule(S, A, B, t.p.ballR, lolli ? nn : nullptr, t.p.ballTop - t.p.ballA, cs, sn);
+      if (lolli) { carry = 0; continue; }
+    }
+    if (!lolli && (!s.rotV || std::fabs(v[2]) > 1 - 1e-9) && std::fabs((b[0] - a[0]) * v[0] + (b[1] - a[1]) * v[1] + (b[2] - a[2]) * v[2]) < 1e-5 * L + 1e-7) {
+      millPrism(S, t, a, b, v, cs, sn);
+      millStamp(S, t, b.data(), v, cs, sn);
+      carry = 0;
+      continue;
+    }
+    // langs aksen (boring, nedføring, tilbaketrekk): sylinderen dekker mellomrommet selv
+    double al = (b[0] - a[0]) * v[0] + (b[1] - a[1]) * v[1] + (b[2] - a[2]) * v[2], pp = std::sqrt(std::max(0.0, L * L - al * al));
+    if (!s.rotV && pp < 1e-6 * L + 1e-9 && !t.p.cut.empty()) {
+      double cl = 0;
+      for (auto& g : t.p.cut) if (g.r0 >= t.R - 1e-9 && std::fabs(g.r1 - g.r0) < 1e-9) cl = std::max(cl, g.a1 - g.a0);
+      if (cl > 0.2) {
+        int n = std::max(1, (int)std::ceil(L / (cl * 0.9)));
+        for (int k = 1; k <= n; k++) { double f = (double)k / n, p[3] = {a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f}; millStamp(S, t, p, v, cs, sn); }
+        carry = 0;
+        continue;
+      }
+    }
+    const double base = step;
+    const double fine = std::fabs(vu) > 0.02 ? std::max(0.05, std::min(base, (t.Lt < 3 * t.R ? 0.08 : 0.25) / std::fabs(vu))) : base;  // skrå bevegelse: små trappetrinn langs aksen, minst for tynne verktøy
+    double pos = fine - std::min(carry, fine);
     while (pos < L) {
       double f = pos / L, p[3] = {a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f};
+      if (s.rotV) axis((q - qa + f) / (qb - qa));
       millStamp(S, t, p, v, cs, sn);
-      pos += step;
+      pos += fine;
     }
-    carry = L - (pos - step);
+    carry = std::max(0.0, L - (pos - fine));
+    if (q + 1 == qb && s.rotV) axis(1);
     if (q + 1 == qb) millStamp(S, t, b.data(), v, cs, sn);
   }
 }
@@ -629,7 +744,16 @@ void runSolid(SolidRun& run, const Machine& m) {
   Solid cur = run.start;
   std::vector<double> cs, sn;
   trig(cur, cs, sn);
-  int every = std::max(400, (N + 13) / 14);
+  // én farge per T-nummer
+  run.tagOf.assign(run.defs.size(), 0); run.tagT.assign(1, 0); run.vol.assign(N, 0);
+  for (size_t i = 0; i < run.defs.size() && i < m.tools.size(); i++) {
+    size_t k = 1;
+    while (k < run.tagT.size() && run.tagT[k] != m.tools[i].T) k++;
+    if (k == run.tagT.size()) run.tagT.push_back(m.tools[i].T);
+    run.tagOf[i] = (uint8_t)((k - 1) % 126 + 1);
+  }
+  int maxCk = cur.iv.size() > 8000000 ? 7 : 14;  // fin oppløsning: færre sjekkpunkter holder minnet nede
+  int every = std::max(400, (N + maxCk - 1) / maxCk);
   double tol = std::max(0.25, cur.dz * 1.5);
   for (int i = 0; i < N; i++) {
     if (run.cancel) return;
@@ -667,7 +791,9 @@ void runSolid(SolidRun& run, const Machine& m) {
       continue;
     }
     if (s.mill && (s.ti < 0 || s.ti >= (int)run.defs.size() || !run.defs[s.ti].round())) { run.skipped++; continue; }
+    cur.cut = 0;
     applyStep(cur, run, m, i, cs, sn);
+    run.vol[i] = (float)cur.cutVol();
     if (s.mill && bodyHit(cur, run, m, i, tol)) run.bodyHits.push_back(i);
   }
   run.progress = 1;
@@ -710,7 +836,8 @@ int dropLoose(Solid& S, double maxShare) {
     for (int k = 0; k < S.n[c]; k++) {
       int f = find((int)c * K + k);
       if (f != best && v[f] < maxShare * tot) { dropped++; continue; }
-      a[2 * o] = a[2 * k]; a[2 * o + 1] = a[2 * k + 1]; o++;
+      uint8_t* t = &S.tg[c * K * 2];
+      a[2 * o] = a[2 * k]; a[2 * o + 1] = a[2 * k + 1]; t[2 * o] = t[2 * k]; t[2 * o + 1] = t[2 * k + 1]; o++;
     }
     S.n[c] = (uint8_t)o;
   }
@@ -736,7 +863,7 @@ Solid solidAt(const SolidRun& run, const Machine& m, int pos) {
 }
 
 /* ---------- Overflate ---------- */
-void meshSolid(const Solid& S, SolidMesh& o) {
+void meshSolid(const Solid& S, SolidMesh& o, int maxMerge) {
   o.pos.clear(); o.nrm.clear(); o.idx.clear();
   if (!S.ok) return;
   o.r = S.rmax; o.z0 = S.z0; o.z1 = S.z0 + S.nZ * S.dz;
@@ -744,11 +871,12 @@ void meshSolid(const Solid& S, SolidMesh& o) {
   std::vector<double> c(nT + 1), s(nT + 1);
   for (int i = 0; i <= nT; i++) { c[i] = std::cos(i * S.dT); s[i] = std::sin(i * S.dT); }
   auto I = [&](int col, int k, int e) { return (double)S.r(col, k, e); };
+  uint8_t col = 0;  // verktøyfargen til ruten som bygges
   auto vert = [&](double r, int ti, double z, double nx, double ny, double nz) {
     o.pos.push_back((float)(r * c[ti])); o.pos.push_back((float)(r * s[ti])); o.pos.push_back((float)z);
     double l = std::sqrt(nx * nx + ny * ny + nz * nz);
     if (l < 1e-12) l = 1;
-    o.nrm.push_back((int8_t)std::lround(nx / l * 127)); o.nrm.push_back((int8_t)std::lround(ny / l * 127)); o.nrm.push_back((int8_t)std::lround(nz / l * 127)); o.nrm.push_back(0);
+    o.nrm.push_back((int8_t)std::lround(nx / l * 127)); o.nrm.push_back((int8_t)std::lround(ny / l * 127)); o.nrm.push_back((int8_t)std::lround(nz / l * 127)); o.nrm.push_back((int8_t)col);
   };
   auto quadIdx = [&] {
     uint32_t b = (uint32_t)(o.pos.size() / 3) - 4;
@@ -787,7 +915,15 @@ void meshSolid(const Solid& S, SolidMesh& o) {
   std::vector<std::array<double, 2>> D;
   // glatte sylinderflater slås sammen langs Z: antall ruter som allerede er dekket per vinkel og kant
   std::vector<int> skip((size_t)nT * Solid::K * 2, 0);
-  auto same = [&](int a, int b) { return S.n[a] == S.n[b] && !std::memcmp(&S.iv[(size_t)a * Solid::K * 2], &S.iv[(size_t)b * Solid::K * 2], S.n[a] * 4); };
+  auto same = [&](int a, int b) { return S.n[a] == S.n[b] && !std::memcmp(&S.iv[(size_t)a * Solid::K * 2], &S.iv[(size_t)b * Solid::K * 2], S.n[a] * 4) && !std::memcmp(&S.tg[(size_t)a * Solid::K * 2], &S.tg[(size_t)b * Solid::K * 2], S.n[a] * 2); };
+  // vegg der strålen oc mangler materiale i [a, b]: kanten av hullet vet hvem som skar
+  auto wallCol = [&](int oc, double a, double b) -> uint8_t {
+    for (int k = 0; k < S.n[oc]; k++) {
+      if (std::fabs(I(oc, k, 1) - a) < 1e-4) return S.tg[((size_t)oc * Solid::K + k) * 2 + 1];
+      if (std::fabs(I(oc, k, 0) - b) < 1e-4) return S.tg[((size_t)oc * Solid::K + k) * 2];
+    }
+    return S.ct[oc];
+  };
   for (int j = 0; j < nZ; j++) {
     double za = S.z0 + j * S.dz, zb = za + S.dz;
     for (int i = 0; i < nT; i++) {
@@ -803,7 +939,7 @@ void meshSolid(const Solid& S, SolidMesh& o) {
           // strålen og begge naboene er like i flere lag: én lang rute
           int j2 = j;
           if (j > 0 && same(cc, S.col(i, j - 1)) && same(cc, S.col(ip, j)) && same(cc, S.col(im, j)))
-            while (j2 + 2 < nZ && j2 - j < 64 && same(cc, S.col(i, j2 + 1)) && same(cc, S.col(ip, j2 + 1)) && same(cc, S.col(im, j2 + 1)) && same(cc, S.col(i, j2 + 2))) j2++;
+            while (j2 + 2 < nZ && j2 - j < maxMerge && same(cc, S.col(i, j2 + 1)) && same(cc, S.col(ip, j2 + 1)) && same(cc, S.col(im, j2 + 1)) && same(cc, S.col(i, j2 + 2))) j2++;
           sk = j2 + 1;
           double zb = S.z0 + (j2 + 1) * S.dz;
           double thrZ = 2.5 * S.dz, thrT = std::max(0.05, 2.5 * r * S.dT);
@@ -814,6 +950,7 @@ void meshSolid(const Solid& S, SolidMesh& o) {
           double dl = r * S.dT;
           if (tp && tm) gt = (rp - rm) / (2 * dl); else if (tp) gt = (rp - r) / dl; else if (tm) gt = (r - rm) / dl;
           double sg = e == 1 ? 1 : -1;
+          col = S.tg[((size_t)cc * Solid::K + k) * 2 + e];
           for (int q = 0; q < 4; q++) {
             int ti = (q == 1 || q == 2) ? i + 1 : i;
             double z = q >= 2 ? zb : za;
@@ -833,6 +970,7 @@ void meshSolid(const Solid& S, SolidMesh& o) {
             int ty = endType(side == 0 ? cc : cn, p[0], p[1]);
             double h = p[1] - p[0];
             bool small = h < 2.5 * S.dz && ty != 0;
+            col = wallCol(side == 0 ? cn : cc, p[0], p[1]);
             for (int q = 0; q < 4; q++) {
               int ti = (q == 1 || q == 2) ? i + 1 : i;
               double r = q >= 2 ? p[0] : p[1];
@@ -844,6 +982,7 @@ void meshSolid(const Solid& S, SolidMesh& o) {
           }
         }
       } else {
+        col = 0;
         for (int k = 0; k < S.n[cc]; k++) {
           double a = I(cc, k, 0), b = I(cc, k, 1);
           for (int q = 0; q < 4; q++) { int ti = (q == 1 || q == 2) ? i + 1 : i; vert(q >= 2 ? a : b, ti, zb, 0, 0, 1); }
@@ -851,6 +990,7 @@ void meshSolid(const Solid& S, SolidMesh& o) {
         }
       }
       if (j == 0) for (int k = 0; k < S.n[cc]; k++) {
+        col = 0;
         double a = I(cc, k, 0), b = I(cc, k, 1);
         for (int q = 0; q < 4; q++) { int ti = (q == 1 || q == 2) ? i + 1 : i; vert(q >= 2 ? a : b, ti, za, 0, 0, -1); }
         quadIdx();
@@ -866,6 +1006,7 @@ void meshSolid(const Solid& S, SolidMesh& o) {
           int et = endType(side == 0 ? cc : cn, p[0], p[1]);
           double h = p[1] - p[0], dl = std::max(1e-6, (p[0] + p[1]) / 2 * S.dT);
           bool small = h < 2.5 * dl && et != 0;
+          col = wallCol(side == 0 ? cn : cc, p[0], p[1]);
           double nx = sgn * tx, ny = sgn * ty;
           if (small) { nx = sgn * tx * h + et * c[ti] * dl; ny = sgn * ty * h + et * s[ti] * dl; }
           for (int q = 0; q < 4; q++) {

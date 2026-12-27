@@ -1,7 +1,17 @@
-# NC Editor 2.3 (C++)
+# NC Editor 2.4 (C++)
 
 NC-editor for Mazak Integrex (SmoothAi), DMG Mori NTX, Fanuc dreiebenk med C/Y og Mazak QuickTurn med C/Y og bakdokke.
 Skrevet i C++17 med Dear ImGui, GLFW og OpenGL 3.3. Samme kode for Windows og Linux.
+
+## Nytt i 2.4
+
+Ideene er hentet fra OpenMill (MIT/Apache-2.0) og BlenderCAM/Fabex (GPL-3.0). All kode er skrevet på nytt her; ingenting er kopiert.
+
+- **Sammenlign med modell** (Plott → Modell …): åpne CAD-modellen som STL, og emnet farges etter avviket. Grønt er innenfor toleransen, blått er materiale igjen og rødt er tatt for mye. Programmet finner plasseringen selv, viser andelene og går til linjen som skar for dypt.
+- **Farge etter verktøy** på det solide emnet, så du ser hvilket verktøy som laget hver flate.
+- **Avvirkning og luftkutt:** verktøylisten viser avvirket volum og hvor mye av matingen som går i luft. Hvert verktøy viser høyeste cm³/min med linje, og banen kan farges etter avvirkning.
+- **Lagre emnet som STL**, også midt i programmet.
+- **Mer nøyaktig fresing:** rette bevegelser sveipes eksakt i stedet for å stemples, og verktøyaksen følger med når B eller C går under bevegelsen.
 
 ## Nytt i 2.3
 
@@ -38,9 +48,9 @@ Skrevet i C++17 med Dear ImGui, GLFW og OpenGL 3.3. Samme kode for Windows og Li
 - Overføring via mappe: maskinmapper på nettverk eller minnepinne, med navn etter O-nummer, filtype, linjeslutt (CRLF/LF) og tegnsett. Fanen «Maskiner» i sidepanelet viser filene i mappene og åpner dem med ett klikk.
 
 ## Kjøre
-- **Windows:** `NC-Editor-2.3.0-Windows.exe` er én fil uten installasjon. Krever OpenGL 3.3 (alle skjermkort fra de siste ti årene).
-- **Linux:** `NC-Editor-2.3.0-Linux.AppImage` (gjør den kjørbar). Kjører på distribusjoner med glibc 2.27 eller nyere (Ubuntu 18.04+, Debian 10+).
-  AppImage trenger libfuse2. Uten den: `./NC-Editor-2.3.0-Linux.AppImage --appimage-extract-and-run`, eller bruk `nceditor` fra kildekoden.
+- **Windows:** `NC-Editor-2.4.0-Windows.exe` er én fil uten installasjon. Krever OpenGL 3.3 (alle skjermkort fra de siste ti årene).
+- **Linux:** `NC-Editor-2.4.0-Linux.AppImage` (gjør den kjørbar). Kjører på distribusjoner med glibc 2.27 eller nyere (Ubuntu 18.04+, Debian 10+).
+  AppImage trenger libfuse2. Uten den: `./NC-Editor-2.4.0-Linux.AppImage --appimage-extract-and-run`, eller bruk `nceditor` fra kildekoden.
 - Fildialogene på Linux bruker zenity eller kdialog, som følger med vanlige skrivebord.
 
 Innstillinger og økt lagres i `%APPDATA%\NC Editor` (Windows) eller `~/.config/nc-editor` (Linux), alltid med trygg lagring (midlertidig fil som byttes inn).

@@ -732,12 +732,18 @@ void App::plotPanel(float w, float h) {
   }
   ImGui::SameLine();
   ImGui::SetNextItemWidth(200 * scale);
-  const char* CN[4] = {"Farge: bevegelse", "Farge: verktøy", "Farge: programmert mating", "Farge: faktisk fart"};
-  if (ImGui::BeginCombo("##col", CN[std::max(0, std::min(3, O.col))])) {
-    for (int k = 0; k < 4; k++) if (ImGui::Selectable(CN[k], O.col == k)) { O.col = k; plot.col = k; plot.refresh(); saveSettings(); }
+  const char* CN[5] = {"Farge: bevegelse", "Farge: verktøy", "Farge: programmert mating", "Farge: faktisk fart", "Farge: avvirkning"};
+  if (ImGui::BeginCombo("##col", CN[std::max(0, std::min(4, O.col))])) {
+    for (int k = 0; k < 5; k++) if (ImGui::Selectable(CN[k], O.col == k)) { O.col = k; plot.col = k; plot.refresh(); saveSettings(); }
     ImGui::EndCombo();
   }
-  { std::string st = solidStatus(); if (!st.empty()) { ImGui::SameLine(); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", st.c_str()); } }
+  if (O.matSim) {
+    ImGui::SameLine();
+    ImGui::SetNextItemWidth(std::max(90.f * scale, std::min(190 * scale, ImGui::GetContentRegionAvail().x)));
+    const char* SN[3] = {"Emne: grått", "Emne: etter verktøy", "Emne: avvik fra modell"};
+    if (ImGui::BeginCombo("##scol", SN[O.solidCol])) { for (int k = 0; k < 3; k++) if (ImGui::Selectable(SN[k], O.solidCol == k)) setSolidCol(k); ImGui::EndCombo(); }
+  }
+  { std::string st = solidStatus(); if (!st.empty()) { if (ImGui::GetContentRegionAvail().x > 0) ImGui::SameLine(); if (ImGui::GetContentRegionAvail().x < ImGui::CalcTextSize(st.c_str()).x) ImGui::NewLine(); ImGui::AlignTextToFramePadding(); ImGui::TextDisabled("%s", st.c_str()); } }
   // DRO og avspilling under plottet
   float droH = (ImGui::GetTextLineHeightWithSpacing() * 4 + ImGui::GetFrameHeightWithSpacing() * 2 + 20 * scale);
   float keyH = ImGui::GetTextLineHeightWithSpacing() + 4;
@@ -771,12 +777,13 @@ void App::plotPanel(float w, float h) {
     p = ImGui::GetCursorScreenPos();
     for (int i = 0; i < 32; i++) dl->AddRectFilled(ImVec2(p.x + w * i / 32, y), ImVec2(p.x + w * (i + 1) / 32 + 1, y + hgt), Plot::ramp(i / 31.0));
     ImGui::Dummy(ImVec2(w, 1)); ImGui::SameLine(0, 4);
-    ImGui::TextUnformatted((fmt(plot.colMax, 0) + " mm/min").c_str()); ImGui::SameLine(0, 14);
+    ImGui::TextUnformatted((fmt(plot.colMax, O.col == 4 ? 1 : 0) + (O.col == 4 ? " cm³/min" : " mm/min")).c_str()); ImGui::SameLine(0, 14);
   } else if (O.col == 1 && sim) {
     std::vector<double> ts;
     for (auto& s : sim->m->steps) if (std::find(ts.begin(), ts.end(), s.T) == ts.end()) { ts.push_back(s.T); if (ts.size() >= 10) break; }
     for (double t : ts) key(toolColor(t), ("T" + fmt(t)).c_str(), false);
   } else { key(TH.feed, "G1 mating", false); key(TH.arc, "G2/G3 bue", false); key(TH.thr, "Gjenging", false); }
+  if (O.col == 4) key(TH.mut, "Luft", false);
   if (limOn) key(TH.lim, "Utenfor grensene", false);
   ImGui::NewLine();
   // posisjon

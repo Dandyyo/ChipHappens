@@ -344,6 +344,7 @@ void App::ribbon() {
     col3Begin();
     if (small(IC_GAUGE, "Fin oppløsning", O.solidFine, O.matSim, "Dobbelt så fin oppløsning i emnet. Bruker mer minne og tid.")) { O.solidFine = !O.solidFine; saveSettings(); cutUpdate(); }
     if (small(IC_BOX, "Emne …", cur()->stock.has_value())) openDlg("stock");
+    if (small(IC_GIT_COMPARE, "Modell …", modelWin, true, "Sammenlign emnet med en CAD-modell (STL), eller lagre emnet som STL")) modelWin = !modelWin;
     col3End();
     gEnd();
     gBegin("Bilde");

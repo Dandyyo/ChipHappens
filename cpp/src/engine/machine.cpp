@@ -271,6 +271,15 @@ void Machine::emit(int t, const std::vector<Pt>& list, bool ref, int ln) {
   s.w = m.wp ? "54.1P" + std::to_string(m.wp) : std::to_string(m.wcs);
   s.B = abc[1]; s.C = ang();
   if (mt) s.hasV = vec(eA, s.v);
+  if (s.hasV && !(rot && rot->twp && rot->al)) {
+    double b1 = tilt(), b0 = b1;
+    if ((m.len == 434 || m.len == 435) && t > 0 && !isNil(lastRot[1])) b0 = ctl == "ntx" ? 90 + lastRot[1] : lastRot[1];
+    double r1 = tcpFix() ? ang() : eA, r0 = tcpFix() ? r1 : sA;
+    if (std::fabs(b1 - b0) > 1e-4 || std::fabs(r1 - r0) > 1e-4) {
+      double o = std::floor(r0 / 360) * 360;  // små tall gir full nøyaktighet i float
+      s.rotV = true; s.a0 = (float)(r0 - o); s.a1 = (float)(r1 - o); s.b0 = (float)b0; s.b1 = (float)b1;
+    }
+  }
   s.hd = head; s.sp = sp; s.k = (int)tools.size(); s.tin = tin; s.lim = bad;
   s.rate = t > 0 ? rate : 0;
   s.dm = {mp[0] - mstart[0], mp[1] - mstart[1], mp[2] - mstart[2]};
@@ -289,6 +298,11 @@ void Machine::emit(int t, const std::vector<Pt>& list, bool ref, int ln) {
   if (t == 0) tl0.rap += dt; else { tl0.cut += dt; tl0.n++; if (!ref) tl0.zmin = std::min(tl0.zmin, q[2]); }
   steps.push_back(std::move(s));
   if ((long long)steps.size() >= opt.maxSteps) { warn("Stoppet etter " + thousands(opt.maxSteps) + " bevegelser", "advarsel"); done = true; }
+}
+V3 stepAxis(const Step& s, double f) {
+  if (!s.rotV) return s.v;
+  double b = s.b0 + (double)(s.b1 - s.b0) * f, a = s.a0 + (double)(s.a1 - s.a0) * f;
+  return rotC(V3{std::sin(b * D2R), 0, std::cos(b * D2R)}, a);
 }
 // Endebegrensninger for X og Y, som akseverdier (før C-rotasjon). X i diameter på dreiemaskiner. Bitmaske: 1 = X, 2 = Y.
 // I arbeidskoordinater hoppes G28/G30/G53 over, fordi simulatoren ikke vet hvor referansepunktet ligger fra nullpunktet.

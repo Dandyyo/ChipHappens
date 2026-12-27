@@ -50,6 +50,7 @@ struct Step {
   std::string w;      // nullpunkt-tekst
   double B = NIL, C = 0;
   bool hasV = false; V3 v{0, 0, 0};
+  bool rotV = false; float a0 = 0, a1 = 0, b0 = 0, b1 = 0;  // aksen dreier under steget: C- og B-vinkel ved start og slutt
   int hd = 1, sp = 1, k = 0;
   int ti = -1;        // verktøyindeks
   // tidsmodell
@@ -62,6 +63,8 @@ struct Step {
   uint8_t comp = 40;  // 40, 41 eller 42
   uint8_t plane = 18;
 };
+// Verktøyaksen i brøkdelen f av steget
+V3 stepAxis(const Step& s, double f);
 struct Tool {
   double T = 0; int line = 0, hd = 1, sp = 1; double B = NIL; int doc = 0;
   double rap = 0, cut = 0, other = 0; int n = 0; double zmin = 1e300;

@@ -10,6 +10,7 @@
 
 #include "../engine/analyze.h"
 #include "app.h"
+#include "../../third_party/pfd/portable-file-dialogs.h"
 #include "files.h"
 #include "icons.h"
 #include "imgui_stdlib.h"
@@ -68,14 +69,16 @@ void App::cutUpdate() {
       bodyHits.clear(); bodyHits.insert(solidRun->bodyHits.begin(), solidRun->bodyHits.end());
       matMs = solidRun->ms;
       plot.setSolid(solidRun);
+      loadStats();
     }
     solidPending.reset();
   }
   Document* d = nullptr;
   if (sim && sim->m) for (auto& x : docs) if (x->id == sim->docId) d = x.get();
+  modelUpdate();
   if (!sim || !sim->m || !d) {
     if (!cutKey.empty()) {
-      cutKey.clear(); tinfo.clear(); matHits.clear(); bodyHits.clear(); plot.comp.clear(); plot.tools.clear();
+      cutKey.clear(); tinfo.clear(); matHits.clear(); bodyHits.clear(); loads.clear(); plot.comp.clear(); plot.tools.clear();
       if (solidPending) solidPending->cancel = true;
       solidPending.reset(); solidRun.reset(); plot.setSolid(nullptr);
     }
@@ -97,7 +100,7 @@ void App::cutUpdate() {
   solidPending.reset();
   // ved endring av verktøy vises det gamle emnet til det nye er klart
   bool want = O.matSim && d->stock && d->stock->on;
-  if (!want || !solidRun || solidSim != sim.get()) { solidRun.reset(); matHits.clear(); bodyHits.clear(); matMs = 0; plot.setSolid(nullptr); }
+  if (!want || !solidRun || solidSim != sim.get()) { solidRun.reset(); matHits.clear(); bodyHits.clear(); loads.clear(); matMs = 0; plot.setSolid(nullptr); }
   for (auto& v : plot.vs) v.dirty = true;
   if (!O.matSim || !d->stock || !d->stock->on) return;
   auto run = std::make_shared<SolidRun>();
@@ -171,7 +174,7 @@ void drawTool(ImDrawList* dl, ImVec2 a, ImVec2 b, const ToolDef& d, const TurnSh
 void App::toolWindow() {
   if (!toolWin) return;
   ImVec2 vp = ImGui::GetMainViewport()->Size;
-  ImGui::SetNextWindowSize(ImVec2(std::min(960 * scale, vp.x * 0.62f), std::min(620 * scale, vp.y * 0.72f)), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowSize(ImVec2(std::min(1060 * scale, vp.x * 0.68f), std::min(620 * scale, vp.y * 0.72f)), ImGuiCond_FirstUseEver);
   ImGui::SetNextWindowPos(ImVec2(12 * scale, 150 * scale), ImGuiCond_FirstUseEver);
   ImGui::SetNextWindowSizeConstraints(ImVec2(620 * scale, 360 * scale), ImVec2(4000, 4000));
   if (!ImGui::Begin("Verktøy i simuleringen", &toolWin, ImGuiWindowFlags_NoCollapse)) { ImGui::End(); return; }
@@ -202,13 +205,15 @@ void App::toolWindow() {
   ImU32 warn = TH.dark ? IM_COL32(240, 180, 70, 255) : IM_COL32(170, 100, 0, 255);
   ImGui::BeginChild("tl", ImVec2(ImGui::GetContentRegionAvail().x - RW - 8 * scale, 0));
   float bh = ImGui::GetFrameHeightWithSpacing() + 4 * scale;
-  if (ImGui::BeginTable("tw", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_Resizable, ImVec2(0, ImGui::GetContentRegionAvail().y - bh))) {
+  if (ImGui::BeginTable("tw", 7, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_Resizable, ImVec2(0, ImGui::GetContentRegionAvail().y - bh))) {
     ImGui::TableSetupScrollFreeze(0, 1);
     ImGui::TableSetupColumn("Verktøy", ImGuiTableColumnFlags_WidthFixed, 74 * scale);
     ImGui::TableSetupColumn("Kommentar", ImGuiTableColumnFlags_WidthStretch, 1.1f);
     ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 84 * scale);
     ImGui::TableSetupColumn("Mål", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-    ImGui::TableSetupColumn("Kilde", ImGuiTableColumnFlags_WidthFixed, 80 * scale);
+    ImGui::TableSetupColumn("Kilde", ImGuiTableColumnFlags_WidthFixed, 74 * scale);
+    ImGui::TableSetupColumn("cm³", ImGuiTableColumnFlags_WidthFixed, 50 * scale);
+    ImGui::TableSetupColumn("Luft", ImGuiTableColumnFlags_WidthFixed, 44 * scale);
     ImGui::TableHeadersRow();
     for (auto& r : rows) {
       const ToolDef& t = tdefs[r.ti];
@@ -227,6 +232,14 @@ void App::toolWindow() {
       if (t.src == 2) ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(TH.acc), "valgt");
       else if (t.src == 1) ImGui::TextDisabled("kommentar");
       else ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(warn), t.kind == ToolDef::UNKNOWN ? "ukjent" : "gjettet");
+      auto ld = loads.find(r.key);
+      ImGui::TableNextColumn();
+      if (ld == loads.end()) ImGui::TextDisabled("–");
+      else if (ld->second.vol < 0.05) ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(warn), "0");
+      else ImGui::TextUnformatted(ld->second.vol < 10 ? "<0,01" : fmt(ld->second.vol / 1000, ld->second.vol < 1e4 ? 2 : 1).c_str());
+      ImGui::TableNextColumn();
+      if (ld == loads.end() || !(ld->second.feed > 0)) ImGui::TextDisabled("–");
+      else ImGui::Text("%.0f %%", 100 * ld->second.air / ld->second.feed);
       ImGui::PopID();
     }
     ImGui::EndTable();
@@ -388,6 +401,21 @@ void App::toolWindow() {
     ImGui::TextWrapped("Platen går ikke klar av konturen på %s mm av banen. Kontroller plateform og innstillingsvinkel.", fmt(worst, 1).c_str());
     ImGui::PopStyleColor();
   }
+  auto ld = loads.find(key);
+  if (ld != loads.end() && ld->second.feed > 0) {
+    const ToolLoad& q = ld->second;
+    ImGui::Separator();
+    if (q.vol < 0.05) { ImGui::PushStyleColor(ImGuiCol_Text, warn); ImGui::TextWrapped("Verktøyet fjerner ikke noe materiale. Det er normalt for et rent finkutt, ellers bør mål og plassering kontrolleres."); ImGui::PopStyleColor(); }
+    else {
+      ImGui::Text("Avvirket %s cm³, snitt %s cm³/min", fmt(q.vol / 1000, 2).c_str(), fmt(q.vol / 1000 / std::max(1e-6, q.feed - q.air), 1).c_str());
+      if (q.peakStep >= 0 && q.peakStep < (int)m.steps.size()) {
+        int ln = m.steps[q.peakStep].line, dc = m.steps[q.peakStep].doc;
+        ImGui::Text("Høyest: %s cm³/min på", fmt(q.peak / 1000, 1).c_str()); ImGui::SameLine(0, 4 * scale);
+        if (ImGui::SmallButton(("linje " + std::to_string(ln + 1)).c_str())) for (auto& x : docs) if (x->id == dc) gotoLine(ln, x.get());
+      }
+      ImGui::Text("Mating i luft: %s av %s", dur(q.air).c_str(), dur(q.feed).c_str());
+    }
+  }
   int bh2 = 0;
   for (int i : bodyHits) if (i < (int)m.steps.size() && m.steps[i].ti >= 0 && m.steps[i].ti < (int)tdefs.size() && toolKey(tnames[m.steps[i].ti], ttexts[m.steps[i].ti]) == key) { if (!bh2) bh2 = m.steps[i].line + 1; }
   if (bh2) { ImGui::PushStyleColor(ImGuiCol_Text, warn); ImGui::TextWrapped("Halsen eller holderen går inn i materialet, første gang på linje %d.", bh2); ImGui::PopStyleColor(); }
@@ -423,6 +451,190 @@ void App::toolWindow() {
   ImGui::EndChild();
   ImGui::End();
   if (ch) { toolsRev++; saveSettings(); cutUpdate(); }
+}
+
+/* ---------- Avvirkning per verktøy ---------- */
+void App::loadStats() {
+  loads.clear();
+  if (!solidRun || !sim || !sim->m || solidRun->vol.size() != sim->m->steps.size() || tnames.size() != sim->m->tools.size() || ttexts.size() != tnames.size()) return;
+  const auto& S = sim->m->steps;
+  double wv = 0, wt = 0; int wti = -1;  // glidende vindu på minst et halvt sekund, så korte blokker ikke gir falske topper
+  size_t a = 0;
+  for (size_t i = 0; i < S.size(); i++) {
+    const Step& s = S[i];
+    if (s.t == 0 || s.ref || s.ti < 0 || s.ti >= (int)tnames.size()) { wti = -1; continue; }
+    ToolLoad& l = loads[toolKey(tnames[s.ti], ttexts[s.ti])];
+    double v = solidRun->vol[i];
+    l.vol += v; l.feed += s.dt;
+    if (v <= 0.001) l.air += s.dt;
+    if (wti != s.ti) { wti = s.ti; wv = wt = 0; a = i; }
+    wv += v; wt += s.dt;
+    const double W = 0.5 / 60;
+    while (a < i && wt - S[a].dt >= W) { wt -= S[a].dt; wv -= solidRun->vol[a]; a++; }
+    if (wt >= W && wv / wt > l.peak) { l.peak = wv / wt; l.peakStep = (int)i; }
+  }
+}
+
+/* ---------- Sammenligning med CAD-modell ---------- */
+void App::setSolidCol(int c) {
+  O.solidCol = c; saveSettings();
+  if (c == 2 && !(cur() && cur()->model)) modelWin = true;
+  plot.setSolidCol(c);
+}
+void App::openModel(const std::string& path) {
+  Document* d = cur();
+  if (!d) return;
+  ModelRef r = d->model.value_or(ModelRef{});
+  r.path = path;
+  d->model = r;
+  modelPath.clear(); modelKey.clear(); fitScore = -1;
+  modelUpdate();
+  if (modelRaw) {
+    plot.solidCol == 2 ? (void)0 : setSolidCol(2);
+    if (matActive()) startFit();
+  }
+  saveSession();
+}
+void App::modelUpdate() {
+  if (fitJob && fitJob->done) {
+    for (auto& x : docs) if (x->id == fitJob->doc && x->model) { ModelRef r = fitJob->r; r.path = x->model->path; r.tol = x->model->tol; x->model = r; saveSession(); }
+    fitScore = fitJob->score;
+    fitJob.reset();
+  }
+  Document* d = nullptr;
+  if (sim) for (auto& x : docs) if (x->id == sim->docId) d = x.get();
+  std::string want = d && d->model ? d->model->path : "";
+  if (want != modelPath) {
+    modelPath = want; modelRaw.reset(); modelErr.clear(); fitScore = -1;
+    if (!want.empty()) {
+      std::string raw;
+      auto m = std::make_shared<StlModel>();
+      if (!files::read(want, raw)) modelErr = "Finner ikke filen " + files::baseName(want);
+      else if (m->load(raw, modelErr)) modelRaw = m;
+    }
+  }
+  std::string k;
+  if (modelRaw && d && d->model) { auto& r = *d->model; k = json{(uintptr_t)modelRaw.get(), r.axis, r.c, r.x, r.y, r.z, r.inch, r.tol}.dump(); }
+  if (k != modelKey) { modelKey = k; plot.setModel(modelRaw, d && d->model ? *d->model : ModelRef{}); }
+}
+void App::startFit() {
+  Document* d = cur();
+  if (fitJob || !modelRaw || !matActive() || !sim || !sim->m || !d || !d->model || d->id != sim->docId) return;
+  auto j = std::make_shared<FitJob>();
+  j->r = *d->model; j->doc = d->id;
+  // store modeller i meter eller tommer: gjett enheten fra størrelsen
+  double ext = 0;
+  for (int k = 0; k < 3; k++) ext = std::max(ext, (double)modelRaw->hi[k] - modelRaw->lo[k]);
+  double part = std::max(2 * solidRun->start.rmax, solidRun->start.nZ * solidRun->start.dz);
+  j->r.inch = ext > 0 && ext < part / 8 && ext * 25.4 < part * 1.6;
+  fitJob = j;
+  auto run = solidRun; auto s = sim; auto mo = modelRaw;
+  std::thread([j, run, s, mo] {
+    Solid e = solidAt(*run, *s->m, (int)s->m->steps.size());
+    dropLoose(e, 0.1);
+    double sc = 0;
+    j->r = fitModel(*mo, e, j->r, sc, &j->prog);
+    j->score = sc; j->done = true;
+  }).detach();
+}
+void App::exportStl(const std::string& path) {
+  SolidMesh me;
+  std::string err;
+  if (!plot.copyMesh(me)) { msg("Ingen solid modell å eksportere."); return; }
+  if (files::writeAtomic(path, stlFromMesh(me), &err)) msg("Emnet er lagret som " + files::baseName(path)); else msg("Kunne ikke lagre STL: " + err, 9);
+}
+void App::modelWindow() {
+  if (!modelWin) return;
+  ImGui::SetNextWindowSize(ImVec2(400 * scale, 560 * scale), ImGuiCond_FirstUseEver);
+  ImGui::SetNextWindowPos(ImVec2(20 * scale, 160 * scale), ImGuiCond_FirstUseEver);
+  if (!ImGui::Begin("Sammenlign med modell", &modelWin, ImGuiWindowFlags_NoCollapse)) { ImGui::End(); return; }
+  Document* d = cur();
+  if (!d) { ImGui::End(); return; }
+  ImGui::PushTextWrapPos(0);
+  ImGui::TextDisabled("Åpne CAD-modellen som STL. Emnet farges etter avviket: grønt er innenfor, blått er materiale som står igjen, rødt er tatt for mye.");
+  ImGui::PopTextWrapPos();
+  if (ImGui::Button("Velg STL …")) {
+    auto r = pfd::open_file("Åpne CAD-modell", d->path.empty() ? "" : files::dirName(d->path) + "/", {"STL-modell", "*.stl *.STL", "Alle filer", "*"}).result();
+    if (!r.empty()) openModel(r[0]);
+  }
+  if (d->model) {
+    ImGui::SameLine();
+    if (ImGui::Button("Fjern")) { d->model.reset(); modelUpdate(); setSolidCol(0); saveSession(); }
+  }
+  if (!d->model) { ImGui::Spacing(); ImGui::TextDisabled("Ingen modell valgt."); }
+  else {
+    ModelRef r = *d->model;
+    ImGui::TextUnformatted(files::baseName(r.path).c_str());
+    if (!modelErr.empty()) { ImGui::PushStyleColor(ImGuiCol_Text, TH.err); ImGui::TextWrapped("%s", modelErr.c_str()); ImGui::PopStyleColor(); }
+    if (modelRaw) { double k = r.inch ? 25.4 : 1; ImGui::TextDisabled("%s x %s x %s mm, %s trekanter", fmt((modelRaw->hi[0] - modelRaw->lo[0]) * k, 2).c_str(), fmt((modelRaw->hi[1] - modelRaw->lo[1]) * k, 2).c_str(), fmt((modelRaw->hi[2] - modelRaw->lo[2]) * k, 2).c_str(), thousands((long long)(modelRaw->p.size() / 3)).c_str()); }
+    ImGui::SeparatorText("Plassering");
+    bool can = modelRaw && matActive() && !fitJob;
+    ImGui::BeginDisabled(!can);
+    if (ImGui::Button("Tilpass automatisk", ImVec2(-1, 0))) startFit();
+    ImGui::EndDisabled();
+    if (fitJob) ImGui::ProgressBar(fitJob->prog, ImVec2(-1, 0), "Søker …");
+    else if (!matActive()) ImGui::TextDisabled("%s", O.matSim ? "Venter på det solide emnet." : "Slå på «Solid emne» først.");
+    else if (fitScore >= 0) {
+      if (fitScore < 0.6) { ImGui::PushStyleColor(ImGuiCol_Text, TH.warn); ImGui::TextWrapped("Bare %.0f %% av modellflaten traff emnet. Kontroller plasseringen selv.", fitScore * 100); ImGui::PopStyleColor(); }
+      else ImGui::TextDisabled("%.0f %% av modellflaten traff emnet.", fitScore * 100);
+    }
+    bool ch = false;
+    float lw = 165 * scale;
+    auto label = [&](const char* l) { ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted(l); ImGui::SameLine(lw); ImGui::SetNextItemWidth(-1); };
+    auto num = [&](const char* l, double& v, double lo, double hi) {
+      ImGui::PushID(l);
+      label(l);
+      std::string s = fmt(v, 3);
+      if (ImGui::InputText("##v", &s, ImGuiInputTextFlags_EnterReturnsTrue) || ImGui::IsItemDeactivatedAfterEdit()) {
+        for (char& c : s) if (c == ',') c = '.';
+        double x = parseNum(trim(s));
+        if (!isNil(x) && x >= lo && x <= hi && std::fabs(x - v) > 1e-9) { v = x; ch = true; }
+      }
+      ImGui::PopID();
+    };
+    const char* AN[6] = {"+X", "-X", "+Y", "-Y", "+Z", "-Z"};
+    label("Ut fra spindel 1");
+    if (ImGui::Combo("##ax", &r.axis, AN, 6)) ch = true;
+    ImGui::SetItemTooltip("Aksen i modellen som peker ut fra hovedspindelen");
+    num("Dreid om Z (C)", r.c, -360, 360);
+    num("Flytt X (radius)", r.x, -1e4, 1e4); num("Flytt Y", r.y, -1e4, 1e4); num("Flytt Z", r.z, -1e4, 1e4);
+    label("Enhet");
+    int u = r.inch;
+    if (ImGui::Combo("##u", &u, "mm\0tommer\0")) { r.inch = u == 1; ch = true; }
+    num("Toleranse (mm)", r.tol, 0.001, 20);
+    if (ch) { d->model = r; fitScore = -1; modelUpdate(); saveSession(); }
+    ImGui::SeparatorText("Resultat");
+    if (O.solidCol != 2) { if (ImGui::Button("Vis avviket på emnet")) setSolidCol(2); }
+    else if (plot.devBusy()) ImGui::TextDisabled("Måler avviket …");
+    else if (plot.dev.ok && plot.dev.area > 0) {
+      const DevStats& s = plot.dev;
+      auto row = [&](ImU32 c, const char* t, double a) {
+        ImVec2 p = ImGui::GetCursorScreenPos(); float h = ImGui::GetTextLineHeight();
+        ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(p.x, p.y + h * 0.15f), ImVec2(p.x + h * 0.7f, p.y + h * 0.85f), c, 2);
+        ImGui::Dummy(ImVec2(h, h)); ImGui::SameLine(0, 4); ImGui::TextUnformatted(t); ImGui::SameLine(lw); ImGui::Text("%s %%", fmt(100 * a / s.area, 1).c_str());
+      };
+      row(IM_COL32(92, 178, 107, 255), "Innenfor toleransen", s.in);
+      row(IM_COL32(60, 110, 225, 255), "Materiale igjen", s.more);
+      row(IM_COL32(222, 60, 40, 255), "Tatt for mye", s.less);
+      if (s.maxMore > 0) ImGui::Text("Mest igjen: %s%s mm", s.maxMore >= std::max(5.0, r.tol * 20) - 0.01 ? "over " : "", fmt(s.maxMore, 3).c_str());
+      if (s.maxLess < 0) {
+        ImGui::Text("Dypest: %s mm ved Z%s, r %s", fmt(-s.maxLess, 3).c_str(), fmt(s.pLess[2], 1).c_str(), fmt(std::hypot(s.pLess[0], s.pLess[1]), 1).c_str());
+        if (s.lineLess >= 0) { ImGui::TextUnformatted("Skåret på"); ImGui::SameLine(0, 4 * scale); if (ImGui::SmallButton(("linje " + std::to_string(s.lineLess + 1)).c_str())) for (auto& x : docs) if (x->id == s.docLess) gotoLine(s.lineLess, x.get()); }
+      }
+      double cell = solidRun ? std::max(solidRun->start.dz, solidRun->start.rmax * solidRun->start.dT) / 2 : 0;
+      if (cell > r.tol) { ImGui::PushTextWrapPos(0); ImGui::TextDisabled("Oppløsningen i emnet er opptil %s mm på tvers av vegger. Slå på «Fin oppløsning» for trange toleranser.", fmt(cell, 2).c_str()); ImGui::PopTextWrapPos(); }
+      if (tpos > 0 && sim && sim->m && tpos < (int)sim->m->tl.size()) ImGui::TextDisabled("Gjelder emnet slik det er på linjen som vises.");
+    } else ImGui::TextDisabled("Ingen måling ennå.");
+  }
+  ImGui::Separator();
+  ImGui::BeginDisabled(!matActive());
+  if (ImGui::Button("Lagre emnet som STL …")) {
+    std::string b = d->name; auto k = b.rfind('.'); if (k != std::string::npos && k > 0) b.resize(k);
+    std::string p = pfd::save_file("Lagre emnet som STL", (d->path.empty() ? "" : files::dirName(d->path) + "/") + b + "-emne.stl", {"STL-modell", "*.stl"}).result();
+    if (!p.empty()) { if (p.size() < 4 || lower(p.substr(p.size() - 4)) != ".stl") p += ".stl"; exportStl(p); }
+  }
+  ImGui::EndDisabled();
+  ImGui::End();
 }
 
 /* ---------- Bretting per verktøy og program ---------- */

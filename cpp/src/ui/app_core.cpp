@@ -74,6 +74,7 @@ void App::loadSettings() {
   B("matSim", O.matSim); B("showComp", O.showComp); B("spinCheck", O.spinCheck); D("arcTol", O.arcTol); S("dbgCond", O.dbgCond); B("dbgCondOn", O.dbgCondOn); I("histKeep", O.histKeep);
   O.arcTol = std::max(0.001, std::min(1.0, O.arcTol)); O.histKeep = std::max(5, std::min(500, O.histKeep));
   if (j.contains("toolR") && j["toolR"].is_object()) for (auto& [k, v] : j["toolR"].items()) if (v.is_number() && v.get<double>() > 0) O.toolR[k] = v;
+  if (j.contains("solidCol") && j["solidCol"].is_number_integer()) O.solidCol = std::max(0, std::min(2, j["solidCol"].get<int>()));
   if (j.contains("tools") && j["tools"].is_object()) for (auto& [k, v] : j["tools"].items()) { ToolDef d; if (toolFromJson(v, d)) O.tools[k] = d; }
   if (j.contains("myTools") && j["myTools"].is_array()) for (auto& v : j["myTools"]) { ToolDef d; if (toolFromJson(v, d)) O.myTools.push_back(d); }
   B("section", O.section); B("solidFine", O.solidFine);
@@ -106,7 +107,7 @@ void App::saveSettings() {
   j["dests"] = ds;
   j["matSim"] = O.matSim; j["showComp"] = O.showComp; j["spinCheck"] = O.spinCheck; j["arcTol"] = O.arcTol; j["toolR"] = O.toolR; j["tools"] = json::object(); for (auto& [k, v] : O.tools) j["tools"][k] = toolToJson(v);
   j["myTools"] = json::array(); for (auto& v : O.myTools) j["myTools"].push_back(toolToJson(v));
-  j["section"] = O.section; j["solidFine"] = O.solidFine;
+  j["section"] = O.section; j["solidFine"] = O.solidFine; j["solidCol"] = O.solidCol;
   if (O.snippets.is_array()) j["snippets"] = O.snippets;
   j["watches"] = O.watches; j["dbgCond"] = O.dbgCond; j["dbgCondOn"] = O.dbgCondOn; j["histKeep"] = O.histKeep;
   json tm = json::object();
@@ -123,6 +124,7 @@ void App::saveSession() {
     // uendrede filer på disk lastes på nytt; bare endrede og nye lagres med tekst
     if (d->path.empty() || d->text.dirty()) x["text"] = d->text.text("\n");
     if (d->stock) { auto& s = *d->stock; x["stock"] = {{"on", s.on}, {"cyl", s.cyl}, {"d", s.d}, {"id", s.id}, {"l", s.l}, {"z", s.z}, {"x0", s.x0}, {"x1", s.x1}, {"y0", s.y0}, {"y1", s.y1}, {"z0", s.z0}, {"z1", s.z1}, {"sub", s.sub}, {"subL", s.subL}, {"subC", s.subC}, {"subMir", s.subMir}}; }
+    if (d->model) { auto& r = *d->model; x["model"] = {{"path", r.path}, {"axis", r.axis}, {"c", r.c}, {"x", r.x}, {"y", r.y}, {"z", r.z}, {"inch", r.inch}, {"tol", r.tol}}; }
     ds.push_back(x);
   }
   j["docs"] = ds;
@@ -161,6 +163,13 @@ void App::loadSession() {
         if (s.contains("sub") && s["sub"].is_boolean()) k.sub = s["sub"];
         if (s.contains("subMir") && s["subMir"].is_boolean()) k.subMir = s["subMir"];
         d->stock = k;
+      }
+      if (x.contains("model") && x["model"].is_object()) {
+        auto& s = x["model"]; ModelRef r;
+        r.path = s.value("path", ""); r.axis = std::max(0, std::min(5, s.value("axis", 4))); r.inch = s.value("inch", false);
+        for (auto [n, p] : {std::pair<const char*, double*>{"c", &r.c}, {"x", &r.x}, {"y", &r.y}, {"z", &r.z}, {"tol", &r.tol}}) if (s.contains(n) && s[n].is_number()) *p = std::max(-1e4, std::min(1e4, s[n].get<double>()));
+        if (!(r.tol >= 0.001)) r.tol = 0.1;
+        if (!r.path.empty()) d->model = r;
       }
     } catch (...) { continue; }  // ødelagt oppføring i øktfilen
   }
@@ -428,7 +437,7 @@ void App::ready() {
   tpos = (int)m->tl.size();
   setFlt(false);
   plotExtra();
-  plot.rap = O.rap; plot.col = O.col; plot.section = O.section;
+  plot.rap = O.rap; plot.col = O.col; plot.section = O.section; plot.solidCol = O.solidCol;
   plot.setMachine(m, true);
   if (newD) plot.fit();
   plot.setPos((int)m->steps.size());

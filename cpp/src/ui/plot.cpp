@@ -1,3 +1,4 @@
+#include <atomic>
 #include "plot.h"
 
 #include <algorithm>
@@ -41,6 +42,8 @@ void main(){ if (vK == 0.0 && mod(vD, 9.0) > 5.0) discard; o = vec4(vC.rgb * vC.
 static const char* SVS = R"(#version 330 core
 layout(location=0) in vec3 aP; layout(location=1) in vec4 aN;
 uniform vec3 uM0; uniform vec3 uM1; uniform vec3 uM2; uniform float uS; uniform vec2 uO; uniform vec2 uWH; uniform float uDk;
+uniform int uMode; uniform vec3 uPal[127];
+out vec3 vC; out float vK;
 uniform int uSub; uniform float uSubZ; uniform vec2 uSubR; uniform float uSubMir;
 out vec3 vN; out float vD;
 void main(){
@@ -55,9 +58,17 @@ void main(){
   float d = dot(uM2, p);
   gl_Position = vec4(s.x / uWH.x * 2.0 - 1.0, 1.0 - s.y / uWH.y * 2.0, clamp(-d * uDk, -0.999, 0.999), 1.0);
   vN = n; vD = d;
+  float w = aN.w; vC = vec3(0.0); vK = 0.0;
+  if (uMode == 1) { int k = int(round(w * 127.0)); if (k > 0) { vC = uPal[k]; vK = 1.0; } }
+  if (uMode == 2) {
+    vK = 1.0;
+    float a = abs(w) * 5.0;
+    vec3 ok = vec3(0.36, 0.70, 0.42);
+    vC = a <= 1.0 ? ok : w > 0.0 ? mix(vec3(0.45, 0.68, 0.95), vec3(0.08, 0.22, 0.80), clamp((a - 1.0) / 4.0, 0.0, 1.0)) : mix(vec3(0.98, 0.70, 0.35), vec3(0.85, 0.10, 0.10), clamp((a - 1.0) / 4.0, 0.0, 1.0));
+  }
 })";
 static const char* SFS = R"(#version 330 core
-in vec3 vN; in float vD; out vec4 o;
+in vec3 vN; in float vD; in vec3 vC; in float vK; out vec4 o;
 uniform vec3 uM0; uniform vec3 uM1; uniform vec3 uM2; uniform int uSec; uniform vec3 uCol; uniform vec3 uCut;
 void main(){
   if (uSec == 1 && vD > 0.0) discard;
@@ -69,7 +80,7 @@ void main(){
   float dif = max(dot(n, L), 0.0);
   float rim = max(dot(n, uM2), 0.0);
   float sp = pow(max(dot(n, normalize(L + uM2)), 0.0), 48.0);
-  vec3 c = uCol * (0.32 + 0.5 * dif + 0.2 * rim) + vec3(0.22) * sp;
+  vec3 c = mix(uCol, vC, vK > 0.5 ? 1.0 : 0.0) * (0.32 + 0.5 * dif + 0.2 * rim) + vec3(0.22) * sp;
   o = vec4(c, 1.0);
 })";
 
@@ -182,18 +193,22 @@ void Plot::build() {
   buf.reserve(m->pts.size() / 3);
   const auto& P = m->pts;
   // skala for mating og faktisk fart: 2. til 98. persentil
-  auto speed = [&](const Step& s) { return col == 2 ? s.rate : s.dt > 1e-12 ? s.len / s.dt : 0.0; };
+  auto speed = [&](const Step& s) {
+    if (col == 4) { size_t i = (size_t)(&s - m->steps.data()); return solid && i < solid->vol.size() && s.dt > 1e-9 && solid->vol[i] > 0.001f ? solid->vol[i] / s.dt / 1000 : 0.0; }
+    return col == 2 ? s.rate : s.dt > 1e-12 ? s.len / s.dt : 0.0;
+  };
   if (col >= 2) {
     std::vector<double> v;
     for (auto& s : m->steps) if (s.t > 0 && s.len > 1e-6) { double x = speed(s); if (x > 0) v.push_back(x); }
     std::sort(v.begin(), v.end());
     colMin = v.empty() ? 0 : v[v.size() * 2 / 100];
     colMax = v.empty() ? 1 : v[std::min(v.size() - 1, v.size() * 98 / 100)];
+    if (col == 4) colMin = 0;
     if (colMax <= colMin) colMax = colMin + 1;
   }
   for (size_t si = 0; si < m->steps.size(); si++) {
     const Step& s = m->steps[si];
-    ImU32 c = s.lim ? TH.lim : s.t == 0 ? TH.rap : col == 1 ? toolColor(s.T) : col >= 2 ? ramp((speed(s) - colMin) / (colMax - colMin)) : s.t == 2 || s.t == 3 ? TH.arc : s.t == 4 ? TH.thr : TH.feed;
+    ImU32 c = s.lim ? TH.lim : s.t == 0 ? TH.rap : col == 1 ? toolColor(s.T) : col == 4 && speed(s) <= 0 ? TH.mut : col >= 2 ? ramp((speed(s) - colMin) / (colMax - colMin)) : s.t == 2 || s.t == 3 ? TH.arc : s.t == 4 ? TH.thr : TH.feed;
     uint8_t cc[4] = {uint8_t(c & 255), uint8_t((c >> 8) & 255), uint8_t((c >> 16) & 255), 255};
     float kind = s.t == 0 ? 0.f : 1.f;
     if (s.t == 0 && !rap) continue;
@@ -407,30 +422,53 @@ struct Plot::MeshJob {
   std::condition_variable cv;
   bool quit = false, ready = false;
   int want = -1, have = -2;
+  int gen = 0, haveGen = -1, col = 0, outCol = 0;  // gen øker når farge eller modell endres
+  std::shared_ptr<const StlModel> model; ModelRef ref;
+  DevStats dev;
+  std::atomic<bool> stop{false}, busy{false};  // stop: avbryt avviksberegningen
   SolidMesh out;
   int outPos = -1;
   std::shared_ptr<SolidRun> run;
   std::shared_ptr<Machine> m;
 };
+void Plot::pushJob() {
+  if (!job) return;
+  { std::lock_guard<std::mutex> g(job->mu); job->gen++; job->col = solidCol; job->model = model; job->ref = modelRef; job->stop = true; }
+  job->cv.notify_all();
+}
+void Plot::setSolidCol(int c) { if (c == solidCol) return; solidCol = c; pushJob(); }
+void Plot::setModel(std::shared_ptr<const StlModel> s, const ModelRef& r) { model = std::move(s); modelRef = r; if (solidCol == 2) pushJob(); }
+bool Plot::devBusy() const { return job && (job->busy || meshCol != solidCol); }
+bool Plot::copyMesh(SolidMesh& o) const {
+  if (!solid || !m) return false;
+  Solid e = solidAt(*solid, *m, pos > 0 ? pos : (int)m->steps.size());
+  if (pos <= 0 || pos >= (int)m->steps.size()) dropLoose(e, 0.1);
+  meshSolid(e, o);
+  return !o.idx.empty();
+}
 void Plot::setSolid(std::shared_ptr<SolidRun> r) {
-  if (job) { { std::lock_guard<std::mutex> g(job->mu); job->quit = true; } job->cv.notify_all(); job.reset(); }
+  if (job) { { std::lock_guard<std::mutex> g(job->mu); job->quit = true; job->stop = true; } job->cv.notify_all(); job.reset(); }
   solid = std::move(r);
-  if (!solid) { sCount = 0; solidPos = -1; }  // ellers vises det gamle nettet til det nye er klart
+  if (col == 4) colorsDirty = true;
+  if (!solid) { sCount = 0; solidPos = -1; dev = DevStats{}; }  // ellers vises det gamle nettet til det nye er klart
   for (auto& v : vs) v.dirty = true;
   if (!solid || !m || !sProg) return;
   auto j = std::make_shared<MeshJob>();
-  j->run = solid; j->m = m;
+  j->run = solid; j->m = m; j->col = solidCol; j->model = model; j->ref = modelRef;
   job = j;
   std::thread([j] {
     Solid cur; int at = -1;  // fortsett fra forrige stilling når avspillingen går framover
+    StlModel placed; std::shared_ptr<const StlModel> pm; std::string pk;
     for (;;) {
-      int want;
+      int want, gen, col;
+      std::shared_ptr<const StlModel> mo; ModelRef ref;
       {
         std::unique_lock<std::mutex> g(j->mu);
-        j->cv.wait(g, [&] { return j->quit || (j->want >= 0 && j->want != j->have); });
+        j->busy = false;
+        j->cv.wait(g, [&] { return j->quit || (j->want >= 0 && (j->want != j->have || j->gen != j->haveGen)); });
         if (j->quit) return;
-        want = j->want;
-        j->have = want;
+        want = j->have = j->want; gen = j->haveGen = j->gen; col = j->col; mo = j->model; ref = j->ref;
+        j->stop = false; j->busy = true;
       }
       int ck = 0;
       for (auto& c : j->run->ck) if (c.first <= want) ck = c.first;
@@ -438,11 +476,23 @@ void Plot::setSolid(std::shared_ptr<SolidRun> r) {
       else cur = solidAt(*j->run, *j->m, want);
       at = want;
       SolidMesh mesh;
-      if (want >= (int)j->m->steps.size()) { Solid e = cur; dropLoose(e, 0.1); meshSolid(e, mesh); }
-      else meshSolid(cur, mesh);
+      DevStats dv;
+      bool cmp = col == 2 && mo;
+      if (want >= (int)j->m->steps.size()) { Solid e = cur; dropLoose(e, 0.1); meshSolid(e, mesh, cmp ? 8 : 64); }
+      else meshSolid(cur, mesh, cmp ? 8 : 64);
+      if (cmp) {
+        std::string k = std::to_string(ref.axis) + (ref.inch ? "i" : "m") + std::to_string(ref.c) + "/" + std::to_string(ref.x) + "/" + std::to_string(ref.y) + "/" + std::to_string(ref.z);
+        if (pm != mo || pk != k) { placed = mo->placed(ref); placed.build(); pm = mo; pk = k; }
+        deviation(mesh, placed, ref.tol, dv, &j->stop);
+        if (dv.ok && dv.maxLess < 0 && !j->stop) {
+          int st = stepThatCut(*j->run, *j->m, dv.pLess, want);
+          if (st >= 0) { dv.lineLess = j->m->steps[st].line; dv.docLess = j->m->steps[st].doc; }
+        }
+      }
       std::lock_guard<std::mutex> g(j->mu);
       if (j->quit) return;
-      j->out = std::move(mesh); j->outPos = want; j->ready = true;
+      if (cmp && (j->stop || gen != j->gen)) continue;
+      j->out = std::move(mesh); j->outPos = want; j->outCol = col == 2 && !cmp ? 0 : col; j->dev = dv; j->ready = true;
     }
   }).detach();
 }
@@ -453,8 +503,8 @@ void Plot::pollMesh() {
   bool got = false;
   {
     std::lock_guard<std::mutex> g(job->mu);
-    if (job->want != want) { job->want = want; job->cv.notify_all(); }
-    if (job->ready) { mesh = std::move(job->out); solidPos = job->outPos; job->ready = false; got = true; }
+    if (job->want != want) { job->want = want; job->stop = true; job->cv.notify_all(); }
+    if (job->ready) { mesh = std::move(job->out); solidPos = job->outPos; meshCol = job->outCol; dev = job->dev; job->ready = false; got = true; }
   }
   if (!got) return;
   glBindBuffer(GL_ARRAY_BUFFER, sVbo);
@@ -506,6 +556,12 @@ void Plot::drawSolid(View& v) {
   ImVec4 c = TH.dark ? ImVec4(0.50f, 0.58f, 0.68f, 1) : ImVec4(0.60f, 0.68f, 0.78f, 1);
   glUniform3f(glGetUniformLocation(sProg, "uCol"), c.x, c.y, c.z);
   glUniform3f(glGetUniformLocation(sProg, "uCut"), 0.86f, 0.48f, 0.37f);
+  glUniform1i(glGetUniformLocation(sProg, "uMode"), meshCol);
+  if (meshCol == 1) {
+    float pal[127 * 3] = {};
+    for (size_t k = 1; k < solid->tagT.size() && k < 127; k++) { ImVec4 q = ImGui::ColorConvertU32ToFloat4(toolColor(solid->tagT[k])); pal[k * 3] = q.x; pal[k * 3 + 1] = q.y; pal[k * 3 + 2] = q.z; }
+    glUniform3fv(glGetUniformLocation(sProg, "uPal"), 127, pal);
+  }
   glBindVertexArray(sVao);
   glDrawElements(GL_TRIANGLES, sCount, GL_UNSIGNED_INT, nullptr);
   glBindVertexArray(0);

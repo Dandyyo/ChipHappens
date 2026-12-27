@@ -34,6 +34,11 @@ struct Solid {
   float qs = 1;               // mm per enhet i iv
   std::vector<uint16_t> iv;  // nT*nZ*K*2, radius i enheter av qs
   std::vector<uint8_t> n;    // antall intervaller per stråle
+  std::vector<uint8_t> tg;   // nT*nZ*K*2: verktøyfargen (1–126) som skar flaten, 0 = råemne
+  std::vector<uint8_t> ct;   // siste verktøyfarge per stråle
+  uint8_t tag = 0;           // fargen som settes av sub()
+  double cut = 0;            // avvirket siden sist nullstilt, i mm2 radian/2 (se cutVol)
+  double cutVol() const { return cut * dT * dz / 2; }
   float r(int c, int k, int e) const { return iv[(size_t)c * K * 2 + 2 * k + e] * qs; }
   uint16_t q(double r) const { double v = r / qs; return (uint16_t)(v <= 0 ? 0 : v >= 65535 ? 65535 : std::lround(v)); }
   void setQ(double rm) { qs = (float)(rm * 1.0005 / 65535.0); }
@@ -69,6 +74,9 @@ struct SolidRun {
   std::vector<std::pair<int, std::shared_ptr<Solid>>> ck;
   int skipped = 0;                      // steg med ukjent verktøy
   double ms = 0;
+  std::vector<float> vol;               // avvirket volum per steg (mm3)
+  std::vector<uint8_t> tagOf;           // verktøyfarge per verktøyindeks
+  std::vector<double> tagT;             // T-nummer per farge
   std::atomic<float> progress{0};
   std::atomic<bool> cancel{false};
   std::atomic<bool> done{false};
@@ -87,11 +95,11 @@ std::array<double, 3> toMain(const SubXf& xf, int sp, double x, double y, double
 // Overflate til visning: posisjon (3 float) og normal (3 x int8 + 1)
 struct SolidMesh {
   std::vector<float> pos;
-  std::vector<int8_t> nrm;  // 4 per hjørne
+  std::vector<int8_t> nrm;  // 4 per hjørne: normal og verktøyfarge (eller avvik)
   std::vector<uint32_t> idx;
   double r = 0, z0 = 0, z1 = 0;
 };
-void meshSolid(const Solid& s, SolidMesh& out);
+void meshSolid(const Solid& s, SolidMesh& out, int maxMerge = 64);
 // Forslag til emne og plassering av andre spindel ut fra banen
 struct SolidGuess { double d = 0, l = 0, z = 0, subL = 0; bool hasSub = false; };
 SolidGuess guessStock(const nc::Machine& m, const std::vector<ToolDef>* defs = nullptr);

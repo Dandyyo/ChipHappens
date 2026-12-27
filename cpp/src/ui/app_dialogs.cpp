@@ -652,7 +652,7 @@ void App::dialogs() {
     }
   } else if (dlg == "about") {
     if (beginDlg("Om NC Editor", open, W)) {
-      ImGui::PushFont(fUiB, 0); ImGui::TextUnformatted("NC Editor 2.3"); ImGui::PopFont();
+      ImGui::PushFont(fUiB, 0); ImGui::TextUnformatted("NC Editor 2.4"); ImGui::PopFont();
       ImGui::TextWrapped("NC-editor med Macro B, simulering og tidsberegning for Mazak Integrex, DMG Mori NTX, Fanuc dreiebenk med C/Y og Mazak QuickTurn. Skrevet i C++ med Dear ImGui, GLFW og OpenGL.");
       ImGui::TextDisabled("Innstillinger og økt: %s", cfgDir.c_str());
       ImGui::TextDisabled("Grafikk: %s", plot.glInfo.c_str());

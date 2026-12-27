@@ -8,6 +8,7 @@
 
 #include "../engine/machine.h"
 #include "cutsim.h"
+#include "model.h"
 #include "solid.h"
 #include "imgui.h"
 
@@ -47,6 +48,12 @@ class Plot {
   bool solidReady() const { return solid && sCount > 0; }
   std::vector<ToolDef> tools;           // geometrien til verktøyene (tegnes i gjeldende posisjon)
   bool showTool = true;
+  int solidCol = 0;                     // farge på emnet: 0 grått, 1 verktøy, 2 avvik fra modellen
+  void setModel(std::shared_ptr<const StlModel> s, const ModelRef& r);
+  void setSolidCol(int c);
+  DevStats dev;                         // avviket for nettet som vises
+  bool devBusy() const;
+  bool copyMesh(SolidMesh& o) const;    // emnet slik det vises nå
   int solidPos = -1;                    // posisjonen nettet gjelder for
   std::optional<PlotLim> lim;
   std::function<void(int step)> onPick;
@@ -81,8 +88,11 @@ class Plot {
   struct MeshJob;
   std::shared_ptr<MeshJob> job;
   unsigned sProg = 0, sVao = 0, sVbo = 0, sNbo = 0, sEbo = 0;
+  int meshCol = 0;  // fargen nettet på skjermen er laget med
   int sCount = 0; double sR = 0, sZ0 = 0, sZ1 = 0;
   void pollMesh();
+  std::shared_ptr<const StlModel> model; ModelRef modelRef;
+  void pushJob();
   void drawSolid(View& v);
   int solidSp() const;
   bool drawTool(View& v, ImDrawList* dl, ImVec2 o, const nc::Step& s, int si);

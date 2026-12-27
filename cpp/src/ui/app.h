@@ -55,6 +55,7 @@ struct Settings {
   std::map<std::string, double> toolR;          // skjærradius per verktøynavn (overstyrer kommentaren)
   ToolOver tools;                               // valgte verktøy per navn og kommentar (overstyrer kommentaren)
   std::vector<ToolDef> myTools;                 // egne verktøy i katalogen
+  int solidCol = 0;   // farge på det solide emnet
   bool section = true;                          // snitt gjennom emnet i plan-visningene
   bool solidFine = false;                       // finere oppløsning i solid emne
   json snippets;                                 // kodesnutter [{name, ctl, text}]
@@ -75,6 +76,7 @@ struct Document {
   std::string ctl = "maz";
   bool autoCtl = true;
   std::optional<Stock> stock;
+  std::optional<ModelRef> model;  // CAD-modell å sammenligne med
   std::set<int> bps;
   int prog = -1;
   int64_t mtime = -1;
@@ -218,6 +220,15 @@ struct App {
   std::shared_ptr<SolidRun> solidRun, solidPending;   // ferdig og under beregning
   std::vector<ToolDef> tdefs; std::vector<std::string> tnames, ttexts;
   std::set<int> bodyHits; const void* solidSim = nullptr;
+  // avvirkning per verktøy (nøkkel som i verktøylisten)
+  struct ToolLoad { double vol = 0, feed = 0, air = 0, peak = 0; int peakStep = -1; };
+  std::map<std::string, ToolLoad> loads; void loadStats();
+  // sammenligning med CAD-modell
+  bool modelWin = false; std::shared_ptr<const StlModel> modelRaw; std::string modelPath, modelErr, modelKey;
+  struct FitJob { std::atomic<float> prog{0}; std::atomic<bool> done{false}; ModelRef r; double score = 0; int doc = 0; };
+  std::shared_ptr<FitJob> fitJob; double fitScore = -1;
+  void modelWindow(); void modelUpdate(); void openModel(const std::string& path); void exportStl(const std::string& path); void startFit();
+  void setSolidCol(int c);
   void cutUpdate(); void toolWindow(); bool toolWin = false, toolCat = false; int toolsRev = 0; std::string toolSel, toolFind, toolMyName;
   bool matActive() const { return O.matSim && solidRun && solidRun->start.ok; }
   std::string solidStatus() const;
