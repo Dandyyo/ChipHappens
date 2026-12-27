@@ -1,0 +1,54 @@
+{
+  "name": "nc-editor",
+  "productName": "NC Editor",
+  "version": "1.5.3",
+  "description": "NC/G-kode-editor med Macro B, sammenligning og baneplott",
+  "main": "main.js",
+  "author": "NC Editor <nc-editor@localhost>",
+  "license": "UNLICENSED",
+  "private": true,
+  "homepage": "https://localhost",
+  "scripts": {
+    "sync": "node -e \"require('fs').cpSync('../app','app',{recursive:true})\"",
+    "start": "npm run sync && electron .",
+    "dist:win": "npm run sync && electron-builder --win",
+    "dist:linux": "npm run sync && electron-builder --linux"
+  },
+  "build": {
+    "appId": "no.nceditor.app",
+    "files": [
+      "main.js",
+      "preload.js",
+      "icon.png",
+      "app/**/*"
+    ],
+    "electronLanguages": [
+      "nb",
+      "en-US"
+    ],
+    "compression": "maximum",
+    "publish": null,
+    "win": {
+      "target": [
+        "portable"
+      ],
+      "icon": "build/icon.png",
+      "signAndEditExecutable": true
+    },
+    "portable": {
+      "artifactName": "NC-Editor-${version}-Windows.exe"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Development",
+      "icon": "build/icon.png",
+      "artifactName": "NC-Editor-${version}-Linux.AppImage"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.8.1",
+    "electron-builder": "26.18.0"
+  }
+}

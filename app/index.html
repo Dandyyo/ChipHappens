@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<title>NC Editor</title>
+<meta name="claude:search" content="NC Editor is a CNC G-code editor in Norwegian with Fanuc Macro B support, with profiles for Mazak Integrex, DMG Mori NTX, Mazak QuickTurn and Fanuc lathes with C and Y axes. Edit two programs side by side, compare them, jump between tool changes, inspect every macro variable with its value, and step through a toolpath plot in XY, ZX, YZ and 3D. Green machine-tool toolbar, white code panes, line plot. Also known as a G-code editor, NC backplotter or DNC editor.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="vendor/codemirror.css">
+<link rel="stylesheet" href="vendor/show-hint.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-m="code">
+<header id="bar">
+  <strong>NC Editor</strong>
+  <div class="grp"><button id="bNew">Ny</button><button id="bOpen">Åpne</button><button id="bSave">Lagre</button><button id="bSaveAs">Lagre som</button></div>
+  <div class="grp"><button id="bUndo" class="ic" title="Angre (Ctrl+Z)" aria-label="Angre"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></button><button id="bRedo" class="ic" title="Gjenta (Ctrl+Y)" aria-label="Gjenta"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg></button><button id="bFind" title="Ctrl+F">Søk</button><button id="bGoto" title="Ctrl+G">Gå til</button><button id="bEdit" aria-haspopup="menu">Verktøy ▾</button></div>
+  <div class="grp"><button id="bSide" aria-pressed="true">Sidepanel</button><button id="bSplit" aria-pressed="false" title="Ctrl+\">Delt vindu</button><button id="bCmp" aria-pressed="false">Sammenlign</button><button id="bPlot" aria-pressed="true">Plott</button></div>
+  <div class="grp"><button id="bSet">Innstillinger</button><claude-comment></claude-comment><claude-share></claude-share></div>
+  <input type="file" id="file" multiple hidden>
+</header>
+<div id="find" hidden>
+  <input id="fq" placeholder="Søk i programmet" aria-label="Søk"><span id="fn" aria-live="polite"></span>
+  <button id="fPrev" title="Shift+F3">Forrige</button><button id="fNext" title="F3">Neste</button>
+  <input id="fr" placeholder="Erstatt med" aria-label="Erstatt med"><button id="fRep">Erstatt</button><button id="fAll">Erstatt alle</button>
+  <label><input type="checkbox" id="fRe"> Regex</label><label><input type="checkbox" id="fCase"> Skill store/små</label><button id="fX" aria-label="Lukk søk">Lukk</button>
+</div>
+<div id="cmpbar" hidden>
+  <b id="cInfo" aria-live="polite"></b><button id="cPrev" title="Shift+F7">Forrige</button><button id="cNext" title="F7">Neste</button>
+  <button id="cL" title="Bruk høyre side i venstre program">← Kopier til venstre</button><button id="cR" title="Bruk venstre side i høyre program">Kopier til høyre →</button>
+  <span>Ignorer:</span><label><input type="checkbox" id="cN" checked> N-nummer</label><label><input type="checkbox" id="cWs" checked> mellomrom</label><label><input type="checkbox" id="cCm"> kommentarer</label>
+  <button id="cX">Avslutt</button>
+</div>
+<main id="main">
+  <aside id="side">
+    <nav role="tablist"><button data-t="nav">Navigator</button><button data-t="var">Makro</button><button data-t="ref">Oppslag</button><button data-t="prob">Kontroll</button></nav>
+    <div id="sbody"></div>
+  </aside>
+  <div class="spl" data-v="--sw" data-dir="1"></div>
+  <section id="work">
+    <div id="eds">
+      <div class="pane" id="p0"><div class="tabs" role="tablist"></div><div class="ed"></div></div>
+      <div id="map" hidden></div>
+      <div class="pane" id="p1" hidden><div class="tabs" role="tablist"></div><div class="ed"></div></div>
+    </div>
+    <div class="spl" id="spl2" data-v="--pw" data-dir="-1"></div>
+    <section id="plot">
+      <div class="ptop"><div id="views" class="seg"></div><button id="pStock" title="Emnet som vises i plottet">Emne</button><button id="pLim" title="Endebegrensninger for X og Y">Grenser</button><button id="pFit" title="Dobbeltklikk i plottet gjør det samme">Tilpass</button><label><input type="checkbox" id="pRap" checked> Ilgang</label><select id="pFlt" aria-label="Hva plottet viser"><option value="alt">Vis alt</option><option value="t">Vis verktøyet ved markøren</option><option value="1">Vis spindel 1</option><option value="2">Vis spindel 2</option></select><select id="pCol" aria-label="Farger"><option value="t">Farge: bevegelse</option><option value="T">Farge: verktøy</option></select></div>
+      <div id="cvs"></div>
+      <div id="key"></div>
+      <div id="dro"></div>
+      <div id="play">
+        <button id="s0" title="Til start">Start</button><button id="sB" title="Én blokk tilbake (Shift+F10)">−1</button><button id="sP" class="pri" title="F5">Spill av</button><button id="sF" title="Én blokk fram (F10)">+1</button><button id="sE">Slutt</button><button id="sC" title="Spol til markørens linje">Til markør</button>
+        <input type="range" id="sR" min="0" max="1" value="0" aria-label="Posisjon i programmet">
+        <label>Fart <input type="range" id="sV" min="0" max="3" step="0.05" value="1.2" aria-label="Avspillingsfart"></label>
+      </div>
+    </section>
+  </section>
+</main>
+<footer id="stat"><span id="stPos"></span><select id="stType" aria-label="Maskintype"><option value="maz">Mazak Integrex</option><option value="ntx">DMG Mori NTX</option><option value="fl">Fanuc dreiebenk C/Y</option><option value="qt">Mazak QuickTurn 250</option></select><select id="stEol" aria-label="Linjeskift"><option value="crlf">CRLF</option><option value="lf">LF</option></select><button id="stProb"></button><span id="stRun"></span><span id="stMsg" role="status"></span></footer>
+<nav id="mob"><button data-m="side">Panel</button><button data-m="code">Kode</button><button data-m="plot">Plott</button></nav>
+<div id="menu" role="menu" hidden></div><div id="tip" hidden></div>
+<dialog id="dlg"></dialog>
+<script src="vendor/codemirror.js"></script><script src="vendor/searchcursor.js"></script><script src="vendor/show-hint.js"></script><script src="vendor/active-line.js"></script><script src="vendor/matchbrackets.js"></script>
+<script src="engine.js"></script><script src="lang.js"></script><script src="samples.js"></script><script src="cycles.js"></script><script src="plot.js"></script><script src="app.js"></script>
+</body>
+</html>

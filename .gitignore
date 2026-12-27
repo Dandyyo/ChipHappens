@@ -1,0 +1,12 @@
+# byggemapper
+build/
+build-*/
+!cpp/build-*.sh
+dist/
+ut/
+node_modules/
+__pycache__/
+*.o
+# egne NC-programmer og modeller skal aldri inn i repoet
+testdata/privat/*
+!testdata/privat/LES-MEG.md
