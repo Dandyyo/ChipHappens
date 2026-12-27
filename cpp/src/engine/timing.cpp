@@ -51,6 +51,7 @@ void Machine::finish() {
     tsum.total = time;
     return;
   }
+  if (lathe) inferAxes();
   // hendelser per steg
   std::vector<double> evAt(N + 1, 0.0);
   std::vector<char> brk(N + 1, 0);

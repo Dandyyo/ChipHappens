@@ -152,6 +152,12 @@ ToolDef toolDefFromText(const std::string& text) {
     auto k = KR.find(mm[2].str()[0]);
     if (k != KR.end()) {
       g.kr = k->second; g.kind = ToolDef::TURN;
+      // skaftet: «2525» er høyde og bredde, «A25R-» er borestang Ø25
+      std::smatch q;
+      static const std::regex reSq("\\b[CDMPSTW][CDVWTSREK][A-Z][A-Z][LRN]\\s?-?\\s?(\\d{2})(\\d{2})\\b"), reBar("\\b[ASEFGH](\\d{2})[A-Z]-[CDMPSTW]");
+      if (std::regex_search(t, q, reBar)) g.hd = num(q[1]);
+      else if (std::regex_search(t, q, reSq)) g.hd = num(q[2]);
+      if (g.hd < 6 || g.hd > 80) g.hd = 0;
       if (!g.shape) { g.shape = mm[1].str()[0]; g.ang = insertAngle(g.shape); g.name = mm[0].str(); if (g.R <= 0) g.R = 0.8; ins = true; }
     }
   }
@@ -293,6 +299,80 @@ ToolProfile toolProfile(const ToolDef& d) {
     }
   }
   return p;
+}
+
+double insertThick(const ToolDef& d) {
+  static const std::regex re("\\d{2}(T\\d|\\d{2})\\w{2}\\b");
+  std::smatch mm;
+  if (std::regex_search(d.name, mm, re)) {
+    static const std::map<std::string, double> S = {{"01", 1.59}, {"T1", 1.98}, {"02", 2.38}, {"T2", 2.78}, {"03", 3.18}, {"T3", 3.97}, {"04", 4.76}, {"05", 5.56}, {"06", 6.35}, {"07", 7.94}, {"09", 9.52}};
+    auto i = S.find(mm[1].str());
+    if (i != S.end()) return i->second;
+  }
+  return d.kind == ToolDef::GROOVE ? 4 : d.ic >= 15 ? 6.35 : d.ic >= 12 ? 4.76 : d.ic >= 9 ? 3.97 : d.ic > 0 ? 2.38 : 4;
+}
+ToolBody toolBody(const ToolDef& d) {
+  ToolBody b;
+  if (!d.round()) return b;
+  ToolProfile p = toolProfile(d);
+  const double D = 2 * p.R;
+  auto pick = [](std::initializer_list<double> v, double x) { for (double q : v) if (q >= x - 1e-6) return q; return x; };
+  double a = p.len, oal, clamp;
+  auto clampOf = [](double ds) { return ds <= 8 ? 36. : ds <= 10 ? 40. : ds <= 14 ? 45. : ds <= 16 ? 48. : ds <= 20 ? 50. : ds <= 25 ? 56. : 60.; };
+  bool arbor = false;
+  switch (d.kind) {
+    case ToolDef::FACE: arbor = true; b.shank = D * 0.75; oal = 0; clamp = 0; break;
+    case ToolDef::TAP:  // DIN 371 / 376
+      b.shank = D <= 3 ? 3.5 : D <= 4 ? 4.5 : D <= 6 ? 6 : D <= 8 ? 8 : D <= 10 ? 10 : D <= 12 ? 9 : D <= 14 ? 11 : D <= 16 ? 12 : D * 0.8;
+      oal = D <= 4 ? 60 : D <= 6 ? 75 : D <= 8 ? 90 : D <= 12 ? 105 : 125; clamp = 36; break;
+    case ToolDef::DRILL:
+      if (d.ang >= 179 && D >= 13.9) { b.shank = D <= 26 ? 25 : D <= 38 ? 32 : 40; oal = a + 20 + 56; clamp = 56; }
+      else { b.shank = d.ang < 130 ? D : pick({4, 6, 8, 10, 12, 14, 16, 18, 20, 25, 32}, D); clamp = clampOf(b.shank); oal = a + 8 + clamp; }
+      break;
+    default: {
+      b.shank = d.kind == ToolDef::REAM ? D : pick({6, 8, 10, 12, 14, 16, 20, 25, 32}, D);
+      clamp = clampOf(b.shank);
+      double L = b.shank <= 6 ? 57 : b.shank <= 8 ? 63 : b.shank <= 10 ? 72 : b.shank <= 14 ? 83 : b.shank <= 16 ? 92 : b.shank <= 20 ? 104 : b.shank <= 25 ? 121 : 133;
+      if (d.kind == ToolDef::TSLOT) b.shank = std::min(b.shank, pick({6, 8, 10, 12, 16, 20, 25, 32}, D * 0.6));
+      oal = std::max(L, a + 6 + clamp);
+      if (d.kind == ToolDef::LOLLI || d.kind == ToolDef::TSLOT) oal = std::max(oal, p.neckTo + clamp);
+    }
+  }
+  b.out = d.out > 0 ? std::max(d.out, a + 0.5) : arbor ? 45 : std::max(oal - 0.9 * clamp, a + 3);
+  b.est = !(d.hd > 0 && d.out > 0);
+  using T = ToolBody;
+  if (arbor) {  // planfres på dorn
+    b.seg.push_back({a, p.R, std::min(a + 6, b.out), p.R * 0.94, T::SHANK});
+    b.seg.push_back({std::min(a + 6, b.out), p.R * 0.94, b.out, b.shank / 2, T::SHANK});
+    b.holder = d.hd > 0 ? d.hd : D <= 52 ? 48 : D <= 85 ? 58 : 78;
+  } else {
+    double rs = b.shank / 2, na = a, rn = p.neckR;
+    if (rn > 0) {
+      double to = std::min(b.out, std::max(p.neckTo, a + 0.1));
+      b.seg.push_back({a, rn, to, rn, T::NECK});
+      na = to;
+    }
+    double r0 = rn > 0 ? rn : p.R;
+    if (std::fabs(rs - r0) > 0.02 && na < b.out) {  // overgang til skaftet
+      double h = std::min(b.out - na, std::fabs(rs - r0) * (rs > r0 ? 2 : 1));
+      if (rs > r0) h = std::max(h, 0.2);
+      b.seg.push_back({na, r0, na + h, rs, T::SHANK});
+      na += h;
+    }
+    if (na < b.out) b.seg.push_back({na, rs, b.out, rs, T::SHANK});
+    b.holder = d.hd > 0 ? d.hd : b.shank <= 10 ? 28 : b.shank <= 16 ? 42 : b.shank <= 20 ? 50 : b.shank <= 26 ? 63 : 72;  // ER16, ER25, ER32, ER40, Weldon
+  }
+  double rh = b.holder / 2, o = b.out, nut = std::min(22.0, 8 + rh * 0.55), rb = std::max(rh * 0.9, 20.0);
+  b.seg.push_back({o, rh * 0.86, o + 1.8, rh, T::HOLDER});
+  b.seg.push_back({o + 1.8, rh, o + nut, rh, T::HOLDER});
+  double top = std::max(o + nut + 14, o + 58);
+  if (rb > rh) b.seg.push_back({o + nut, rh * 0.92, top, std::max(rh * 0.92, std::min(rb, 24.0)), T::HOLDER});
+  else b.seg.push_back({o + nut, rb, top, rb, T::HOLDER});
+  double rf = std::max(31.5, rb);  // flens Ø63
+  b.seg.push_back({top, rf, top + 9, rf, T::HOLDER});
+  b.seg.push_back({top + 9, rf - 4, top + 14, rf - 4, T::HOLDER});
+  b.seg.push_back({top + 14, rf, top + 26, rf, T::HOLDER});
+  return b;
 }
 
 /* ---------- Katalog ---------- */

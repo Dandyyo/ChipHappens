@@ -42,15 +42,7 @@ float box2(const V& p, const V& lo, const V& hi) {
   return s;
 }
 // er punktet i materialet? (uten toleranse)
-bool solidHas(const Solid& s, double x, double y, double z) {
-  int j = (int)std::floor((z - s.z0) / s.dz);
-  if (j < 0 || j >= s.nZ) return false;
-  double r = std::hypot(x, y), th = std::atan2(y, x);
-  if (th < 0) th += 2 * nc::PI;
-  int c = s.col(std::min(s.nT - 1, (int)(th / s.dT)), j);
-  for (int k = 0; k < s.n[c]; k++) if (r >= s.r(c, k, 0) && r <= s.r(c, k, 1)) return true;
-  return false;
-}
+bool solidHas(const Solid& s, double x, double y, double z) { return s.has(x, y, z); }
 }  // namespace
 
 bool StlModel::load(const std::string& d, std::string& err) {
@@ -238,12 +230,17 @@ int stepThatCut(const SolidRun& run, const nc::Machine& m, const V& q, int pos) 
   if (!ok) return -1;
   size_t k = 0;
   while (k + 1 < run.ck.size() && run.ck[k + 1].first <= pos && solidHas(*run.ck[k + 1].second, p[0], p[1], p[2])) k++;
+  // halver til steget er funnet: materiale som er borte, kommer ikke tilbake
   Solid cur = *run.ck[k].second;
-  for (int i = run.ck[k].first; i < pos; i++) {
-    solidAdvance(run, m, cur, i, i + 1);
-    if (!solidHas(cur, p[0], p[1], p[2])) return i;
+  int lo = run.ck[k].first, hi = pos;  // finnes ved lo, borte ved hi
+  if (k + 1 < run.ck.size()) hi = std::min(hi, run.ck[k + 1].first);
+  while (hi - lo > 1) {
+    int mid = lo + (hi - lo) / 2;
+    Solid t = cur;
+    solidAdvance(run, m, t, lo, mid);
+    if (solidHas(t, p[0], p[1], p[2])) { cur = std::move(t); lo = mid; } else hi = mid;
   }
-  return -1;
+  return lo;
 }
 
 ModelRef fitModel(const StlModel& s, const Solid& e, ModelRef r, double& score, std::atomic<float>* prog) {
@@ -276,7 +273,11 @@ ModelRef fitModel(const StlModel& s, const Solid& e, ModelRef r, double& score, 
     }
   }
   double ez0 = 1e30, ez1 = -1e30;
-  for (int j = 0; j < e.nZ; j++) for (int i = 0; i < e.nT; i++) if (e.n[e.col(i, j)]) { ez0 = std::min(ez0, e.z0 + j * e.dz); ez1 = std::max(ez1, e.z0 + (j + 1) * e.dz); break; }
+  for (int y = 0; y < e.n[1]; y++) for (int x = 0; x < e.n[0]; x++) {
+    const Solid::End* q = nullptr;
+    const auto* z = e.ray(2, y, x, &q);
+    if (z && z->n) { ez0 = std::min(ez0, (double)q[0].p); ez1 = std::max(ez1, (double)q[2 * z->n - 1].p); }
+  }
   if (ez1 < ez0) return r;
   StlModel tmp;
   auto place = [&](const ModelRef& q, std::vector<S>& o) {
@@ -295,13 +296,13 @@ ModelRef fitModel(const StlModel& s, const Solid& e, ModelRef r, double& score, 
       const V &p = o[i].p, &m = o[i].n;
       double X = p[0] * co - p[1] * si + x, Y = p[0] * si + p[1] * co + y, Z = p[2] + z, nx = m[0] * co - m[1] * si, ny = m[0] * si + m[1] * co, nz = m[2];
       n++;
-      if (solidHas(e, X - nx * del, Y - ny * del, Z - nz * del) && !solidHas(e, X + nx * del, Y + ny * del, Z + nz * del)) hit++;
+      if (e.hasZ(X - nx * del, Y - ny * del, Z - nz * del) && !e.hasZ(X + nx * del, Y + ny * del, Z + nz * del)) hit++;
     }
     return n ? (double)hit / n : 0.0;
   };
   struct C { double s; ModelRef r; };
   std::vector<C> best;
-  double cell = std::max(e.dz, e.rmax * e.dT);
+  double cell = e.h;
   double coarse = std::max(0.6, 2 * cell);
   int done = 0;
   for (int ax = 0; ax < 6; ax++) {
@@ -361,8 +362,30 @@ ModelRef fitModel(const StlModel& s, const Solid& e, ModelRef r, double& score, 
     z += mid(true, 0.02);
     double dc = mid(false, 0.02);
     if (std::fabs(dc) < 0.39) c += dc;  // helt rund del: vinkelen spiller ingen rolle
-    if (std::fabs(z - std::round(z * 10) / 10) < 0.035) z = std::round(z * 10) / 10;
-    if (std::fabs(c - std::round(c)) < 0.12) c = std::round(c);
+    // minste kvadraters tilpasning mot de nøyaktige flatene: vinkel og Z
+    for (int it = 0; it < 12; it++) {
+      xy(c, x, y);
+      double co = std::cos(c * nc::PI / 180), si = std::sin(c * nc::PI / 180), A = 0, B = 0, D = 0, u = 0, w2 = 0;
+      const double lim = std::max(0.03, (it < 4 ? 2.0 : it < 8 ? 0.8 : 0.3) * cell);
+      int n = 0;
+      for (auto& k : o) {
+        float p[3] = {(float)(k.p[0] * co - k.p[1] * si + x), (float)(k.p[0] * si + k.p[1] * co + y), (float)(k.p[2] + z)}, nn[3] = {(float)(k.n[0] * co - k.n[1] * si), (float)(k.n[0] * si + k.n[1] * co), k.n[2]}, sn[3], d;
+        if (!e.surfDist(p, nn, lim, d, sn)) continue;
+        double jc = sn[1] * p[0] - sn[0] * p[1], jz = sn[2];  // endring i avstand per radian og per mm
+        A += jc * jc; B += jc * jz; D += jz * jz; u -= jc * d; w2 -= jz * d; n++;
+      }
+      if (n < 50) break;
+      const double reg = 1e-3 * n;
+      A += reg; D += 1e-6 * n;
+      double det = A * D - B * B;
+      if (!(det > 1e-9)) break;
+      double dc2 = (u * D - w2 * B) / det * 180 / nc::PI, dz = (A * w2 - B * u) / det;
+      if (std::fabs(dc2) > 1 || std::fabs(dz) > 1) break;
+      c += dc2; z += dz;
+      if (std::fabs(dc2) < 1e-5 && std::fabs(dz) < 1e-5 && it > 8) break;
+    }
+    if (std::fabs(z - std::round(z * 10) / 10) < 0.01) z = std::round(z * 10) / 10;
+    if (std::fabs(c - std::round(c)) < 0.03) c = std::round(c);
     xy(c, x, y);
     sc = eval(o, c, x, y, z, del, 1);
     if (sc > top.s) { top.s = sc; top.r = f; top.r.c = std::fmod(c + 540, 360) - 180; top.r.z = z; top.r.x = std::fabs(x) < 1e-6 ? 0 : x; top.r.y = std::fabs(y) < 1e-6 ? 0 : y; }

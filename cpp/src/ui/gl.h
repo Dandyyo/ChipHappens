@@ -128,6 +128,7 @@ typedef unsigned int GLuint; typedef float GLfloat; typedef char GLchar; typedef
   X(void, PixelStorei, (GLenum p, GLint v))                                                                            \
   X(const GLubyte*, GetString, (GLenum n))                                                                              \
   X(void, DrawElements, (GLenum m, GLsizei c, GLenum t, const void* i))                                                \
+  X(void, ColorMask, (GLboolean r, GLboolean g, GLboolean b, GLboolean a))                                                                 \
   X(void, DepthFunc, (GLenum f))                                                                                       \
   X(void, DepthMask, (GLboolean f))                                                                                    \
   X(void, ClearDepth, (double d))                                                                                      \
@@ -199,6 +200,7 @@ bool ncglLoad();  // etter at GL-konteksten er laget
 #define glPixelStorei ncglPixelStorei
 #define glGetString ncglGetString
 #define glDrawElements ncglDrawElements
+#define glColorMask ncglColorMask
 #define glDepthFunc ncglDepthFunc
 #define glDepthMask ncglDepthMask
 #define glClearDepth ncglClearDepth

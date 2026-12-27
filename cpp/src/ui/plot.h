@@ -10,6 +10,7 @@
 #include "cutsim.h"
 #include "model.h"
 #include "solid.h"
+#include "toolmesh.h"
 #include "imgui.h"
 
 struct Stock {  // emne: sylinder langs Z eller blokk
@@ -48,6 +49,10 @@ class Plot {
   bool solidReady() const { return solid && sCount > 0; }
   std::vector<ToolDef> tools;           // geometrien til verktøyene (tegnes i gjeldende posisjon)
   bool showTool = true;
+  int holdMode = 0;             // holder: 0 gjennomsiktig, 1 hel, 2 skjult
+  bool opPath = true;           // med solid emne: vis bare banen til verktøyet som går
+  void zoomTool(float k);       // forstørr rundt verktøyspissen
+  bool fitPart = true;                            // tilpass visningen til emnet, ikke til ilgangsbanene
   int solidCol = 0;                     // farge på emnet: 0 grått, 1 verktøy, 2 avvik fra modellen
   void setModel(std::shared_ptr<const StlModel> s, const ModelRef& r);
   void setSolidCol(int c);
@@ -65,7 +70,7 @@ class Plot {
   void setMachine(std::shared_ptr<nc::Machine> mm, bool la);
   void layout(const std::string& md);
   void draw(ImVec2 size);
-  void fit();
+  void fit();                   // neste trykk veksler mellom emnet og hele banen
   void refresh() { for (auto& v : vs) v.dirty = true; colorsDirty = true; }
   void setPos(int p) { if (p != pos) { pos = p; for (auto& v : vs) v.dirty = true; } }
   void setFilter(int fm, double fv, int a = 0, int b = 0);
@@ -87,7 +92,10 @@ class Plot {
   // solid: GL og bakgrunnsjobb
   struct MeshJob;
   std::shared_ptr<MeshJob> job;
-  unsigned sProg = 0, sVao = 0, sVbo = 0, sNbo = 0, sEbo = 0;
+  unsigned sProg = 0;
+  struct GlBlock { unsigned vao = 0, vbo = 0, nbo = 0, ebo = 0; int n = 0; };
+  std::vector<GlBlock> sBlk;
+  void upload(GlBlock& b, const SolidMesh& m);
   int meshCol = 0;  // fargen nettet på skjermen er laget med
   int sCount = 0; double sR = 0, sZ0 = 0, sZ1 = 0;
   void pollMesh();
@@ -95,7 +103,15 @@ class Plot {
   void pushJob();
   void drawSolid(View& v);
   int solidSp() const;
-  bool drawTool(View& v, ImDrawList* dl, ImVec2 o, const nc::Step& s, int si);
+  // verktøyet i 3D
+  unsigned tProg = 0, tVao = 0, tVbo = 0;
+  std::string toolKeyGl; int tCount = 0, tGl = 0; double tReach = 0;
+  double depthExt() const;      // dybdeområdet som emne, bane og verktøy deler
+  bool toolAt(int si, float M[4][3], bool& hit) const;  // plassering: tre akser og origo
+  void prepTool();
+  void opRange(int& a, int& b) const;
+  void drawTool3D(View& v, bool holder);
+  float tA[4][3] = {}; int tHit = 0;
   void drawLim(View& v, ImDrawList* dl, ImVec2 o);
   bool pass(const nc::Step& s) const;
   void ensureFbo(View& v);

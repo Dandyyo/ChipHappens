@@ -1,8 +1,6 @@
 // 3D-modell av emnet for fler-operasjonsmaskiner (dreiing + fresing, begge spindler)
 //
-// Emnet lagres som radielle stråler (dexler) i sylinderkoordinater: én stråle per (vinkel, Z),
-// og hver stråle har opptil K intervaller [r0, r1] med materiale. Det gir eksakt dreiing (samme
-// fjerning for alle vinkler), og fresing, boring og hull i alle retninger.
+// Her oversettes programmet til former som tas bort fra emnet. Selve emnet ligger i tri.h.
 #pragma once
 #include <array>
 #include <cmath>
@@ -17,6 +15,7 @@
 #include "../engine/machine.h"
 #include "cutsim.h"
 #include "tools.h"
+#include "tri.h"
 
 // Plassering av andre spindel i forhold til hovedspindelen
 struct SubXf {
@@ -26,30 +25,6 @@ struct SubXf {
   bool mirY = false; // speil Y
 };
 
-struct Solid {
-  static constexpr int K = 5;
-  bool ok = false;
-  int nT = 0, nZ = 0;
-  double z0 = 0, dz = 1, dT = 1, rmax = 0;
-  float qs = 1;               // mm per enhet i iv
-  std::vector<uint16_t> iv;  // nT*nZ*K*2, radius i enheter av qs
-  std::vector<uint8_t> n;    // antall intervaller per stråle
-  std::vector<uint8_t> tg;   // nT*nZ*K*2: verktøyfargen (1–126) som skar flaten, 0 = råemne
-  std::vector<uint8_t> ct;   // siste verktøyfarge per stråle
-  uint8_t tag = 0;           // fargen som settes av sub()
-  double cut = 0;            // avvirket siden sist nullstilt, i mm2 radian/2 (se cutVol)
-  double cutVol() const { return cut * dT * dz / 2; }
-  float r(int c, int k, int e) const { return iv[(size_t)c * K * 2 + 2 * k + e] * qs; }
-  uint16_t q(double r) const { double v = r / qs; return (uint16_t)(v <= 0 ? 0 : v >= 65535 ? 65535 : std::lround(v)); }
-  void setQ(double rm) { qs = (float)(rm * 1.0005 / 65535.0); }
-  void initCyl(double zFront, double len, double dOut, double dIn, bool fine = false);
-  void initBox(double x0, double x1, double y0, double y1, double zb, double zt, bool fine = false);
-  int col(int it, int iz) const { return iz * nT + it; }
-  void sub(int c, float lo, float hi);
-  bool inside(double x, double y, double z, double tol) const;
-  double volume() const;
-};
-
 // Én dreieoperasjon: skjærets form i (z, r) i forhold til programmert punkt
 struct TurnShape {
   std::vector<std::array<double, 2>> poly;
@@ -57,6 +32,12 @@ struct TurnShape {
   double cz = 0, cr = 0;    // fra programmert punkt til senter av neseradien
   double gouge = 0;             // mm av konturen der platen ikke går klar
   int tool = -1;
+  // holderen i samme plan: konvekse mangekanter rundt spissen (sete, skaft eller borestang)
+  std::vector<std::vector<std::array<double, 2>>> hold;
+  std::vector<std::array<double, 2>> nose;  // neseradien alene
+  bool bore = false, est = true;            // borestang; anslåtte holdermål
+  double barD = 0, az = 0, ar = 0;          // skaftbredde eller stangdiameter, og skaftets retning
+  double barZ = 0, barR = 0, barL = 0;      // borestang: fra-punkt på midtlinjen og lengde
 };
 // Form på dreieplaten i (z, r): spiss i origo, holder i retning beta, nedre skjærkant i vinkel beta+e0
 std::vector<std::array<double, 2>> insertPoly(const ToolDef& d, double beta, double e0, double ang, double& cz, double& cr);
@@ -70,10 +51,13 @@ struct SolidRun {
   std::vector<int> shapeOf;             // per steg: indeks i shapes (-1 = ingen dreiefjerning)
   std::vector<TurnShape> shapes;
   std::vector<int> hits;                // ilgang gjennom materialet (stegindekser)
-  std::vector<int> bodyHits;            // hals eller holder inne i materialet
+  std::vector<int> bodyHits;            // hals, skaft eller holder inne i materialet (oppgitte mål)
+  std::vector<int> estHits;             // det samme med anslåtte mål
+  std::vector<float> reach;             // per verktøy: så høyt over spissen står materialet innenfor holderen (mm)
   std::vector<std::pair<int, std::shared_ptr<Solid>>> ck;
   int skipped = 0;                      // steg med ukjent verktøy
   double ms = 0;
+  std::vector<uint8_t> mark;            // per steg: 1 ilgang i materialet, 2 hals eller holder, 4 det samme med anslåtte mål
   std::vector<float> vol;               // avvirket volum per steg (mm3)
   std::vector<uint8_t> tagOf;           // verktøyfarge per verktøyindeks
   std::vector<double> tagT;             // T-nummer per farge
@@ -83,8 +67,6 @@ struct SolidRun {
 };
 // Kjør hele programmet (kan ta litt tid; kalles i bakgrunnen)
 void runSolid(SolidRun& run, const nc::Machine& m);
-// Fjern biter som henger løst og er mindre enn maxShare av volumet. Returnerer antall fjernede intervaller.
-int dropLoose(Solid& s, double maxShare);
 // Fortsett fra steg "from" til "to"
 void solidAdvance(const SolidRun& run, const nc::Machine& m, Solid& cur, int from, int to);
 // Emnet etter pos steg
@@ -92,14 +74,6 @@ Solid solidAt(const SolidRun& run, const nc::Machine& m, int pos);
 // Punkt i hovedspindelens koordinater
 std::array<double, 3> toMain(const SubXf& xf, int sp, double x, double y, double z);
 
-// Overflate til visning: posisjon (3 float) og normal (3 x int8 + 1)
-struct SolidMesh {
-  std::vector<float> pos;
-  std::vector<int8_t> nrm;  // 4 per hjørne: normal og verktøyfarge (eller avvik)
-  std::vector<uint32_t> idx;
-  double r = 0, z0 = 0, z1 = 0;
-};
-void meshSolid(const Solid& s, SolidMesh& out, int maxMerge = 64);
 // Forslag til emne og plassering av andre spindel ut fra banen
 struct SolidGuess { double d = 0, l = 0, z = 0, subL = 0; bool hasSub = false; };
 SolidGuess guessStock(const nc::Machine& m, const std::vector<ToolDef>* defs = nullptr);

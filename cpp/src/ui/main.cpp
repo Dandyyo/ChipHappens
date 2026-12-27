@@ -276,6 +276,10 @@ void App::runTest() {
       std::fprintf(stderr, "tilpasning: %.3f akse %d c %.2f z %.3f\n", fitScore, r.axis, r.c, r.z);
     }
     else if (cmd == "devwait") { static int k = 0; if (plot.devBusy() && k++ < 4000) { si--; wait = 1; std::this_thread::sleep_for(std::chrono::milliseconds(20)); return; } k = 0; auto& s = plot.dev; std::fprintf(stderr, "avvik: ok %d innen %.2f mer %.2f mindre %.2f maks %.3f %.3f linje %d\n", s.ok, 100 * s.in / std::max(1e-9, s.area), 100 * s.more / std::max(1e-9, s.area), 100 * s.less / std::max(1e-9, s.area), s.maxMore, s.maxLess, s.lineLess + 1); }
+    else if (cmd == "zoom") plot.zoomTool((float)std::atof(arg.c_str()));
+    else if (cmd == "fit3") plot.fit();
+    else if (cmd == "hold") plot.holdMode = std::atoi(arg.c_str());
+    else if (cmd == "yaw") { std::sscanf(arg.c_str(), "%f %f", &plot.yaw, &plot.pitch); for (auto& v : plot.vs) v.dirty = true; }
     else if (cmd == "scol") setSolidCol(std::max(0, std::min(2, std::atoi(arg.c_str()))));
     else if (cmd == "stl") exportStl(arg);
     else if (cmd == "modelmove") { if (cur()->model) { cur()->model->z += std::atof(arg.c_str()); modelUpdate(); } }

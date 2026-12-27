@@ -59,6 +59,18 @@ struct ToolProfile {
 // radiusen G41/G42 flytter banen med
 inline double compRadius(const ToolDef& d) { return d.dr > 0 ? d.dr : d.kind == ToolDef::CHAMFER && d.tip > 0 ? d.tip / 2 : d.R; }
 ToolProfile toolProfile(const ToolDef& d);
+// Kroppen bak skjæret: hals, skaft og holder som kjeglestubber fra spissen og oppover.
+// Mål som ikke er oppgitt anslås: skaft etter DIN 6535, lengder etter DIN 6527, spennhylse ER på HSK/Capto.
+struct ToolBody {
+  enum Part { NECK = 1, SHANK, HOLDER };
+  struct Seg { double a0, r0, a1, r1; int part; };
+  std::vector<Seg> seg;
+  double shank = 0, out = 0, holder = 0;  // skaftdiameter, utstikk fra spiss til holder, holderdiameter
+  bool est = true;                        // holdermålene er anslått
+};
+ToolBody toolBody(const ToolDef& d);
+// Tykkelse på dreieplaten etter størrelsen (ISO 1832)
+double insertThick(const ToolDef& d);
 
 struct CatItem { std::string group, name; ToolDef def; };
 const std::vector<CatItem>& toolCatalog();

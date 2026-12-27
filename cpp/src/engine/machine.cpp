@@ -280,6 +280,7 @@ void Machine::emit(int t, const std::vector<Pt>& list, bool ref, int ln) {
       s.rotV = true; s.a0 = (float)(r0 - o); s.a1 = (float)(r1 - o); s.b0 = (float)b0; s.b1 = (float)b1;
     }
   }
+  if (!mt) { double o = std::floor(sA / 360) * 360; s.a0 = (float)(sA - o); s.a1 = (float)(eA - o); }  // brukes av inferAxes
   s.hd = head; s.sp = sp; s.k = (int)tools.size(); s.tin = tin; s.lim = bad;
   s.rate = t > 0 ? rate : 0;
   s.dm = {mp[0] - mstart[0], mp[1] - mstart[1], mp[2] - mstart[2]};
@@ -303,6 +304,40 @@ V3 stepAxis(const Step& s, double f) {
   if (!s.rotV) return s.v;
   double b = s.b0 + (double)(s.b1 - s.b0) * f, a = s.a0 + (double)(s.a1 - s.a0) * f;
   return rotC(V3{std::sin(b * D2R), 0, std::cos(b * D2R)}, a);
+}
+// Dreiemaskiner uten B-akse sier ikke hvilken vei roterende verktøy peker. Finn det av bevegelsene:
+// et tverrgående verktøy går inn og ut langs X, et aksialt langs Z.
+void Machine::inferAxes() {
+  const size_t N = steps.size();
+  for (size_t i = 0; i < N;) {
+    const Step& s0 = steps[i];
+    if (!s0.mill || s0.hasV || s0.ref) { i++; continue; }
+    size_t j = i;
+    while (j < N && steps[j].mill && steps[j].ti == s0.ti && steps[j].sp == s0.sp && (!steps[j].hasV || steps[j].ref)) j++;
+    double vote = 0;  // > 0: tverrgående
+    for (size_t q = i; q < j; q++) {
+      const Step& s = steps[q];
+      if (s.ref) continue;
+      double z0 = pts[s.a * 3 + 2], z1 = pts[s.b * 3 + 2], r0 = std::hypot(pts[s.a * 3], pts[s.a * 3 + 1]), r1 = std::hypot(pts[s.b * 3], pts[s.b * 3 + 1]);
+      double dz = std::fabs(z1 - z0), dr = std::fabs(r1 - r0);
+      double w = s.t == 0 ? (q > i && steps[q - 1].t > 0 ? 2 : 0) : (q > i && steps[q - 1].t == 0 ? 1 : 0);  // retrett teller mer enn innstikk
+      if (w > 0 && dz + dr > 0.01) { if (dr > 20 * dz) vote += w; else if (dz > 20 * dr) vote -= w; }
+      if (s.t > 0) vote += s.plane == 19 ? 0.5 : s.plane == 17 ? -0.5 : 0;
+      // buer og skrå linjer på tvers av aksen med fast Z og skiftende radius: planfresing i enden
+      if (s.t > 0 && dz < 1e-6 && dr > 0.01 && std::fabs(s.a1 - s.a0) > 0.01) vote -= 0.5;
+      if (s.t > 0 && dr < 1e-6 && dz > 0.01 && std::fabs(s.a1 - s.a0) > 0.01) vote += 1;  // spor rundt omkretsen
+    }
+    for (size_t q = i; q < j; q++) {
+      Step& s = steps[q];
+      if (s.ref) continue;
+      if (vote > 0) {
+        s.b0 = s.b1 = 90; s.rotV = std::fabs(s.a1 - s.a0) > 1e-4;
+        Step e = s; e.rotV = true;
+        s.v = stepAxis(e, 1); s.hasV = true;
+      } else { s.v = {0, 0, 1}; s.hasV = true; }
+    }
+    i = std::max(j, i + 1);
+  }
 }
 // Endebegrensninger for X og Y, som akseverdier (før C-rotasjon). X i diameter på dreiemaskiner. Bitmaske: 1 = X, 2 = Y.
 // I arbeidskoordinater hoppes G28/G30/G53 over, fordi simulatoren ikke vet hvor referansepunktet ligger fra nullpunktet.

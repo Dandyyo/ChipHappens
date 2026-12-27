@@ -1,7 +1,22 @@
-# NC Editor 2.4 (C++)
+# NC Editor 2.5 (C++)
 
 NC-editor for Mazak Integrex (SmoothAi), DMG Mori NTX, Fanuc dreiebenk med C/Y og Mazak QuickTurn med C/Y og bakdokke.
 Skrevet i C++17 med Dear ImGui, GLFW og OpenGL 3.3. Samme kode for Windows og Linux.
+
+## Nytt i 2.5
+
+Den solide simuleringen er skrevet på nytt.
+
+- **Ny emnemodell:** emnet lagres som stråler langs X, Y og Z med nøyaktige skjæringspunkter og flatenormaler (tri-dexel), og overflaten bygges med «dual contouring». Plane flater blir plane, hull runde og kanter skarpe, også på fem akser og i tverrhull. Gravering er lesbar.
+- **Raskere avspilling:** arbeidet fordeles på kjernene i maskinen, og bare den delen av emnet som er endret, tegnes på nytt.
+- **Verktøy i 3D:** vendeskjær med tykkelse og klaring, skaft, borestang og stikkblad, freser og bor med spor, hals, skaft, spennhylse og flens. Holderen kan være gjennomsiktig, hel eller skjult (skiftenøkkelen over plottet).
+- **Hele verktøyet kontrolleres:** ilgang testes med hele skjæret, ikke bare spissen. Oppgitt hals, skaft, borestang og holder testes også under mating, og delen som treffer, blir rød. For hvert roterende verktøy vises hvor langt det må stikke ut for at holderen skal gå klar.
+- **Mål som ikke er oppgitt, anslås:** skaft og lengde etter DIN 6535/6527, tapper etter DIN 371/376, dreieskaft 25 mm og borestang etter hullet. Treff med anslåtte mål gir ikke feil, bare en merknad i verktøyvinduet. `PCLNR 2525M12` og `A25R-SCLCR` i kommentaren gir skaft- og stangstørrelse.
+- **Bane bare for verktøyet som går**, og visningen tilpasses emnet. Trykk «Tilpass» en gang til for å se hele banen.
+- **Gjengetapper** skjærer gjenger med stigningen i programmet.
+- Rettet: på QuickTurn og Fanuc uten B-akse ble tverrhull og kilespor frest langs Z. Retningen finnes nå fra bevegelsene.
+- Rettet: freser uten oppgitt skjærlengde etterlot materiale når de gikk dypere enn standardlengden.
+- Rettet: forslaget til avstand mellom spindlene tar hensyn til ilgang ned i et gjennomgående hull.
 
 ## Nytt i 2.4
 
@@ -48,9 +63,9 @@ Ideene er hentet fra OpenMill (MIT/Apache-2.0) og BlenderCAM/Fabex (GPL-3.0). Al
 - Overføring via mappe: maskinmapper på nettverk eller minnepinne, med navn etter O-nummer, filtype, linjeslutt (CRLF/LF) og tegnsett. Fanen «Maskiner» i sidepanelet viser filene i mappene og åpner dem med ett klikk.
 
 ## Kjøre
-- **Windows:** `NC-Editor-2.4.0-Windows.exe` er én fil uten installasjon. Krever OpenGL 3.3 (alle skjermkort fra de siste ti årene).
-- **Linux:** `NC-Editor-2.4.0-Linux.AppImage` (gjør den kjørbar). Kjører på distribusjoner med glibc 2.27 eller nyere (Ubuntu 18.04+, Debian 10+).
-  AppImage trenger libfuse2. Uten den: `./NC-Editor-2.4.0-Linux.AppImage --appimage-extract-and-run`, eller bruk `nceditor` fra kildekoden.
+- **Windows:** `NC-Editor-2.5.0-Windows.exe` er én fil uten installasjon. Krever OpenGL 3.3 (alle skjermkort fra de siste ti årene).
+- **Linux:** `NC-Editor-2.5.0-Linux.AppImage` (gjør den kjørbar). Kjører på distribusjoner med glibc 2.27 eller nyere (Ubuntu 18.04+, Debian 10+).
+  AppImage trenger libfuse2. Uten den: `./NC-Editor-2.5.0-Linux.AppImage --appimage-extract-and-run`, eller bruk `nceditor` fra kildekoden.
 - Fildialogene på Linux bruker zenity eller kdialog, som følger med vanlige skrivebord.
 
 Innstillinger og økt lagres i `%APPDATA%\NC Editor` (Windows) eller `~/.config/nc-editor` (Linux), alltid med trygg lagring (midlertidig fil som byttes inn).

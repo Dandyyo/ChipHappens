@@ -56,6 +56,7 @@ struct Settings {
   ToolOver tools;                               // valgte verktøy per navn og kommentar (overstyrer kommentaren)
   std::vector<ToolDef> myTools;                 // egne verktøy i katalogen
   int solidCol = 0;   // farge på det solide emnet
+  bool opPath = true; int holdMode = 0;  // bane bare for verktøyet som går; holder: 0 gjennomsiktig, 1 hel, 2 skjult
   bool section = true;                          // snitt gjennom emnet i plan-visningene
   bool solidFine = false;                       // finere oppløsning i solid emne
   json snippets;                                 // kodesnutter [{name, ctl, text}]

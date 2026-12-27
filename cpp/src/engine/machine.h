@@ -83,7 +83,8 @@ struct Machine : Ctx {
   bool valueAtFound(const std::string& key, int t, double& out) const;
   struct BB { V3 lo, hi; };
   std::optional<BB> bounds(int fltMode = 0, double fltV = 0) const;  // 0 alle, 1 verktøy k, 2 spindel
-  void finish();  // tidsberegning etter kjøring
+  void finish();     // tidsberegning etter kjøring
+  void inferAxes();  // retningen til roterende verktøy på maskiner uten B-akse
   // antall bevegelser etter at blokk t-1 er utført (t = antall utførte blokker)
   int stepEnd(int t) const { return t <= 0 ? 0 : t < (int)ts.size() ? ts[t] : (int)steps.size(); }
 

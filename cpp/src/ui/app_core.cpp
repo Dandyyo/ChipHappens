@@ -71,7 +71,7 @@ void App::loadSettings() {
       O.lim[k] = L;
     }
   B("stopLim", O.stopLim); B("stopTool", O.stopTool); B("stopM0", O.stopM0); B("stopZ", O.stopZ); B("stopStock", O.stopStock); D("stopZv", O.stopZv); S("ribbon", O.ribbon); B("ribbonMin", O.ribbonMin);
-  B("matSim", O.matSim); B("showComp", O.showComp); B("spinCheck", O.spinCheck); D("arcTol", O.arcTol); S("dbgCond", O.dbgCond); B("dbgCondOn", O.dbgCondOn); I("histKeep", O.histKeep);
+  B("matSim", O.matSim); B("opPath", O.opPath); I("holdMode", O.holdMode); O.holdMode = std::max(0, std::min(2, O.holdMode)); B("showComp", O.showComp); B("spinCheck", O.spinCheck); D("arcTol", O.arcTol); S("dbgCond", O.dbgCond); B("dbgCondOn", O.dbgCondOn); I("histKeep", O.histKeep);
   O.arcTol = std::max(0.001, std::min(1.0, O.arcTol)); O.histKeep = std::max(5, std::min(500, O.histKeep));
   if (j.contains("toolR") && j["toolR"].is_object()) for (auto& [k, v] : j["toolR"].items()) if (v.is_number() && v.get<double>() > 0) O.toolR[k] = v;
   if (j.contains("solidCol") && j["solidCol"].is_number_integer()) O.solidCol = std::max(0, std::min(2, j["solidCol"].get<int>()));
@@ -105,7 +105,7 @@ void App::saveSettings() {
   json ds = json::array();
   for (auto& d : O.dests) ds.push_back({{"name", d.name}, {"dir", d.dir}, {"ext", d.ext}, {"nameMode", d.nameMode}, {"eol", d.eol}, {"enc", d.enc}, {"check", d.check}});
   j["dests"] = ds;
-  j["matSim"] = O.matSim; j["showComp"] = O.showComp; j["spinCheck"] = O.spinCheck; j["arcTol"] = O.arcTol; j["toolR"] = O.toolR; j["tools"] = json::object(); for (auto& [k, v] : O.tools) j["tools"][k] = toolToJson(v);
+  j["matSim"] = O.matSim; j["opPath"] = O.opPath; j["holdMode"] = O.holdMode; j["showComp"] = O.showComp; j["spinCheck"] = O.spinCheck; j["arcTol"] = O.arcTol; j["toolR"] = O.toolR; j["tools"] = json::object(); for (auto& [k, v] : O.tools) j["tools"][k] = toolToJson(v);
   j["myTools"] = json::array(); for (auto& v : O.myTools) j["myTools"].push_back(toolToJson(v));
   j["section"] = O.section; j["solidFine"] = O.solidFine; j["solidCol"] = O.solidCol;
   if (O.snippets.is_array()) j["snippets"] = O.snippets;
@@ -437,7 +437,7 @@ void App::ready() {
   tpos = (int)m->tl.size();
   setFlt(false);
   plotExtra();
-  plot.rap = O.rap; plot.col = O.col; plot.section = O.section; plot.solidCol = O.solidCol;
+  plot.rap = O.rap; plot.col = O.col; plot.section = O.section; plot.solidCol = O.solidCol; plot.opPath = O.opPath; plot.holdMode = O.holdMode;
   plot.setMachine(m, true);
   if (newD) plot.fit();
   plot.setPos((int)m->steps.size());

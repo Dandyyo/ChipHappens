@@ -716,6 +716,11 @@ void App::plotPanel(float w, float h) {
     saveSettings(); cutUpdate();
   }
   if (ib(IC_COLUMNS_2, "Snitt gjennom emnet", O.section, O.matSim)) { O.section = !O.section; plot.section = O.section; for (auto& v : plot.vs) v.dirty = true; saveSettings(); }
+  if (ib(IC_ROUTE, "Vis bare banen til verktøyet som går", O.opPath, O.matSim)) { O.opPath = !O.opPath; plot.opPath = O.opPath; for (auto& v : plot.vs) v.dirty = true; saveSettings(); }
+  {
+    static const char* HN[3] = {"Holderen er gjennomsiktig. Klikk for hel holder", "Holderen er hel. Klikk for å skjule den", "Holderen er skjult. Klikk for å vise den"};
+    if (ib(IC_WRENCH, HN[O.holdMode], O.holdMode < 2)) { O.holdMode = (O.holdMode + 1) % 3; plot.holdMode = O.holdMode; for (auto& v : plot.vs) v.dirty = true; saveSettings(); }
+  }
   bool limOn = limOpt(d->ctl).has_value();
   if (ib(IC_SCAN, "Endebegrensninger", limOn)) openDlg("lim");
   if (ib(IC_ZAP, "Vis ilgang", O.rap)) { O.rap = !O.rap; plot.rap = O.rap; plot.refresh(); saveSettings(); }

@@ -134,9 +134,17 @@ void drawTool(ImDrawList* dl, ImVec2 a, ImVec2 b, const ToolDef& d, const TurnSh
     else { double ang = std::max(10.0, std::min(170.0, d.ang)) * PI / 180; poly = insertPoly(d, PI / 4, -ang / 2, ang, cz, cr); }
     double z0 = 1e30, z1 = -1e30, r0 = 1e30, r1 = -1e30;
     for (auto& p : poly) { z0 = std::min(z0, p[0]); z1 = std::max(z1, p[0]); r0 = std::min(r0, p[1]); r1 = std::max(r1, p[1]); }
-    double s = std::min(W * 0.72 / std::max(1.0, z1 - z0), H * 0.72 / std::max(1.0, r1 - r0));
+    const bool hold = sh && !sh->hold.empty();
+    double s = std::min(W * 0.72 / std::max(1.0, z1 - z0), H * 0.72 / std::max(1.0, r1 - r0)) * (hold ? 0.55 : 1);
     auto S = [&](double z, double r) { return ImVec2((float)(a.x + W / 2 + (z - (z0 + z1) / 2) * s), (float)(a.y + H / 2 - (r - (r0 + r1) / 2) * s)); };
     std::vector<ImVec2> q;
+    if (hold) for (auto& h : sh->hold) {
+      q.clear();
+      for (auto& p : h) q.push_back(S(p[0], p[1]));
+      dl->AddConvexPolyFilled(q.data(), (int)q.size(), body);
+      dl->AddPolyline(q.data(), (int)q.size(), TH.mut, ImDrawFlags_Closed, 1.f * scale);
+    }
+    q.clear();
     for (auto& p : poly) q.push_back(S(p[0], p[1]));
     dl->AddConvexPolyFilled(q.data(), (int)q.size(), cut);
     dl->AddPolyline(q.data(), (int)q.size(), ln, ImDrawFlags_Closed, 1.5f * scale);
@@ -146,15 +154,13 @@ void drawTool(ImDrawList* dl, ImVec2 a, ImVec2 b, const ToolDef& d, const TurnSh
     dl->AddText(ImVec2(a.x + 8 * scale, b.y - 20 * scale), TH.mut, sh ? "Slik den står i programmet (Z mot høyre)" : "Prinsippskisse");
   } else if (d.round()) {
     ToolProfile p = toolProfile(d);
-    double top = std::max(p.len, p.neckTo);
-    if (d.out > 0 && d.hd > 0) top = std::max(top, d.out + d.hd * 0.6); else top *= 1.35;
-    double wmax = std::max(p.R, d.out > 0 ? d.hd / 2 : 0);
-    double s = std::min(H * 0.42 / wmax, W * 0.86 / top);
+    ToolBody tb = toolBody(d);
+    double top = tb.out + 34, wmax = std::max(p.R, tb.holder / 2);
+    double s = std::min(H * 0.42 / wmax, W * 0.90 / top);
     // liggende: spissen til venstre
     auto S = [&](double ax, double r) { return ImVec2((float)(a.x + W * 0.07 + ax * s), (float)(a.y + H * 0.46 - r * s)); };
-    double nr = p.neckR > 0 ? p.neckR : p.R * (d.kind == ToolDef::FACE ? 0.6 : 1), nt = d.out > 0 && d.hd > 0 ? d.out : top;
-    dl->AddRectFilled(S(p.len, nr), S(nt, -nr), body);
-    if (d.out > 0 && d.hd > 0) dl->AddRectFilled(S(d.out, d.hd / 2), S(top, -d.hd / 2), TH.dark ? IM_COL32(70, 78, 90, 255) : IM_COL32(150, 160, 172, 255));
+    const ImU32 hc = TH.dark ? IM_COL32(70, 78, 90, 255) : IM_COL32(150, 160, 172, 255);
+    for (auto& g : tb.seg) { ImVec2 q[4] = {S(g.a0, g.r0), S(g.a1, g.r1), S(g.a1, -g.r1), S(g.a0, -g.r0)}; dl->AddConvexPolyFilled(q, 4, g.part == ToolBody::HOLDER ? hc : body); }
     for (auto& g : p.cut) { ImVec2 q[4] = {S(g.a0, g.r0), S(g.a1, g.r1), S(g.a1, -g.r1), S(g.a0, -g.r0)}; dl->AddConvexPolyFilled(q, 4, cut); }
     if (p.ball) {
       std::vector<ImVec2> q;
@@ -389,9 +395,33 @@ void App::toolWindow() {
     if (ImGui::Combo("##c", &c, CN, 3) && c != d.comp) { ToolDef n = d; n.comp = c; apply(n); }
     if (d.comp != 2) field("Radius i D-register", fmt(compRadius(d), 3).c_str(), d.dr, 0.001, 500, "Radiusen maskinen flytter banen med ved G41/G42. Tom: verktøyets radius.", [](ToolDef& n, double x) { n.dr = x; });
   }
+  float reach = 0;  // høyeste materiale over spissen innenfor holderen
+  int est = 0;
+  if (solidRun && solidSim == sim.get()) {
+    for (size_t i = 0; i < solidRun->reach.size() && i < tdefs.size(); i++) if (toolKey(tnames[i], ttexts[i]) == key) reach = std::max(reach, solidRun->reach[i]);
+    for (int i : solidRun->estHits) if (i < (int)m.steps.size() && m.steps[i].ti >= 0 && m.steps[i].ti < (int)tdefs.size() && toolKey(tnames[m.steps[i].ti], ttexts[m.steps[i].ti]) == key) { est = m.steps[i].line + 1; break; }
+  }
   if (d.round()) {
-    field("Holderdiameter", "ingen kontroll", d.hd, 1, 500, "Oppgi både holderdiameter og utstikk for å kontrollere holderen mot materialet", [](ToolDef& n, double x) { n.hd = x; });
-    field("Utstikk", "spiss til holder", d.out, 1, 2000, nullptr, [](ToolDef& n, double x) { n.out = x; });
+    ToolBody tb = toolBody(d);
+    field("Holderdiameter", ("anslått " + fmt(tb.holder, 0)).c_str(), d.hd, 1, 500, "Oppgi både holderdiameter og utstikk, så varsler simuleringen når holderen går inn i materialet.\nAnslaget er spennhylse ER på HSK/Capto.", [](ToolDef& n, double x) { n.hd = x; });
+    field("Utstikk", ("anslått " + fmt(tb.out, 0)).c_str(), d.out, 1, 2000, "Fra spissen til holderen", [](ToolDef& n, double x) { n.out = x; });
+    if (reach > 0.5) {
+      bool bad = reach > tb.out + 0.3;
+      if (bad) ImGui::PushStyleColor(ImGuiCol_Text, warn);
+      ImGui::TextWrapped(bad ? "Med holder \xC3\x98%s må verktøyet stikke ut minst %s mm, ellers må holderen være slankere." : "Holder \xC3\x98%s går klar når verktøyet stikker ut minst %s mm.", fmt(tb.holder, 0).c_str(), fmt(std::ceil(reach + 1), 0).c_str());
+      if (bad) ImGui::PopStyleColor();
+    }
+  } else if (d.turning()) {
+    const TurnShape* h = nullptr;
+    for (auto* q : shs) if (!q->hold.empty()) { h = q; break; }
+    bool bar = h && h->barL > 0;
+    field(bar ? "Borestang, diameter" : "Skaftbredde", h ? ("anslått " + fmt(h->barD, 0)).c_str() : "anslått", d.hd, 4, 100, "Med oppgitt mål varsler simuleringen når holderen går inn i materialet.\nStår størrelsen i kommentaren (PCLNR 2525M12, A25R-SCLCR 09), brukes den.", [](ToolDef& n, double x) { n.hd = x; });
+    field("Utstikk", h && bar ? ("anslått " + fmt(h->barL, 0)).c_str() : "anslått", d.out, 1, 1000, "Fra spissen til tårnet eller stangholderen", [](ToolDef& n, double x) { n.out = x; });
+    if (bar && h->barD > 0) {
+      double k = (d.out > 0 ? d.out : h->barL) / h->barD;
+      ImGui::TextDisabled("Utstikk %s x stangdiameteren%s", fmt(k, 1).c_str(), k > 4 ? ": bruk hardmetall eller dempet stang" : "");
+    }
+    if (est) ImGui::TextWrapped("Med de anslåtte holdermålene går holderen inn i materialet på linje %d. Oppgi de virkelige målene for å få en sikker kontroll.", est);
   }
   // passer platen til banen?
   double worst = 0;
@@ -525,7 +555,7 @@ void App::startFit() {
   // store modeller i meter eller tommer: gjett enheten fra størrelsen
   double ext = 0;
   for (int k = 0; k < 3; k++) ext = std::max(ext, (double)modelRaw->hi[k] - modelRaw->lo[k]);
-  double part = std::max(2 * solidRun->start.rmax, solidRun->start.nZ * solidRun->start.dz);
+  double part = std::max(2 * solidRun->start.rmax, solidRun->start.zhi - solidRun->start.zlo);
   j->r.inch = ext > 0 && ext < part / 8 && ext * 25.4 < part * 1.6;
   fitJob = j;
   auto run = solidRun; auto s = sim; auto mo = modelRaw;
@@ -621,7 +651,7 @@ void App::modelWindow() {
         ImGui::Text("Dypest: %s mm ved Z%s, r %s", fmt(-s.maxLess, 3).c_str(), fmt(s.pLess[2], 1).c_str(), fmt(std::hypot(s.pLess[0], s.pLess[1]), 1).c_str());
         if (s.lineLess >= 0) { ImGui::TextUnformatted("Skåret på"); ImGui::SameLine(0, 4 * scale); if (ImGui::SmallButton(("linje " + std::to_string(s.lineLess + 1)).c_str())) for (auto& x : docs) if (x->id == s.docLess) gotoLine(s.lineLess, x.get()); }
       }
-      double cell = solidRun ? std::max(solidRun->start.dz, solidRun->start.rmax * solidRun->start.dT) / 2 : 0;
+      double cell = solidRun ? solidRun->start.h / 2 : 0;
       if (cell > r.tol) { ImGui::PushTextWrapPos(0); ImGui::TextDisabled("Oppløsningen i emnet er opptil %s mm på tvers av vegger. Slå på «Fin oppløsning» for trange toleranser.", fmt(cell, 2).c_str()); ImGui::PopTextWrapPos(); }
       if (tpos > 0 && sim && sim->m && tpos < (int)sim->m->tl.size()) ImGui::TextDisabled("Gjelder emnet slik det er på linjen som vises.");
     } else ImGui::TextDisabled("Ingen måling ennå.");
