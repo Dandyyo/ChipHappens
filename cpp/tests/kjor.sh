@@ -13,7 +13,7 @@ prog() { cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null && n
 rask() {
   echo "== motor mot JavaScript"; python3 tools/compare.py tests/tilfeller build/nccli && ok "like" || nei "motoren avviker"
   if [ -f $P/integrex-test.eia ]; then mkdir -p "$UT/priv"; node tools/mkcases.js "$UT/priv" >/dev/null; python3 tools/compare.py "$UT/priv" build/nccli && ok "privat program" || nei "privat program"; fi
-  bygg simuler; bygg kompensering; bygg avspilling
+  bygg simuler; bygg kompensering; bygg avspilling; bygg fortegn
   echo "== eksempler (fasit: volum i cm3, 0 ilgangstreff)"
   while read -r f m vol; do
     r=$("$UT/simuler" $E/$f $m); v=$(echo "$r" | sed -n 's/^volum .* -> \([0-9]*\) cm3.*/\1/p'); t=$(echo "$r" | sed -n 's/.* treff \([0-9]*\),.*/\1/p')
@@ -24,6 +24,7 @@ eksempel-ntx.nc ntx 92
 eksempel-quickturn.nc qt 195
 eksempel-aksel.nc fl 61
 LISTE
+  echo "== avstand til CAD-modell (syntetisk ring)"; "$UT/fortegn" >"$UT/fortegn.log" && ok "$(cat "$UT/fortegn.log")" || { cat "$UT/fortegn.log"; nei "fortegn ved kanter"; }
   echo "== avspilling"; "$UT/avspilling" $E/eksempel-integrex.eia maz 0 | grep -q "ulik fullt nett: [1-9]" && nei "blokknettet avviker" || ok "blokknett likt fullt nett"
 }
 fuzz() {

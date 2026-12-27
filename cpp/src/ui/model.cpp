@@ -13,27 +13,32 @@ V sub(const V& a, const V& b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; 
 float dot(const V& a, const V& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 V cross(const V& a, const V& b) { return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]}; }
 bool fin(const V& a) { for (float x : a) if (!std::isfinite(x) || std::fabs(x) > 1e6f) return false; return true; }
-// nærmeste punkt på trekanten
-V closest(const V& p, const V& a, const V& b, const V& c) {
-  V ab = sub(b, a), ac = sub(c, a), ap = sub(p, a);
-  float d1 = dot(ab, ap), d2 = dot(ac, ap);
+// nærmeste punkt på trekanten. Regnes i double: med float blir en kant noen µm bortenfor like nær som flaten
+using D3 = std::array<double, 3>;
+D3 dbl(const V& a) { return {a[0], a[1], a[2]}; }
+D3 sub(const D3& a, const D3& b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
+double dot(const D3& a, const D3& b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+D3 cross(const D3& a, const D3& b) { return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]}; }
+D3 closest(const D3& p, const D3& a, const D3& b, const D3& c) {
+  D3 ab = sub(b, a), ac = sub(c, a), ap = sub(p, a);
+  double d1 = dot(ab, ap), d2 = dot(ac, ap);
   if (d1 <= 0 && d2 <= 0) return a;
-  V bp = sub(p, b);
-  float d3 = dot(ab, bp), d4 = dot(ac, bp);
+  D3 bp = sub(p, b);
+  double d3 = dot(ab, bp), d4 = dot(ac, bp);
   if (d3 >= 0 && d4 <= d3) return b;
-  auto lin = [](const V& o, const V& u, float t) { return V{o[0] + u[0] * t, o[1] + u[1] * t, o[2] + u[2] * t}; };
-  float vc = d1 * d4 - d3 * d2;
-  if (vc <= 0 && d1 >= 0 && d3 <= 0) return lin(a, ab, d1 / std::max(1e-30f, d1 - d3));
-  V cp = sub(p, c);
-  float d5 = dot(ab, cp), d6 = dot(ac, cp);
+  auto lin = [](const D3& o, const D3& u, double t) { return D3{o[0] + u[0] * t, o[1] + u[1] * t, o[2] + u[2] * t}; };
+  double vc = d1 * d4 - d3 * d2;
+  if (vc <= 0 && d1 >= 0 && d3 <= 0) return lin(a, ab, d1 / std::max(1e-30, d1 - d3));
+  D3 cp = sub(p, c);
+  double d5 = dot(ab, cp), d6 = dot(ac, cp);
   if (d6 >= 0 && d5 <= d6) return c;
-  float vb = d5 * d2 - d1 * d6;
-  if (vb <= 0 && d2 >= 0 && d6 <= 0) return lin(a, ac, d2 / std::max(1e-30f, d2 - d6));
-  float va = d3 * d6 - d5 * d4;
-  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) return lin(b, sub(c, b), (d4 - d3) / std::max(1e-30f, (d4 - d3) + (d5 - d6)));
-  float s = va + vb + vc;
-  if (s < 1e-30f) return a;
-  float v = vb / s, w = vc / s;
+  double vb = d5 * d2 - d1 * d6;
+  if (vb <= 0 && d2 >= 0 && d6 <= 0) return lin(a, ac, d2 / std::max(1e-30, d2 - d6));
+  double va = d3 * d6 - d5 * d4;
+  if (va <= 0 && d4 - d3 >= 0 && d5 - d6 >= 0) return lin(b, sub(c, b), (d4 - d3) / std::max(1e-30, (d4 - d3) + (d5 - d6)));
+  double s = va + vb + vc;
+  if (s < 1e-30) return a;
+  double v = vb / s, w = vc / s;
   return {a[0] + ab[0] * v + ac[0] * w, a[1] + ab[1] * v + ac[1] * w, a[2] + ab[2] * v + ac[2] * w};
 }
 float box2(const V& p, const V& lo, const V& hi) {
@@ -123,42 +128,51 @@ void StlModel::build() {
 }
 float StlModel::dist(const V& q, float maxd) const {
   if (nodes.empty()) return maxd;
-  float best = maxd * maxd;
-  auto eps = [&] { return best * 1e-5f + 1e-7f; };  // like nær innenfor avrundingen
-  V nrm{0, 0, 0}, near = q;
+  const D3 Q = dbl(q);
+  // går gjennom trekantene i boksene som er nærmere enn sqrt(lim) fra o
+  auto walk = [&](const V& o, const double& lim, auto&& f) {
+    int st[128], n = 0;
+    st[n++] = 0;
+    while (n) {
+      const Node& nd = nodes[st[--n]];
+      if (box2(o, nd.lo, nd.hi) > lim * (1 + 1e-5) + 1e-7) continue;
+      if (nd.l >= 0) {
+        float dl = box2(o, nodes[nd.l].lo, nodes[nd.l].hi), dr = box2(o, nodes[nd.a].lo, nodes[nd.a].hi);
+        if (n + 2 > 128) break;
+        if (dl < dr) { st[n++] = nd.a; st[n++] = nd.l; } else { st[n++] = nd.l; st[n++] = nd.a; }
+        continue;
+      }
+      for (int i = nd.a; i < nd.b; i++) {
+        const D3 a = dbl(t[(size_t)i * 3]), b = dbl(t[(size_t)i * 3 + 1]), c = dbl(t[(size_t)i * 3 + 2]);
+        const D3 m = cross(sub(b, a), sub(c, a));
+        const double l = std::sqrt(dot(m, m));
+        if (l > 1e-20) f(a, b, c, m, l);
+      }
+    }
+  };
+  // 1: det nærmeste punktet på modellen
+  double best = (double)maxd * maxd;
+  D3 near = Q;
   bool hit = false;
-  int st[128], n = 0;
-  st[n++] = 0;
-  while (n) {
-    const Node& nd = nodes[st[--n]];
-    if (box2(q, nd.lo, nd.hi) > best + eps()) continue;
-    if (nd.l >= 0) {
-      float dl = box2(q, nodes[nd.l].lo, nodes[nd.l].hi), dr = box2(q, nodes[nd.a].lo, nodes[nd.a].hi);
-      if (n + 2 > 128) break;
-      if (dl < dr) { st[n++] = nd.a; st[n++] = nd.l; } else { st[n++] = nd.l; st[n++] = nd.a; }
-      continue;
-    }
-    for (int i = nd.a; i < nd.b; i++) {
-      const V &a = t[(size_t)i * 3], &b = t[(size_t)i * 3 + 1], &c = t[(size_t)i * 3 + 2];
-      V w = closest(q, a, b, c), e = sub(q, w);
-      float d = dot(e, e);
-      if (d > best + eps()) continue;
-      V m = cross(sub(b, a), sub(c, a));
-      float l = std::sqrt(dot(m, m));
-      if (l < 1e-20f) continue;
-      // like nær flere trekanter (kant eller hjørne): vinkelvektet normal gir riktig fortegn
-      auto ang = [&](const V& o, const V& u, const V& v) { V x = sub(u, o), y = sub(v, o); float k = std::sqrt(dot(x, x) * dot(y, y)); return k > 0 ? std::acos(std::max(-1.f, std::min(1.f, dot(x, y) / k))) : 0.f; };
-      auto at = [&](const V& o) { V x = sub(o, w); return dot(x, x) < 1e-6f; };
-      float wt = at(a) ? ang(a, b, c) : at(b) ? ang(b, c, a) : at(c) ? ang(c, a, b) : 1.f;
-      V dn = sub(w, near);
-      if (!hit || d < best - eps() || dot(dn, dn) > 1e-6f) { if (hit && d >= best) continue; nrm = {0, 0, 0}; near = w; }
-      for (int k = 0; k < 3; k++) nrm[k] += m[k] / l * wt;
-      best = std::min(best, d); hit = true;
-    }
-  }
+  walk(q, best, [&](const D3& a, const D3& b, const D3& c, const D3&, double) {
+    const D3 w = closest(Q, a, b, c), e = sub(Q, w);
+    const double d = dot(e, e);
+    if (d <= best) { best = d; near = w; hit = true; }
+  });
   if (!hit) return maxd;
-  float d = std::sqrt(best);
-  return dot(sub(q, near), nrm) < 0 ? -d : d;
+  // 2: fortegnet fra alle trekantene som møtes i det punktet, også når det ligger på en kant eller i et hjørne.
+  // Vinkelvektet normal gir riktig fortegn. Bare den nærmeste trekanten er ikke nok: ved en kant kan den være naboflaten.
+  const double same = 1e-8;  // mm²: innenfor 0,1 µm er samme punkt
+  D3 nrm{0, 0, 0};
+  auto is = [&](const D3& o) { const D3 x = sub(o, near); return dot(x, x) < same; };
+  auto ang = [&](const D3& o, const D3& u, const D3& v) { const D3 x = sub(u, o), y = sub(v, o); const double k = std::sqrt(dot(x, x) * dot(y, y)); return k > 0 ? std::acos(std::max(-1.0, std::min(1.0, dot(x, y) / k))) : 0.0; };
+  walk({(float)near[0], (float)near[1], (float)near[2]}, same, [&](const D3& a, const D3& b, const D3& c, const D3& m, double l) {
+    if (!is(closest(near, a, b, c))) return;
+    const double wt = is(a) ? ang(a, b, c) : is(b) ? ang(b, c, a) : is(c) ? ang(c, a, b) : nc::PI;
+    for (int k = 0; k < 3; k++) nrm[k] += m[k] / l * wt;
+  });
+  const double d = std::sqrt(best);
+  return (float)(dot(sub(Q, near), nrm) < 0 ? -d : d);
 }
 
 void deviation(SolidMesh& m, const StlModel& s, double tol, DevStats& st, const std::atomic<bool>* quit) {
