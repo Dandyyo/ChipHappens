@@ -14,6 +14,7 @@ prog() { cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null && n
 rask() {
   echo "== motor mot JavaScript"; python3 tools/compare.py tests/tilfeller build/nccli && ok "like" || nei "motoren avviker"
   if [ -f $P/integrex-test.eia ]; then mkdir -p "$UT/priv"; node tools/mkcases.js "$UT/priv" >/dev/null; python3 tools/compare.py "$UT/priv" build/nccli && ok "privat program" || nei "privat program"; fi
+  (ulimit -c 0; exec build/nccli --grensetest) >/dev/null 2>&1 && nei "grensesjekkene virker ikke" || ok "grensesjekker"
   bygg simuler; bygg kompensering; bygg avspilling; bygg fortegn
   echo "== eksempler (fasit: volum i cm3, 0 ilgangstreff)"
   while read -r f m vol; do

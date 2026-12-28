@@ -44,6 +44,11 @@ int main(int argc, char** argv) {
   const char* use = "bruk: nccli tilfelle.json [ut.json] | --file prog [--ctl maz|ntx|fl|qt] [--legacy] [--set navn=verdi] [--probs] [--tools]\n";
   if (argc < 2 || std::string(argv[1]) == "--help" || std::string(argv[1]) == "-h") { std::fprintf(stderr, "%s", use); return 2; }
   std::string a1 = argv[1];
+  if (a1 == "--grensetest") {  // les utenfor en vector: skal stoppes av grensesjekken (se CMakeLists.txt)
+    std::vector<int> v(3);
+    std::printf("grensesjekken virker ikke: %d\n", v[(size_t)argc + 6]);
+    return 0;
+  }
   if (a1 == "--file") {  // rask kjøring av en fil med tidsrapport
     if (argc < 3) { std::fprintf(stderr, "%s", use); return 2; }
     std::ifstream f(argv[2], std::ios::binary);

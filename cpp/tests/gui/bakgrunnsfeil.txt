@@ -1,6 +1,8 @@
 open @EKS@/eksempel-integrex.eia
 wait 10
 guess
+matsim 0
+wait 5
 bgfail emne
 matsim 1
 bgcheck Solid emne: ikke nok minne

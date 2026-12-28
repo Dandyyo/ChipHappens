@@ -558,9 +558,7 @@ void EditorView::draw(const char* label, ImVec2 size) {
     else if (d.mark) {
       ImU32 c = d.mark == 2 ? TH.err : TH.warn;
       dl->AddCircleFilled(ImVec2(mx, my), r, c);
-      const char* t = d.markN > 1 ? (d.markN > 9 ? "9" : std::to_string(d.markN).c_str()) : d.mark == 2 ? "x" : "!";
       std::string ts = d.markN > 1 ? std::to_string(std::min(9, d.markN)) : (d.mark == 2 ? "×" : "!");
-      (void)t;
       ImVec2 tsz = ImGui::CalcTextSize(ts.c_str());
       float k = 0.8f;
       dl->AddText(nullptr, fontSize * k, ImVec2(mx - tsz.x * k / 2, my - tsz.y * k / 2), IM_COL32_WHITE, ts.c_str());
