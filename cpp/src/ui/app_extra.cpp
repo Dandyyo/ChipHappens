@@ -90,6 +90,7 @@ void App::cutUpdate() {
   if (key == cutKey) return;
   cutKey = key;
   tdefs = toolDefs(*sim->m, sim->ana.get(), O.toolR, O.tools, &tnames, &ttexts);
+  inferGrooves(*sim->m, tdefs);
   tinfo = toolInfos(*sim->m, sim->ana.get(), O.toolR);
   for (size_t i = 0; i < tinfo.size() && i < tdefs.size(); i++) { if (tdefs[i].src > 0) { tinfo[i].geo.r = compRadius(tdefs[i]); tinfo[i].geo.known = true; } tinfo[i].geo.comp = tdefs[i].comp; }
   auto cps = compensate(*sim->m, tinfo);
@@ -236,6 +237,7 @@ void App::toolWindow() {
       ImGui::TableNextColumn(); ImGui::TextUnformatted(toolSummary(t).c_str());
       ImGui::TableNextColumn();
       if (t.src == 2) ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(TH.acc), "valgt");
+      else if (t.inferred) ImGui::TextDisabled("program");
       else if (t.src == 1) ImGui::TextDisabled("kommentar");
       else ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(warn), t.kind == ToolDef::UNKNOWN ? "ukjent" : "gjettet");
       auto ld = loads.find(r.key);
@@ -260,7 +262,7 @@ void App::toolWindow() {
   int ti = sel->ti;
   std::string key = sel->key, name = tnames[ti], text = ttexts[ti];
   ToolDef d = tdefs[ti];
-  auto apply = [&](ToolDef nd) { nd.src = 2; nd.known = true; O.tools[key] = std::move(nd); ch = true; };
+  auto apply = [&](ToolDef nd) { nd.src = 2; nd.known = true; nd.inferred = 0; O.tools[key] = std::move(nd); ch = true; };
   ImGui::TextUnformatted(name.c_str());
   ImGui::SameLine(); ImGui::TextDisabled("%s", text.c_str());
   auto shs = shapesOf(key);
@@ -371,6 +373,8 @@ void App::toolWindow() {
       const char* RN[] = {"Midt på platen", "Venstre / ytre hjørne", "Høyre / indre hjørne"};
       int r = d.ref;
       if (ImGui::Combo("##r", &r, RN, 3) && r != d.ref) { ToolDef n = d; n.ref = r; apply(n); }
+      if (d.inferred) ImGui::TextWrapped(d.inferred == 2 ? "Bredde og hjørne er funnet ut fra resten av programmet. Kontroller mot platen." : "Hjørnet er funnet ut fra resten av programmet. Bredden er anslått fra sidesteget.");
+      else if (d.src != 2 && d.w <= 0) ImGui::TextWrapped("Bredde og hjørne er anslått. Skriv inn bredden på platen, eller finn målene fra CAD-modellen.");
       break;
     }
     case ToolDef::THREAD: field("Profilvinkel", "", d.ang, 10, 120, nullptr, [](ToolDef& n, double x) { if (x > 0) n.ang = x; n.name.clear(); }); break;
@@ -458,7 +462,7 @@ void App::toolWindow() {
   if (!text.empty()) {
     ImGui::SameLine();
     ImGui::BeginDisabled(!ov);
-    if (ImGui::Button("Bruk på like")) { for (auto& r : rows) if (ttexts[r.ti] == text) { ToolDef n = d; n.src = 2; O.tools[r.key] = n; } ch = true; }
+    if (ImGui::Button("Bruk på like")) { for (auto& r : rows) if (ttexts[r.ti] == text) { ToolDef n = d; n.src = 2; n.inferred = 0; O.tools[r.key] = n; } ch = true; }
     ImGui::SetItemTooltip("Bruk de samme målene på alle verktøy med samme kommentar");
     ImGui::EndDisabled();
   }
@@ -616,7 +620,7 @@ void App::fitGrooves() {
     for (auto& k : g) {
       ToolDef t = defs[k.second[0]];
       if (!fitGroove(*run, *s->m, k.second, dist, t)) { j->bad++; continue; }
-      t.src = 2; t.known = true;
+      t.src = 2; t.known = true; t.inferred = 0;
       j->res[k.first] = t;
       static const char* C[3] = {"midt på", "ytre/venstre hjørne", "indre/høyre hjørne"};
       j->txt += (j->txt.empty() ? "" : ", ") + names[k.second[0]] + ": " + fmt(t.w, 2) + " mm " + C[t.ref];

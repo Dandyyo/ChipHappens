@@ -47,7 +47,7 @@ Skriptet GUI: `build/nceditor --test skript.txt`. Kommandoene står i `src/ui/ma
 - G41/G42 regnes i planet på tvers av **verktøyaksen**, ikke i XY. Med vippet plan (G68) ga XY hull som ble to radier for store.
 - Om G41 betyr kontur eller bare slitasje, avgjøres av innkjøringene i hele programmet. I testprogrammet er banen konturen.
 - G43.4: koordinatene følger ikke delen som standard på Integrex (`tcpT=false`); bekreftet med testdelen.
-- Stikkstål kan være programmert i midten, ytre eller indre hjørne. Uten CAD-modell er det ikke mulig å vite.
+- Stikkstål kan være programmert i midten, ytre eller indre hjørne. `inferGrooves()` finner hjørnet når midten ville ha fjernet en hel flate som dreies ferdig etterpå, og bredden når sporet er grovstukket og slettet med hvert sitt stål (likt sletterom på veggene og i bunnen). Er svaret flertydig, endres ingenting. På testdelen: T12 3,00 ytre, T13 4,00 ytre, T14 2,39 indre, likt med CAD-tilpasningen.
 - Avstanden mellom spindlenes nullpunkt er lengden på den ferdige delen (51,0 mm på testdelen). `guessStock` gir bare en øvre grense når overføringsmakroen mangler.
 - Fres uten oppgitt skjærlengde regnes å skjære i hele utstikket.
 - Treff med anslåtte holdermål er merknader, ikke feil.
