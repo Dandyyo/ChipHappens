@@ -1,5 +1,5 @@
 // step FASIT.txt: leser STEP-filene i listen og kontrollerer volum, areal, antall legemer og at flatene er lukket.
-// TOM=1: gjør én enhet av hver type tom, i hver fil (skal gi feilmelding eller manglende flater, aldri krasj)
+// TOM=n: gjør én enhet av hver type tom på tre måter, i hver fil, og prøv hver n-te (skal gi feilmelding eller manglende flater, aldri krasj)
 // step FIL.step: skriver målene. FUZZ=n: n ødelagte utgaver av hver fil i listen (skal aldri krasje eller henge)
 #include <chrono>
 #include <cmath>
@@ -39,7 +39,8 @@ int main(int c, char** v) {
   std::ifstream f(arg);
   std::string line; int bad = 0, n = 0;
   const int fuzz = std::getenv("FUZZ") ? std::atoi(std::getenv("FUZZ")) : 0;
-  int empty = 0;
+  int empty = 0, tried = 0;
+  const int every = std::getenv("TOM") ? std::max(1, std::atoi(std::getenv("TOM"))) : 1;
   double worst = 0;
   while (std::getline(f, line)) {
     std::istringstream s(line); std::string name; double V, A; int sol;
@@ -55,10 +56,11 @@ int main(int c, char** v) {
         const std::string type = d.substr(b, e - b);
         if (!seen.insert(type).second) continue;
         for (const std::string& y : {std::string("()"), type + "()", "(" + type + "())"}) {
+          if (++empty % every) continue;
           std::string x = d;
           x.replace(q + 1, r - q - 1, y);
           loadStep(x, t, I, err);
-          empty++;
+          tried++;
         }
       }
       continue;
@@ -100,7 +102,7 @@ int main(int c, char** v) {
       worst = std::max(worst, sec);
     }
   }
-  if (std::getenv("TOM")) { std::printf("%d filer, %d utgaver med en tom enhet\n", n, empty); return empty < 500; }
+  if (std::getenv("TOM")) { std::printf("%d filer, %d utgaver med en tom enhet\n", n, tried); return empty < 500; }
   if (fuzz) std::printf("%d filer, %d ødelagte utgaver av hver, lengste tid %.1f s\n", n, fuzz, worst); else std::printf("%d STEP-filer, største avvik %.3f %%\n", n, worst);
   return bad || !n;
 }

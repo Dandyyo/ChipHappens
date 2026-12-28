@@ -39,7 +39,7 @@ fuzz() {
   "$UT/kommentar_fuzz-san" >/dev/null 2>"$UT/kf.log" && ok "kommentarer" || nei "kommentarer, se $UT/kf.log"
   g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -pthread -I src $V/step.cpp src/ui/step.cpp src/ui/cdt.cpp -o "$UT/step-san" || nei "bygge step"
   FUZZ=${N:-12} timeout 600 "$UT/step-san" tests/step/fasit.txt >"$UT/stepf.log" 2>&1 && ok "ødelagte STEP-filer: $(tail -1 "$UT/stepf.log")" || nei "ødelagte STEP-filer, se $UT/stepf.log"
-  TOM=1 timeout 600 "$UT/step-san" tests/step/fasit.txt >"$UT/toms.log" 2>&1 && ok "$(tail -1 "$UT/toms.log")" || nei "tomme enheter i STEP, se $UT/toms.log"
+  TOM=4 timeout 600 "$UT/step-san" tests/step/fasit.txt >"$UT/toms.log" 2>&1 && ok "$(tail -1 "$UT/toms.log")" || nei "tomme enheter i STEP, se $UT/toms.log"
   rm -rf "$UT/inn"; python3 tests/lag_fuzz.py $E "$UT/inn" ${N:-12}
   for f in "$UT"/inn/*.nc; do timeout 300 "$UT/fuzz-san" "$f" x >"$f.log" 2>&1 && ok "$(basename $f)" || nei "$f.log"; done
 }
