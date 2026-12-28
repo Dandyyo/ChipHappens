@@ -178,6 +178,10 @@ build/nccli --file tests/eksempler/eksempel-integrex.eia --tools
 
 Arkitektur, arbeidsregler og kjente begrensninger står i [CLAUDE.md](CLAUDE.md).
 
-## Tredjepart
+## Lisens
 
-[Dear ImGui](https://github.com/ocornut/imgui), [GLFW](https://github.com/glfw/glfw), [nlohmann/json](https://github.com/nlohmann/json) og [portable-file-dialogs](https://github.com/samhocevar/portable-file-dialogs). Skriftene er Barlow og JetBrains Mono, og ikonene er fra Lucide.
+NC Editor er fri programvare under [GPL-3.0](LICENSE). Du kan bruke, endre og dele programmet. Deler du det videre, også i endret form, må kildekoden følge med under samme lisens. Programmet leveres uten garanti.
+
+### Tredjepart
+
+[Dear ImGui](https://github.com/ocornut/imgui), [GLFW](https://github.com/glfw/glfw), [nlohmann/json](https://github.com/nlohmann/json) og [portable-file-dialogs](https://github.com/samhocevar/portable-file-dialogs). Skriftene er Barlow og JetBrains Mono, og ikonene er fra Lucide. Disse har egne lisenser.

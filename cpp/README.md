@@ -120,3 +120,6 @@ tests/kjor.sh gui        # skriptede GUI-tester med ASan (tregt)
 tests/kjor.sh privat     # testprogrammet for Integrex mot CAD-modellen (testdata/privat)
 ```
 Hvert testverktøy i `tests/verktoy/` har bruken på første linje.
+
+## Lisens
+GPL-3.0, uten garanti. Lisensteksten ligger i `LICENSE` i kildekoden. Biblioteker og skrifter har egne lisenser.
