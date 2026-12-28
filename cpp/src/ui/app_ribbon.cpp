@@ -784,7 +784,7 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #c9d0d8;padding
   for (int k = 0; k < TK_N; k++) tr(TIME_KIND_NAMES[k], m.tsum.kind[k]);
   h += "</table>";
   if (!img.empty()) h += "<h2>Bane</h2><img src=\"" + img + "\">";
-  h += "<h2>Merknader</h2><div style=\"border:1px solid #c9d0d8;height:90px\"></div><div class=foot>Laget med NC Editor " + std::string(date) + "</div></body></html>";
+  h += "<h2>Merknader</h2><div style=\"border:1px solid #c9d0d8;height:90px\"></div><div class=foot>Laget med ChipHappens " + std::string(date) + "</div></body></html>";
   std::string err;
   if (!files::writeAtomic(path, h, &err)) { msg("Lagring feilet: " + err, 9); return false; }
   return true;

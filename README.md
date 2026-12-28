@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="cpp/res/nceditor.png" width="88" alt="">
+<img src="cpp/res/chiphappens.png" width="88" alt="">
 
-# NC Editor
+# ChipHappens
 
 **Skriv, kontroller og simuler NC-programmer før de går i maskinen.**
 
@@ -14,7 +14,7 @@ For Mazak Integrex, DMG Mori NTX, Fanuc dreiebenk og Mazak QuickTurn. Én fil ut
 
 ![Hovedvinduet: programmet til venstre, og 3D-simulering av en pinnefres som freser en skrå flate](docs/bilder/hovedvindu.png)
 
-NC Editor regner ut programmet blokk for blokk, med Macro B, underprogrammer, sykluser og vippet plan. Deretter fjerner det materiale fra et solid emne mens du spiller av. Du ser hva hvert verktøy gjør, hvor lang tid det tar, og hvor noe er galt.
+ChipHappens regner ut programmet blokk for blokk, med Macro B, underprogrammer, sykluser og vippet plan. Deretter fjerner det materiale fra et solid emne mens du spiller av. Du ser hva hvert verktøy gjør, hvor lang tid det tar, og hvor noe er galt.
 
 ## Funksjoner
 
@@ -75,11 +75,11 @@ Maskinen velges nederst i vinduet.
 
 | System | Fil | Slik gjør du |
 |---|---|---|
-| Windows | `NC-Editor-X.Y.Z-Windows.exe` | Dobbeltklikk. |
-| Linux | `NC-Editor-X.Y.Z-Linux.AppImage` | `chmod +x` på filen, og start den. |
-| Linux uten AppImage | `NC-Editor-X.Y.Z-Linux.tar.gz` | Pakk ut, og start `nceditor`. |
+| Windows | `ChipHappens-X.Y.Z-Windows.exe` | Dobbeltklikk. |
+| Linux | `ChipHappens-X.Y.Z-Linux.AppImage` | `chmod +x` på filen, og start den. |
+| Linux uten AppImage | `ChipHappens-X.Y.Z-Linux.tar.gz` | Pakk ut, og start `chiphappens`. |
 
-Programmet krever OpenGL 3.3. Det ligger ingen ferdige filer på GitHub ennå; [bygg dem selv](#utvikling) fra kildekoden.
+Programmet krever OpenGL 3.3. Ferdige filer ligger under [utgivelser](../../releases), eller du kan [bygge dem selv](#utvikling). Til og med 2.6.2 het programmet NC Editor, og filene der begynner med `NC-Editor-`.
 
 <details>
 <summary>AppImage starter ikke?</summary>
@@ -87,7 +87,7 @@ Programmet krever OpenGL 3.3. Det ligger ingen ferdige filer på GitHub ennå; [
 AppImage trenger `libfuse2`. Uten den kan du starte slik:
 
 ```
-./NC-Editor-X.Y.Z-Linux.AppImage --appimage-extract-and-run
+./ChipHappens-X.Y.Z-Linux.AppImage --appimage-extract-and-run
 ```
 
 </details>
@@ -145,14 +145,14 @@ Programmet er skrevet i C++17 med Dear ImGui, GLFW og OpenGL 3.3. På Ubuntu, De
 cd cpp
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 ninja -C build
-build/nceditor tests/eksempler/eksempel-integrex.eia
+build/chiphappens tests/eksempler/eksempel-integrex.eia
 ```
 
 | Kommando i `cpp/` | Gjør |
 |---|---|
 | `tests/kjor.sh` | Tester motor, eksempler, STEP-leser og avspilling (noen minutter) |
 | `tests/kjor.sh alt` | Alle testene, også fuzzing og grensesnitt med minnesjekk |
-| `./build-windows.sh` | Bygger `nceditor.exe` fra Linux |
+| `./build-windows.sh` | Bygger `chiphappens.exe` fra Linux |
 | `./build-linux.sh` | Bygger for Linux, også eldre distribusjoner |
 | `./build-release.sh X.Y.Z` | Lager alle pakkene i `ut/` |
 
@@ -180,7 +180,7 @@ Arkitektur, arbeidsregler og kjente begrensninger står i [CLAUDE.md](CLAUDE.md)
 
 ## Lisens
 
-NC Editor er fri programvare under [GPL-3.0](LICENSE). Du kan bruke, endre og dele programmet. Deler du det videre, også i endret form, må kildekoden følge med under samme lisens. Programmet leveres uten garanti.
+ChipHappens er fri programvare under [GPL-3.0](LICENSE). Du kan bruke, endre og dele programmet. Deler du det videre, også i endret form, må kildekoden følge med under samme lisens. Programmet leveres uten garanti.
 
 ### Tredjepart
 

@@ -1,4 +1,4 @@
-// NC Editor 2.3: solid emne, verktøy, bretting, makro-feilsøker, kodesnutter, historikk og jobbinfo
+// ChipHappens: solid emne, verktøy, bretting, makro-feilsøker, kodesnutter, historikk og jobbinfo
 #include <algorithm>
 #include <chrono>
 #include <thread>

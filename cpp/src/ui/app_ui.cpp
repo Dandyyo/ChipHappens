@@ -82,7 +82,7 @@ void App::toolbar() {
   ImGui::PushFont(fUiB, 0);
   ImGui::PushStyleColor(ImGuiCol_Text, TH.chi);
   ImGui::AlignTextToFramePadding();
-  ImGui::TextUnformatted("NC Editor");
+  ImGui::TextUnformatted("ChipHappens");
   ImGui::PopStyleColor();
   ImGui::PopFont();
   ImGui::SameLine(0, 18 * scale);
@@ -137,7 +137,7 @@ void App::toolbar() {
     if (ImGui::MenuItem("Lagre bilde av plottet …")) openDlg("png");
     if (ImGui::MenuItem("Åpne eksemplene")) { Document* f = nullptr; for (auto& s : data["samples"]) { Document* d = addDoc(s["name"], s["text"], "", "utf8", "", "", true); if (!f) f = d; } pick(act, f); }
     if (ImGui::MenuItem("Hurtigtaster")) openDlg("keys");
-    if (ImGui::MenuItem("Om NC Editor")) openDlg("about");
+    if (ImGui::MenuItem("Om ChipHappens")) openDlg("about");
     ImGui::EndPopup();
   }
   ImGui::SameLine();
