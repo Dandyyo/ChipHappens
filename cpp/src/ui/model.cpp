@@ -413,7 +413,7 @@ ModelRef fitModel(const StlModel& s, const Solid& e, ModelRef r, double& score, 
 std::string stlFromMesh(const SolidMesh& m) {
   uint32_t n = (uint32_t)(m.idx.size() / 3);
   std::string o(84 + (size_t)n * 50, '\0');
-  std::memcpy(&o[0], "NC Editor: simulert emne", 24);
+  std::memcpy(&o[0], "ChipHappens: simulert emne", 26);
   std::memcpy(&o[80], &n, 4);
   for (uint32_t i = 0; i < n; i++) {
     V v[3];

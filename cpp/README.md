@@ -1,7 +1,12 @@
-# NC Editor 2.6 (C++)
+# ChipHappens 2.7 (C++)
 
 NC-editor for Mazak Integrex (SmoothAi), DMG Mori NTX, Fanuc dreiebenk med C/Y og Mazak QuickTurn med C/Y og bakdokke.
 Skrevet i C++17 med Dear ImGui, GLFW og OpenGL 3.3. Samme kode for Windows og Linux.
+
+## Nytt i 2.7.0
+
+- **Programmet heter nå ChipHappens.** Det het NC Editor til og med 2.6.2. Navnet er byttet i vinduet, «Om», oppsettarket, filnavnene og på Linux i snarveien.
+- Innstillinger, økt, jobbinfo og historikk fra NC Editor kopieres ved første start. Den gamle mappen blir liggende, så en eldre versjon fortsatt virker.
 
 ## Rettet i 2.6.2
 
@@ -95,12 +100,12 @@ Ideene er hentet fra OpenMill (MIT/Apache-2.0) og BlenderCAM/Fabex (GPL-3.0). Al
 - Overføring via mappe: maskinmapper på nettverk eller minnepinne, med navn etter O-nummer, filtype, linjeslutt (CRLF/LF) og tegnsett. Fanen «Maskiner» i sidepanelet viser filene i mappene og åpner dem med ett klikk.
 
 ## Kjøre
-- **Windows:** `NC-Editor-2.6.2-Windows.exe` er én fil uten installasjon. Krever OpenGL 3.3 (alle skjermkort fra de siste ti årene).
-- **Linux:** `NC-Editor-2.6.2-Linux.AppImage` (gjør den kjørbar). Kjører på distribusjoner med glibc 2.27 eller nyere (Ubuntu 18.04+, Debian 10+).
-  AppImage trenger libfuse2. Uten den: `./NC-Editor-2.6.2-Linux.AppImage --appimage-extract-and-run`, eller bruk `nceditor` fra kildekoden.
+- **Windows:** `ChipHappens-2.7.0-Windows.exe` er én fil uten installasjon. Krever OpenGL 3.3 (alle skjermkort fra de siste ti årene).
+- **Linux:** `ChipHappens-2.7.0-Linux.AppImage` (gjør den kjørbar). Kjører på distribusjoner med glibc 2.27 eller nyere (Ubuntu 18.04+, Debian 10+).
+  AppImage trenger libfuse2. Uten den: `./ChipHappens-2.7.0-Linux.AppImage --appimage-extract-and-run`, eller bruk `chiphappens` fra kildekoden.
 - Fildialogene på Linux bruker zenity eller kdialog, som følger med vanlige skrivebord.
 
-Innstillinger og økt lagres i `%APPDATA%\NC Editor` (Windows) eller `~/.config/nc-editor` (Linux), alltid med trygg lagring (midlertidig fil som byttes inn).
+Innstillinger og økt lagres i `%APPDATA%\ChipHappens` (Windows) eller `~/.config/chiphappens` (Linux), alltid med trygg lagring (midlertidig fil som byttes inn).
 
 ## Mappestruktur
 - `src/engine/` – NC-motoren uten avhengigheter: parser, Macro B-tolk, simulering, analyse, differanse, tekstoperasjoner og tidsmodell.

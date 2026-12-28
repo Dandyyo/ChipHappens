@@ -651,8 +651,8 @@ void App::dialogs() {
       ImGui::EndPopup();
     }
   } else if (dlg == "about") {
-    if (beginDlg("Om NC Editor", open, W)) {
-      ImGui::PushFont(fUiB, 0); ImGui::TextUnformatted("NC Editor 2.6.2"); ImGui::PopFont();
+    if (beginDlg("Om ChipHappens", open, W)) {
+      ImGui::PushFont(fUiB, 0); ImGui::TextUnformatted("ChipHappens 2.7.0"); ImGui::PopFont();
       ImGui::TextWrapped("NC-editor med Macro B, simulering og tidsberegning for Mazak Integrex, DMG Mori NTX, Fanuc dreiebenk med C/Y og Mazak QuickTurn. Skrevet i C++ med Dear ImGui, GLFW og OpenGL.");
       ImGui::TextDisabled("Innstillinger og økt: %s", cfgDir.c_str());
       ImGui::TextDisabled("Grafikk: %s", plot.glInfo.c_str());

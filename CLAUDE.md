@@ -1,6 +1,6 @@
-# NC Editor
+# ChipHappens
 
-Editor og simulator for NC-programmer til Mazak Integrex (SmoothAi), DMG Mori NTX, Fanuc dreiebenk med C/Y og Mazak QuickTurn. Brukeren er maskinist.
+Het NC Editor til og med 2.6.2. Editor og simulator for NC-programmer til Mazak Integrex (SmoothAi), DMG Mori NTX, Fanuc dreiebenk med C/Y og Mazak QuickTurn. Brukeren er maskinist.
 
 ## Arbeidsregler
 - Svar alltid på norsk. Kommentarer i koden og tekst i grensesnittet er også på norsk.
@@ -8,7 +8,7 @@ Editor og simulator for NC-programmer til Mazak Integrex (SmoothAi), DMG Mori NT
 - Brukerens egne NC-programmer og modeller skal aldri inn i git eller i kildekodepakker. De ligger i `testdata/privat/`, som git ignorerer.
 - Bruk verktøyinformasjonen i programkommentarene. Mål brukeren har satt, går foran.
 - Ta bare ideer fra GPL-prosjekter (CAMotics, BlenderCAM). All kode skrives selv.
-- Ny versjon: oppdater «Om» i `src/ui/app_dialogs.cpp`, `res/nceditor.manifest` og `README.md` («Nytt i …»), kjør testene, og så `./build-release.sh X.Y.Z`. Minn brukeren på revisjonsdokumentet (Claude Doc, «NC Editor – revisjonshistorikk»).
+- Ny versjon: oppdater «Om» i `src/ui/app_dialogs.cpp`, `res/chiphappens.manifest` og `README.md` («Nytt i …»), kjør testene, og så `./build-release.sh X.Y.Z`. Minn brukeren på revisjonsdokumentet («ChipHappens – revisjonshistorikk»).
 - Si fra når noe er anslått eller ikke prøvd. Se på bilder av simuleringen før du sier at den er riktig, og finn årsaken når noe ser rart ut.
 
 ## Mapper
@@ -24,12 +24,12 @@ tests/kjor.sh            # motor mot JS, eksempler, avspilling (3–4 min på to
 tests/kjor.sh privat     # testprogrammet mot CAD-modellen
 tests/kjor.sh fuzz       # ASan/UBSan; N=36 gir flere tilfeller
 tests/kjor.sh gui        # skriptet GUI med ASan, tregt
-./build-windows.sh       # nceditor.exe med MinGW-w64
+./build-windows.sh       # chiphappens.exe med MinGW-w64
 ./build-linux.sh         # med Zig mot glibc 2.28
 ./build-release.sh X.Y.Z # alle fire pakkene i ut/
 ```
 Kjør `cmake .` på nytt i byggemappen når det kommer nye filer (GLOB). Etter endring i `fonts/` eller `data/`: `python3 tools/embed.py`.
-Skriptet GUI: `build/nceditor --test skript.txt`. Kommandoene står i `src/ui/main.cpp` (`open`, `guess`, `matsim 1`, `pos N`, `yaw a b`, `zoom k`, `plotshot fil`, `shot fil`, `wait bilder` …). `wait` teller bilder, ikke tid; emnet regnes i bakgrunnen, så vent lenge nok før et bilde.
+Skriptet GUI: `build/chiphappens --test skript.txt`. Kommandoene står i `src/ui/main.cpp` (`open`, `guess`, `matsim 1`, `pos N`, `yaw a b`, `zoom k`, `plotshot fil`, `shot fil`, `wait bilder` …). `wait` teller bilder, ikke tid; emnet regnes i bakgrunnen, så vent lenge nok før et bilde.
 
 ## Arkitektur
 - `src/engine/` – parser, Macro B, simulering til `Step`-liste, analyse, tidsmodell. Uten avhengigheter.
@@ -44,6 +44,7 @@ Skriptet GUI: `build/nceditor --test skript.txt`. Kommandoene står i `src/ui/ma
 - `src/ui/app_*.cpp` – vinduer, bånd og innstillinger.
 
 ## Lært underveis
+- Innstillingene lå i `~/.config/nc-editor` og `%APPDATA%\NC Editor` før navnebyttet. `files::configDir()` kopierer dem ved første start; ikke fjern det.
 - Integrex: G94/G95 er mating per minutt/omdreining, G98/G99 returnivå. Tall uten desimalpunkt er mm. `G10.9 X0/X1` er radius/diameter.
 - G41/G42 regnes i planet på tvers av **verktøyaksen**, ikke i XY. Med vippet plan (G68) ga XY hull som ble to radier for store.
 - Om G41 betyr kontur eller bare slitasje, avgjøres av innkjøringene i hele programmet. I testprogrammet er banen konturen.

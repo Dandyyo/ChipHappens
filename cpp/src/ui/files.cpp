@@ -2,6 +2,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <sys/stat.h>
 
 #ifdef _WIN32
@@ -79,11 +80,27 @@ int64_t mtime(const std::string& path) {
   return (int64_t)st.st_mtime;
 #endif
 }
+// Programmet het NC Editor til og med 2.6.2. Første gang det nye navnet brukes, kopieres mappen med innstillinger,
+// økt, jobbinfo og historikk. Den gamle blir liggende, så en eldre versjon fortsatt virker. Kopien får det riktige
+// navnet først når den er hel. Går det galt, brukes den gamle mappen videre, og neste start prøver igjen.
+static std::string adoptOldDir(const std::string& old, const std::string& now) {
+  namespace fs = std::filesystem;
+  if (exists(now) || !exists(old)) return now;
+  std::error_code ec;
+  fs::path tmp = fs::u8path(now + ".kopi");
+  fs::remove_all(tmp, ec);
+  ec.clear();
+  fs::copy(fs::u8path(old), tmp, fs::copy_options::recursive, ec);
+  if (!ec) fs::rename(tmp, fs::u8path(now), ec);
+  if (!ec || exists(now)) return now;
+  fs::remove_all(tmp, ec);
+  return old;
+}
 std::string configDir() {
   std::string d;
 #ifdef _WIN32
   wchar_t* p = nullptr;
-  if (SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &p) == S_OK) { d = U(p) + "\\NC Editor"; CoTaskMemFree(p); }
+  if (SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &p) == S_OK) { d = adoptOldDir(U(p) + "\\NC Editor", U(p) + "\\ChipHappens"); CoTaskMemFree(p); }
   else d = ".";
   CreateDirectoryW(W(d).c_str(), nullptr);
 #else
@@ -91,7 +108,7 @@ std::string configDir() {
   const char* h = std::getenv("HOME");
   std::string base = x && *x ? x : h ? std::string(h) + "/.config" : ".";
   ::mkdir(base.c_str(), 0755);
-  d = base + "/nc-editor";
+  d = adoptOldDir(base + "/nc-editor", base + "/chiphappens");
   ::mkdir(d.c_str(), 0755);
 #endif
   return d;

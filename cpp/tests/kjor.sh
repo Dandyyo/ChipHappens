@@ -50,7 +50,7 @@ gui() {
     n=$(basename $s .txt)
     if grep -q @INTEGREX@ $s && [ ! -f $P/integrex-test.eia ]; then echo "  hopper over $n (mangler privat program)"; continue; fi
     sed "s#@INTEGREX@#$P/integrex-test.eia#; s#@EKS@#$E#g; s#@UT@#$UT#g; s#@STEP@#tests/step#g" $s > "$UT/$n.txt"; rm -rf "$UT/cfg"
-    XDG_CONFIG_HOME="$UT/cfg" ASAN_OPTIONS=detect_leaks=0 timeout 900 xvfb-run -a -s "-screen 0 1600x1000x24" build-asan/nceditor --test "$UT/$n.txt" >"$UT/$n.log" 2>&1; r=$?
+    XDG_CONFIG_HOME="$UT/cfg" ASAN_OPTIONS=detect_leaks=0 timeout 900 xvfb-run -a -s "-screen 0 1600x1000x24" build-asan/chiphappens --test "$UT/$n.txt" >"$UT/$n.log" 2>&1; r=$?
     [ $r = 0 ] && ! grep -qE "ERROR: Addr|runtime error|^AVVIK|terminate called" "$UT/$n.log" && ok "$n" || nei "$n (kode $r), se $UT/$n.log"
   done
 }

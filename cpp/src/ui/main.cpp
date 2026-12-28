@@ -1,4 +1,4 @@
-// NC Editor – hovedprogram (Windows og Linux)
+// ChipHappens – hovedprogram (Windows og Linux)
 #include <GLFW/glfw3.h>
 
 #include <algorithm>
@@ -142,7 +142,7 @@ void App::frameUI() {
   // tittel
   {
     static std::string last;
-    std::string t = (cur()->text.dirty() ? "● " : "") + cur()->name + " – NC Editor";
+    std::string t = (cur()->text.dirty() ? "● " : "") + cur()->name + " – ChipHappens";
     if (t != last) { glfwSetWindowTitle((GLFWwindow*)window, t.c_str()); last = t; }
   }
   ImGui::SetNextWindowPos(ImVec2(0, 0));
@@ -363,11 +363,11 @@ int main(int argc, char** argv) {
   glfwWindowHint(GLFW_MAXIMIZED, app.O.winMax ? GLFW_TRUE : GLFW_FALSE);
   bool test = std::find(args.begin(), args.end(), "--test") != args.end();
   if (test) { app.O.winW = 1500; app.O.winH = 920; }
-  GLFWwindow* win = glfwCreateWindow(app.O.winW, app.O.winH, "NC Editor", nullptr, nullptr);
+  GLFWwindow* win = glfwCreateWindow(app.O.winW, app.O.winH, "ChipHappens", nullptr, nullptr);
   if (!win) {
     std::fprintf(stderr, "Kunne ikke lage OpenGL 3.3-vindu\n");
 #ifdef _WIN32
-    MessageBoxW(nullptr, L"NC Editor trenger OpenGL 3.3. Oppdater grafikkdriveren.", L"NC Editor", MB_ICONERROR);
+    MessageBoxW(nullptr, L"ChipHappens trenger OpenGL 3.3. Oppdater grafikkdriveren.", L"ChipHappens", MB_ICONERROR);
 #endif
     return 1;
   }

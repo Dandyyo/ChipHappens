@@ -1,4 +1,4 @@
-// NC Editor: applikasjonstilstand og handlinger
+// ChipHappens: applikasjonstilstand og handlinger
 #pragma once
 #include <atomic>
 #include <map>
