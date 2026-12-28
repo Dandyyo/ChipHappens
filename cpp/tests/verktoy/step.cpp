@@ -1,10 +1,12 @@
 // step FASIT.txt: leser STEP-filene i listen og kontrollerer volum, areal, antall legemer og at flatene er lukket.
+// TOM=n: gjør én enhet av hver type tom på tre måter, i hver fil, og prøv hver n-te (skal gi feilmelding eller manglende flater, aldri krasj)
 // step FIL.step: skriver målene. FUZZ=n: n ødelagte utgaver av hver fil i listen (skal aldri krasje eller henge)
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <set>
 #include <sstream>
 #include "ui/step.h"
 
@@ -37,12 +39,32 @@ int main(int c, char** v) {
   std::ifstream f(arg);
   std::string line; int bad = 0, n = 0;
   const int fuzz = std::getenv("FUZZ") ? std::atoi(std::getenv("FUZZ")) : 0;
+  int empty = 0, tried = 0;
+  const int every = std::getenv("TOM") ? std::max(1, std::atoi(std::getenv("TOM"))) : 1;
   double worst = 0;
   while (std::getline(f, line)) {
     std::istringstream s(line); std::string name; double V, A; int sol;
     if (line.empty() || line[0] == '#' || !(s >> name >> V >> A >> sol)) continue;
     const std::string d = slurp(dir + name);
     n++;
+    if (std::getenv("TOM")) {
+      std::set<std::string> seen;
+      for (size_t p = d.find("DATA;"); (p = d.find("\n#", p)) != std::string::npos; p++) {
+        const size_t q = d.find('=', p), r = d.find(';', p);
+        if (q == std::string::npos || r == std::string::npos || q > r) continue;
+        const size_t b = d.find_first_not_of(" ", q + 1), e = d.find('(', b);
+        const std::string type = d.substr(b, e - b);
+        if (!seen.insert(type).second) continue;
+        for (const std::string& y : {std::string("()"), type + "()", "(" + type + "())"}) {
+          if (++empty % every) continue;
+          std::string x = d;
+          x.replace(q + 1, r - q - 1, y);
+          loadStep(x, t, I, err);
+          tried++;
+        }
+      }
+      continue;
+    }
     if (!fuzz) {
       const bool ok = loadStep(d, t, I, err);
       const M m = measure(t);
@@ -59,12 +81,13 @@ int main(int c, char** v) {
       std::string x = d;
       for (size_t k = 1 + rnd(6); k; k--) {
         const size_t p = rnd(x.size());
-        switch (rnd(6)) {
+        switch (rnd(7)) {
           case 0: x[p] = "0123456789.,()#$*'E-;/"[rnd(22)]; break;
           case 1: x.erase(p, 1 + rnd(40)); break;
           case 2: { const size_t q = x.find('#', p); if (q != std::string::npos) x.replace(q, 3, "#" + std::to_string(1 + rnd(400))); break; }
           case 3: { const size_t q = x.find('.', p); if (q != std::string::npos) x.insert(q, std::to_string(rnd(100000))); break; }
           case 4: { const size_t q = x.find(".T.", p); if (q != std::string::npos) x[q + 1] = 'F'; break; }
+          case 5: { const size_t q = x.find("=", p), r = q == std::string::npos ? q : x.find(';', q); if (r != std::string::npos) x.replace(q, r - q, rnd(2) ? "=()" : "=X()"); break; }
           default: { const size_t q = x.find('\n', p), r = q == std::string::npos ? q : x.find('\n', q + 1); if (r != std::string::npos) x.erase(q, r - q); }
         }
         if (x.empty()) x = " ";
@@ -79,6 +102,7 @@ int main(int c, char** v) {
       worst = std::max(worst, sec);
     }
   }
+  if (std::getenv("TOM")) { std::printf("%d filer, %d utgaver med en tom enhet\n", n, tried); return empty < 500; }
   if (fuzz) std::printf("%d filer, %d ødelagte utgaver av hver, lengste tid %.1f s\n", n, fuzz, worst); else std::printf("%d STEP-filer, største avvik %.3f %%\n", n, worst);
   return bad || !n;
 }

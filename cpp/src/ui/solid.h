@@ -65,6 +65,7 @@ struct SolidRun {
   std::atomic<float> progress{0};
   std::atomic<bool> cancel{false};
   std::atomic<bool> done{false};
+  const char* err = nullptr;            // hvorfor beregningen stoppet; settes før done
 };
 // Finn bredde og programmert hjørne på stikkstål der de ikke er oppgitt, ut fra resten av programmet. Uten holdepunkter endres ingenting.
 void inferGrooves(const nc::Machine& m, std::vector<ToolDef>& defs);

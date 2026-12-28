@@ -8,6 +8,14 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
+# Grensesjekker i standardbiblioteket: en feil indeks stopper programmet i stedet for å lese feil minne.
+# Første linje gjelder libstdc++ (GCC og MinGW), andre libc++ (Zig). Målt til 1–3 % av simuleringstiden.
+add_compile_definitions(_GLIBCXX_ASSERTIONS)
+# Zig setter selv begge verdiene, og med -O3 gjør sjekkene da ingenting. Derfor -U først.
+foreach(o -U_LIBCPP_HARDENING_MODE -D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST
+          -U_LIBCPP_ASSERTION_SEMANTIC_DEFAULT -D_LIBCPP_ASSERTION_SEMANTIC_DEFAULT=_LIBCPP_ASSERTION_SEMANTIC_ENFORCE)
+  add_compile_options($<$<COMPILE_LANGUAGE:CXX>:${o}>)
+endforeach()
 option(NC_GUI "Bygg grensesnittet" ON)
 
 # Motor (ingen avhengigheter)

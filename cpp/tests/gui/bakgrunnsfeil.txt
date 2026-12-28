@@ -1,0 +1,62 @@
+open @EKS@/eksempel-integrex.eia
+wait 10
+guess
+matsim 0
+wait 5
+bgfail emne
+matsim 1
+bgcheck Solid emne: ikke nok minne
+wait 5
+bgfail
+matsim 0
+wait 5
+matsim 1
+bgcheck
+stl @UT@/bg.stl
+bgfail visning
+pos 40
+wait 60
+bgcheck Visning av emnet: ikke nok minne
+bgfail
+pos 60
+wait 60
+bgcheck
+bgfail tråd
+pos 0
+wait 60
+matsim 0
+wait 5
+matsim 1
+bgcheck ikke nok minne
+bgfail
+matsim 0
+wait 5
+matsim 1
+bgcheck
+bgfail modell
+model @UT@/bg.stl
+fit
+bgcheck Modellen kunne ikke leses: ikke nok minne
+bgfail tilpasning
+model @UT@/bg.stl
+fit
+wait 5
+fit
+bgcheck Modellen kunne ikke plasseres: ikke nok minne
+bgfail stikkstål
+grooves
+wait 5
+bgcheck Stikkstål fra modellen kunne ikke finnes: ikke nok minne
+bgfail nett
+matsim 0
+wait 5
+matsim 1
+wait 20
+bgcheck Visning av emnet: ikke nok minne
+bgfail
+matsim 0
+wait 5
+matsim 1
+wait 20
+bgcheck
+quit

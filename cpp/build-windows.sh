@@ -4,5 +4,6 @@ set -e
 cd "$(dirname "$0")"
 cmake -S . -B build-win -G Ninja -DCMAKE_TOOLCHAIN_FILE=mingw.cmake
 ninja -C build-win
+grep -qa "__n < this->size()" build-win/nceditor.exe || { echo "FEIL: grensesjekkene er ikke med i bygget"; exit 1; }
 x86_64-w64-mingw32-strip build-win/nceditor.exe
 echo "Ferdig: build-win/nceditor.exe"

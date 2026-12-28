@@ -10,6 +10,7 @@
 
 #include "../engine/analyze.h"
 #include "app.h"
+#include "background.h"
 #include "../../third_party/pfd/portable-file-dialogs.h"
 #include "files.h"
 #include "icons.h"
@@ -56,14 +57,23 @@ bool setupOnly(const std::string& l) {  // bare G-koder og N, ingen akser eller 
 
 /* ---------- Solid emne og kompensert bane ---------- */
 std::string App::solidStatus() const {
+  if (!solidErr.empty()) return "Solid emne: " + solidErr;
+  if (plot.meshErr) return std::string("Visning av emnet: ") + plot.meshErr;
   if (solidPending) return "Beregner emnet … " + std::to_string((int)(solidPending->progress * 100)) + " %";
   if (O.matSim && sim && sim->m && !solidRun) { const Document* d = nullptr; for (auto& x : docs) if (x->id == sim->docId) d = x.get(); if (!d || !d->stock || !d->stock->on) return "Solid emne: legg inn emnet under Plott → Emne"; }
   return "";
 }
+void App::solidFail(const char* why) {
+  solidErr = why;
+  solidRun.reset(); matHits.clear(); bodyHits.clear(); loads.clear(); matMs = 0; plot.setSolid(nullptr);
+  msg(std::string("Det solide emnet kunne ikke regnes ut: ") + why + ".", 12);
+}
 void App::cutUpdate() {
   // ferdig beregning i bakgrunnen
   if (solidPending && solidPending->done) {
-    if (!solidPending->cancel) {
+    if (!solidPending->cancel && solidPending->err) {
+      solidFail(solidPending->err);
+    } else if (!solidPending->cancel) {
       solidRun = solidPending;
       matHits.clear(); matHits.insert(solidRun->hits.begin(), solidRun->hits.end());
       bodyHits.clear(); bodyHits.insert(solidRun->bodyHits.begin(), solidRun->bodyHits.end());
@@ -78,7 +88,7 @@ void App::cutUpdate() {
   modelUpdate();
   if (!sim || !sim->m || !d) {
     if (!cutKey.empty()) {
-      cutKey.clear(); tinfo.clear(); matHits.clear(); bodyHits.clear(); loads.clear(); plot.comp.clear(); plot.tools.clear();
+      cutKey.clear(); solidErr.clear(); tinfo.clear(); matHits.clear(); bodyHits.clear(); loads.clear(); plot.comp.clear(); plot.tools.clear();
       if (solidPending) solidPending->cancel = true;
       solidPending.reset(); solidRun.reset(); plot.setSolid(nullptr);
     }
@@ -89,6 +99,7 @@ void App::cutUpdate() {
   std::string key = k.dump();
   if (key == cutKey) return;
   cutKey = key;
+  solidErr.clear();
   tdefs = toolDefs(*sim->m, sim->ana.get(), O.toolR, O.tools, &tnames, &ttexts);
   inferGrooves(*sim->m, tdefs);
   tinfo = toolInfos(*sim->m, sim->ana.get(), O.toolR);
@@ -109,12 +120,14 @@ void App::cutUpdate() {
   run->comp = std::move(cps);
   const Stock& st = *d->stock;
   run->xf.on = st.sub; run->xf.L = st.subL; run->xf.C = st.subC; run->xf.mirY = st.subMir;
-  if (st.cyl) run->start.initCyl(st.z, st.l, st.d, st.id, O.solidFine);
-  else run->start.initBox(st.x0, st.x1, st.y0, st.y1, st.z0, st.z1, O.solidFine);
+  try {
+    if (st.cyl) run->start.initCyl(st.z, st.l, st.d, st.id, O.solidFine);
+    else run->start.initBox(st.x0, st.x1, st.y0, st.y1, st.z0, st.z1, O.solidFine);
+  } catch (const std::exception&) { solidFail(bg::reason("emne")); return; }
   if (!run->start.ok) { solidRun.reset(); matHits.clear(); bodyHits.clear(); plot.setSolid(nullptr); return; }
   solidPending = run; solidSim = sim.get();
   auto s = sim;
-  std::thread([s, run] { runSolid(*run, *s->m); }).detach();
+  bg::start("emne", [s, run] { runSolid(*run, *s->m); }, [run](const char* why) { run->err = why; run->done = true; });
 }
 
 /* ---------- Verktøy i simuleringen ---------- */
@@ -531,15 +544,17 @@ void App::modelUpdate() {
   if (grvJob && grvJob->done) {
     auto j = grvJob;
     grvJob.reset();
-    if (j->sim == sim.get()) {
+    if (j->fail) msg(std::string("Stikkstål fra modellen kunne ikke finnes: ") + j->fail + ".", 12);
+    else if (j->sim == sim.get()) {
       for (auto& t : j->res) O.tools[t.first] = t.second;
       if (!j->res.empty()) { toolsRev++; saveSettings(); }
       msg((!j->res.empty() ? "Stikkstål fra modellen: " + j->txt : std::string("Fant ingen bredde som passer modellen")) + (j->bad && !j->res.empty() ? ". " + std::to_string(j->bad) + " passet ikke." : "."), 12);
     }
   }
   if (fitJob && fitJob->done) {
-    for (auto& x : docs) if (x->id == fitJob->doc && x->model) { ModelRef r = fitJob->r; r.path = x->model->path; r.tol = x->model->tol; x->model = r; saveSession(); }
-    fitScore = fitJob->score;
+    if (fitJob->fail) msg(std::string("Modellen kunne ikke plasseres: ") + fitJob->fail + ".", 12);
+    else for (auto& x : docs) if (x->id == fitJob->doc && x->model) { ModelRef r = fitJob->r; r.path = x->model->path; r.tol = x->model->tol; x->model = r; saveSession(); }
+    fitScore = fitJob->fail ? -1 : fitJob->score;
     fitJob.reset();
   }
   Document* d = nullptr;
@@ -551,19 +566,17 @@ void App::modelUpdate() {
       auto j = std::make_shared<LoadJob>();
       j->path = want;
       loadJob = j;
-      std::thread([j] {
+      bg::start("modell", [j] {
         std::string raw;
         auto m = std::make_shared<StlModel>();
-        try {
-          if (!files::read(j->path, raw)) j->err = "Finner ikke filen " + files::baseName(j->path);
-          else if (m->load(raw, j->err)) j->m = m;
-        } catch (const std::exception&) { j->err = "Modellen er for stor til å leses."; }
+        if (!files::read(j->path, raw)) j->err = "Finner ikke filen " + files::baseName(j->path);
+        else if (m->load(raw, j->err)) j->m = m;
         j->done = true;
-      }).detach();
+      }, [j](const char* why) { j->fail = why; j->done = true; });
     }
   }
   if (loadJob && loadJob->done) {
-    modelRaw = loadJob->m; modelErr = loadJob->err;
+    modelRaw = loadJob->m; modelErr = loadJob->fail ? std::string("Modellen kunne ikke leses: ") + loadJob->fail + "." : loadJob->err;
     loadJob.reset();
     if (modelRaw && modelRaw->step && d && d->model) d->model->inch = false;
     if (!modelRaw && d && loadFit == d->id) loadFit = 0;
@@ -589,13 +602,13 @@ void App::startFit() {
   j->r.inch = !modelRaw->step && ext > 0 && ext < part / 8 && ext * 25.4 < part * 1.6;
   fitJob = j;
   auto run = solidRun; auto s = sim; auto mo = modelRaw;
-  std::thread([j, run, s, mo] {
+  bg::start("tilpasning", [j, run, s, mo] {
     Solid e = solidAt(*run, *s->m, (int)s->m->steps.size());
     dropLoose(e, 0.1);
     double sc = 0;
     j->r = fitModel(*mo, e, j->r, sc, &j->prog);
     j->score = sc; j->done = true;
-  }).detach();
+  }, [j](const char* why) { j->fail = why; j->done = true; });
 }
 void App::fitGrooves() {
   Document* d = cur();
@@ -604,7 +617,7 @@ void App::fitGrooves() {
   j->sim = sim.get();
   grvJob = j;
   auto run = solidRun; auto s = sim; auto mo = modelRaw;
-  std::thread([j, run, s, mo, ref = *d->model, defs = tdefs, names = tnames, texts = ttexts] {
+  bg::start("stikkstål", [j, run, s, mo, ref = *d->model, defs = tdefs, names = tnames, texts = ttexts] {
     StlModel P = mo->placed(ref);
     P.build();
     // medianen av tre vinkler, så hull og lommer ikke forstyrrer
@@ -626,13 +639,17 @@ void App::fitGrooves() {
       j->txt += (j->txt.empty() ? "" : ", ") + names[k.second[0]] + ": " + fmt(t.w, 2) + " mm " + C[t.ref];
     }
     j->done = true;
-  }).detach();
+  }, [j](const char* why) { j->fail = why; j->done = true; });
 }
 void App::exportStl(const std::string& path) {
   SolidMesh me;
   std::string err;
-  if (!plot.copyMesh(me)) { msg("Ingen solid modell å eksportere."); return; }
-  if (files::writeAtomic(path, stlFromMesh(me), &err)) msg("Emnet er lagret som " + files::baseName(path)); else msg("Kunne ikke lagre STL: " + err, 9);
+  std::string stl;
+  try {
+    if (!plot.copyMesh(me)) { msg("Ingen solid modell å eksportere."); return; }
+    stl = stlFromMesh(me);
+  } catch (const std::exception&) { msg(std::string("Kunne ikke lagre STL: ") + bg::reason("STL"), 9); return; }
+  if (files::writeAtomic(path, stl, &err)) msg("Emnet er lagret som " + files::baseName(path)); else msg("Kunne ikke lagre STL: " + err, 9);
 }
 void App::modelWindow() {
   if (!modelWin) return;
@@ -728,6 +745,7 @@ void App::modelWindow() {
     }
     ImGui::SeparatorText("Resultat");
     if (O.solidCol != 2) { if (ImGui::Button("Vis avviket på emnet")) setSolidCol(2); }
+    else if (plot.meshErr) ImGui::TextWrapped("Avviket kunne ikke måles: %s.", plot.meshErr);
     else if (plot.devBusy()) ImGui::TextDisabled("Måler avviket …");
     else if (plot.dev.ok && plot.dev.area > 0) {
       const DevStats& s = plot.dev;

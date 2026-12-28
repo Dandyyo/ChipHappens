@@ -3,6 +3,12 @@
 NC-editor for Mazak Integrex (SmoothAi), DMG Mori NTX, Fanuc dreiebenk med C/Y og Mazak QuickTurn med C/Y og bakdokke.
 Skrevet i C++17 med Dear ImGui, GLFW og OpenGL 3.3. Samme kode for Windows og Linux.
 
+## Rettet i 2.6.2
+
+- En ødelagt STEP-fil med en tom enhet fikk programmet til å krasje. Nå hoppes flaten over, og modellvinduet viser hvor mange flater som ikke kunne leses.
+- Går maskinen tom for minne mens emnet, avviket eller modellen regnes ut, vises en melding. Før stoppet hele programmet.
+- Grensesjekker er slått på i programmet for både Windows og Linux. En feil i koden stopper da programmet i stedet for å lese eller skrive feil minne.
+
 ## Rettet i 2.6.1
 
 - **Stikkstål tok for mye** når bredden ikke sto i kommentaren: bredden ble anslått fra sidesteget, og nullpunktet ble antatt midt på platen. På testdelen forsvant hele kragen på baksiden, og omtrent 10 cm³ for mye ble tatt bort.
@@ -89,9 +95,9 @@ Ideene er hentet fra OpenMill (MIT/Apache-2.0) og BlenderCAM/Fabex (GPL-3.0). Al
 - Overføring via mappe: maskinmapper på nettverk eller minnepinne, med navn etter O-nummer, filtype, linjeslutt (CRLF/LF) og tegnsett. Fanen «Maskiner» i sidepanelet viser filene i mappene og åpner dem med ett klikk.
 
 ## Kjøre
-- **Windows:** `NC-Editor-2.6.1-Windows.exe` er én fil uten installasjon. Krever OpenGL 3.3 (alle skjermkort fra de siste ti årene).
-- **Linux:** `NC-Editor-2.6.1-Linux.AppImage` (gjør den kjørbar). Kjører på distribusjoner med glibc 2.27 eller nyere (Ubuntu 18.04+, Debian 10+).
-  AppImage trenger libfuse2. Uten den: `./NC-Editor-2.6.1-Linux.AppImage --appimage-extract-and-run`, eller bruk `nceditor` fra kildekoden.
+- **Windows:** `NC-Editor-2.6.2-Windows.exe` er én fil uten installasjon. Krever OpenGL 3.3 (alle skjermkort fra de siste ti årene).
+- **Linux:** `NC-Editor-2.6.2-Linux.AppImage` (gjør den kjørbar). Kjører på distribusjoner med glibc 2.27 eller nyere (Ubuntu 18.04+, Debian 10+).
+  AppImage trenger libfuse2. Uten den: `./NC-Editor-2.6.2-Linux.AppImage --appimage-extract-and-run`, eller bruk `nceditor` fra kildekoden.
 - Fildialogene på Linux bruker zenity eller kdialog, som følger med vanlige skrivebord.
 
 Innstillinger og økt lagres i `%APPDATA%\NC Editor` (Windows) eller `~/.config/nc-editor` (Linux), alltid med trygg lagring (midlertidig fil som byttes inn).

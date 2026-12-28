@@ -16,6 +16,7 @@
 #include <thread>
 #include <unordered_map>
 
+#include "background.h"
 #include "cdt.h"
 
 namespace {
@@ -96,6 +97,7 @@ class File {
       i++;
       for (;;) { skip(i); if (i >= d.size() || d[i] == ')' || e.size() > 60) break; e.push_back(one(i)); }
     } else e.push_back(one(i));
+    if (e.empty()) throw Bad("tom enhet #" + std::to_string(id));  // alle som henter en enhet, regner med minst én del
     return e;
   }
   Ent get(const Val& v) const { return get(ref(v)); }
@@ -1348,13 +1350,7 @@ void findTurned(std::vector<Face>& faces, const std::map<int64_t, std::vector<st
 }
 
 template <class F> void parallel(size_t n, F fn) {
-  std::atomic<size_t> i{0};
-  auto w = [&] { for (size_t k; (k = i++) < n;) fn(k); };
-  std::vector<std::thread> th;
-  const unsigned nt = std::max(1u, std::min(8u, std::thread::hardware_concurrency()));
-  for (unsigned k = 1; k < nt && k < n; k++) th.emplace_back(w);
-  w();
-  for (auto& t : th) t.join();
+  bg::parallel(n, std::max(1u, std::min(8u, std::thread::hardware_concurrency())), [&](size_t i, unsigned) { fn(i); });
 }
 }  // namespace
 

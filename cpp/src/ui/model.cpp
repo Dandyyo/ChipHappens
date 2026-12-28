@@ -7,6 +7,8 @@
 #include <cstring>
 #include <thread>
 
+#include "background.h"
+
 using V = StlModel::V;
 namespace {
 V sub(const V& a, const V& b) { return {a[0] - b[0], a[1] - b[1], a[2] - b[2]}; }
@@ -195,10 +197,7 @@ void deviation(SolidMesh& m, const StlModel& s, double tol, DevStats& st, const 
     }
   };
   unsigned nt = std::max(1u, std::min(8u, std::thread::hardware_concurrency()));
-  std::vector<std::thread> th;
-  for (unsigned k = 1; k < nt; k++) th.emplace_back(work, nq * k / nt, nq * (k + 1) / nt);
-  work(0, nq / nt);
-  for (auto& x : th) x.join();
+  bg::each(nt, [&](unsigned k) { work(nq * k / nt, nq * (k + 1) / nt); });
   if (quit && *quit) return;
   std::vector<uint32_t> ord;
   for (size_t i = 0; i < nq; i++) {

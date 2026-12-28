@@ -15,6 +15,7 @@ if python3 -m ziglang version >/dev/null 2>&1; then
   CC=/tmp/zigw/zcc CXX=/tmp/zigw/zcxx cmake -S . -B build-zig -G Ninja -DCMAKE_AR=/usr/bin/ar -DCMAKE_RANLIB=/usr/bin/ranlib $D
   ninja -C build-zig
   strip build-zig/nceditor
+  if (ulimit -c 0; exec build-zig/nccli --grensetest) >/dev/null 2>&1; then echo "FEIL: grensesjekkene er ikke med i bygget"; exit 1; fi
   echo "Ferdig: build-zig/nceditor"
 else
   cmake -S . -B build -G Ninja

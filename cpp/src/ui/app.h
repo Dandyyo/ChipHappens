@@ -226,9 +226,9 @@ struct App {
   std::map<std::string, ToolLoad> loads; void loadStats();
   // sammenligning med CAD-modell
   bool modelWin = false; std::shared_ptr<const StlModel> modelRaw; std::string modelPath, modelErr, modelKey;
-  struct FitJob { std::atomic<float> prog{0}; std::atomic<bool> done{false}; ModelRef r; double score = 0; int doc = 0; };
-  struct GrvJob { std::atomic<bool> done{false}; const void* sim = nullptr; std::map<std::string, ToolDef> res; std::string txt; int bad = 0; };
-  struct LoadJob { std::atomic<bool> done{false}; std::string path, err; std::shared_ptr<StlModel> m; };
+  struct FitJob { const char* fail = nullptr; std::atomic<float> prog{0}; std::atomic<bool> done{false}; ModelRef r; double score = 0; int doc = 0; };
+  struct GrvJob { const char* fail = nullptr; std::atomic<bool> done{false}; const void* sim = nullptr; std::map<std::string, ToolDef> res; std::string txt; int bad = 0; };
+  struct LoadJob { const char* fail = nullptr;  /* satt når arbeidet stoppet */ std::atomic<bool> done{false}; std::string path, err; std::shared_ptr<StlModel> m; };
   std::shared_ptr<LoadJob> loadJob; int loadFit = 0;  // modellen leses i bakgrunnen. loadFit: dokumentet som skal tilpasses etterpå
   std::shared_ptr<GrvJob> grvJob;  // stikkstål fra modellen
   std::shared_ptr<FitJob> fitJob; double fitScore = -1;
@@ -237,6 +237,8 @@ struct App {
   void cutUpdate(); void toolWindow(); bool toolWin = false, toolCat = false; int toolsRev = 0; std::string toolSel, toolFind, toolMyName;
   bool matActive() const { return O.matSim && solidRun && solidRun->start.ok; }
   std::string solidStatus() const;
+  std::string solidErr;                 // hvorfor emnet ikke kunne regnes ut; tømmes når noe endres
+  void solidFail(const char* why);
   // bretting
   void foldUpdate(Document* d);
   // makro-feilsøker
