@@ -26,6 +26,7 @@ eksempel-quickturn.nc qt 195
 eksempel-aksel.nc fl 61
 LISTE
   echo "== avstand til CAD-modell (syntetisk ring)"; "$UT/fortegn" >"$UT/fortegn.log" && ok "$(cat "$UT/fortegn.log")" || { cat "$UT/fortegn.log"; nei "fortegn ved kanter"; }
+  echo "== stikkstål: bredde og hjørne fra programmet (syntetiske spor)"; bygg stikk; "$UT/stikk" >"$UT/stikk.log" && ok "$(tail -1 "$UT/stikk.log")" || { cat "$UT/stikk.log"; nei "stikkstål fra programmet"; }
   echo "== STEP-leser (kjente volum og areal)"; g++ -std=c++17 -O2 $SJEKK -pthread -I src $V/step.cpp src/ui/step.cpp src/ui/cdt.cpp -o "$UT/step" || nei "bygge step"
   "$UT/step" tests/step/fasit.txt >"$UT/step.log" && ok "$(cat "$UT/step.log")" || { cat "$UT/step.log"; nei "STEP-leser"; }
   TOM=1 "$UT/step" tests/step/fasit.txt >"$UT/tom.log" 2>&1 && ok "$(tail -1 "$UT/tom.log")" || nei "tomme enheter i STEP, se $UT/tom.log"
@@ -58,6 +59,8 @@ privat() {
   if [ ! -f $P/integrex-test.eia ] || [ ! -f $M ]; then echo "  mangler $P/integrex-test.eia, og Test.STEP eller Test.stl"; return; fi
   bygg cad; bygg kompensering
   "$UT/kompensering" $P/integrex-test.eia maz | awk '{ if ($NF > 0.001) x = 1 } END { exit x }' && ok "G41/G42 bare sideveis" || nei "G41/G42 langs aksen"
+  "$UT/cad" $P/integrex-test.eia $M 51 65 >"$UT/cad0.txt"  # uten mål fra modellen: stikkstålene må finnes fra programmet
+  p=$(sed -n 's/.*innen 0.1: \([0-9]*\).*/\1/p' "$UT/cad0.txt"); [ "${p:-0}" -ge 87 ] && ok "uten tilpasning: $p % innenfor 0,1 mm" || nei "uten tilpasning: ${p:-0} % (var 87)"
   FIT=1 "$UT/cad" $P/integrex-test.eia $M 51 65 | tee "$UT/cad.txt" | grep -E "bredde|volum|^L "
   p=$(sed -n 's/.*innen 0.1: \([0-9]*\).*/\1/p' "$UT/cad.txt"); [ "${p:-0}" -ge 87 ] && grep -q "treff 0" "$UT/cad.txt" && ok "$p % innenfor 0,1 mm" || nei "${p:-0} % innenfor 0,1 mm (var 87)"
   build/nccli --file $P/integrex-test.eia --tools 2>/dev/null | head -4

@@ -67,6 +67,8 @@ struct SolidRun {
   std::atomic<bool> done{false};
   const char* err = nullptr;            // hvorfor beregningen stoppet; settes før done
 };
+// Finn bredde og programmert hjørne på stikkstål der de ikke er oppgitt, ut fra resten av programmet. Uten holdepunkter endres ingenting.
+void inferGrooves(const nc::Machine& m, std::vector<ToolDef>& defs);
 // Finn stikkbredde og programmert hjørne ut fra CAD-modellen. dist: avstand til modellflaten i (z, r), positiv utenfor.
 // ti: verktøyindeksene som er samme verktøy. Returnerer false når ingen bredde går klar av modellen.
 bool fitGroove(const SolidRun& run, const nc::Machine& m, const std::vector<int>& ti, const std::function<float(double z, double r)>& dist, ToolDef& d);

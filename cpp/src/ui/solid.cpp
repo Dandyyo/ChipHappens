@@ -42,6 +42,12 @@ void circle(std::vector<P2>& o, double cz, double cr, double R, int n = 16) {
 // signert radius for dreiing: X med fortegn når Y er 0
 double sr(double x, double y) { return std::fabs(y) < 1e-6 ? x : (x >= 0 ? 1 : -1) * std::hypot(x, y); }
 
+// retningen på tvers av stikkstålet: utover for planstikk, mot spindelen for stikk på diameteren
+static void grooveSide(double ez, double er, double& pz, double& pr) {
+  pz = -er; pr = ez;
+  if (std::fabs(er) > std::fabs(ez) ? pz > 0 : pr < 0) { pz = -pz; pr = -pr; }
+}
+
 TurnShape makeTurnShape(const ToolDef& d, const Machine& m, const std::vector<int>& steps) {
   const auto& P = m.pts;
   // 1. retning fra skjæret mot holderen: snittet av retningene verktøyet trekker seg tilbake i
@@ -126,11 +132,11 @@ TurnShape makeTurnShape(const ToolDef& d, const Machine& m, const std::vector<in
       if (mx <= 0) w = std::max(2 * R, std::max(3.0, 4 * R));
     }
     sh.w = w;
-    double ez = std::cos(beta), er = std::sin(beta), pz = -er, pr = ez;
+    double ez = std::cos(beta), er = std::sin(beta), pz, pr;
+    grooveSide(ez, er, pz, pr);
     double hw = w / 2;
     if (R > hw) R = hw;
     // programmert punkt: midt på, venstre/ytre eller høyre/indre hjørne
-    if (std::fabs(er) > std::fabs(ez) ? pz > 0 : pr < 0) { pz = -pz; pr = -pr; }
     double off = d.ref == 1 ? -hw : d.ref == 2 ? hw : 0;
     std::vector<P2> pts;
     double cz = ez * R + pz * off, cr = er * R + pr * off;
@@ -705,6 +711,177 @@ std::vector<std::array<double, 2>> insertPoly(const ToolDef& d, double beta, dou
   return hull(pts);
 }
 
+// stikkbredder i handelen: metriske, og tommemål som 3/32 (2,39), 1/8 (3,18) og 3/16 (4,76)
+static const double GROOVE_W[] = {1, 1.5, 1.6, 2, 2.39, 2.5, 2.65, 3, 3.18, 4, 4.76, 5, 6, 6.35, 8};
+
+// Dreieoperasjoner: sammenhengende steg i dreiemodus med samme verktøy og spindel
+static std::vector<std::vector<int>> turnOps(const Machine& m) {
+  const auto& S = m.steps;
+  const int N = (int)S.size();
+  std::vector<std::vector<int>> ops;
+  for (int i = 0; i < N;) {
+    const Step& s = S[i];
+    if (s.mill || s.ti < 0 || s.ref) { i++; continue; }
+    std::vector<int> st;
+    for (; i < N && !S[i].mill && S[i].ti == s.ti && S[i].sp == s.sp && S[i].hd == s.hd; i++) if (!S[i].ref) st.push_back(i);
+    ops.push_back(std::move(st));
+  }
+  return ops;
+}
+
+/* ---------- Stikkstål uten oppgitt bredde og hjørne ----------
+   Programmet røper mer enn sidesteget. To ting brukes:
+   1. En flate som dreies ferdig etter stikkingen, må fortsatt ha materiale. Ville platen ha tatt bort hele flaten,
+      er det feil hjørne som er antatt.
+   2. Er sporet grovstukket med ett stål og slettet med et annet, er sletterommet likt på begge veggene og i bunnen.
+      Det gir bredden på begge når hjørnet er kjent på det ene. */
+void inferGrooves(const Machine& m, std::vector<ToolDef>& defs) {
+  // Retninger i planet: t langs holderen (mot holderen er positivt) og u på tvers. Platen dekker [u - lo, u + hi].
+  struct Op { int g, ti, sp, first; double ez, er, pz, pr, w; std::vector<std::array<double, 4>> feed; };  // feed: t0, u0, t1, u1
+  struct Wall { double len; double lo[3], hi[3]; };  // største lo og hi som lar punktene på flaten stå igjen
+  struct Group { std::vector<int> ti; std::vector<Wall> walls; std::vector<int> ops; bool fixed = false, sure = false, width = false; double w = 0; int ref = 0; };
+  std::vector<Group> G;
+  std::vector<int> gOf(defs.size(), -1);
+  for (size_t i = 0; i < defs.size() && i < m.tools.size(); i++) {
+    if (defs[i].kind != ToolDef::GROOVE) continue;
+    size_t k = 0;
+    for (; k < G.size(); k++) { const ToolDef& d = defs[G[k].ti[0]]; if (m.tools[G[k].ti[0]].T == m.tools[i].T && d.R == defs[i].R && d.w == defs[i].w && d.src == defs[i].src && d.ref == defs[i].ref) break; }
+    if (k == G.size()) { G.emplace_back(); G[k].fixed = defs[i].src == 2 && defs[i].w > 0; G[k].width = defs[i].w > 0 || defs[i].R > 0.7; G[k].w = defs[i].w; G[k].ref = defs[i].ref; }
+    G[k].ti.push_back((int)i);
+    gOf[i] = (int)k;
+  }
+  if (G.empty()) return;
+  const auto all = turnOps(m);
+  auto zr = [&](int k) { return P2{m.pts[k * 3 + 2], std::hypot(m.pts[k * 3], m.pts[k * 3 + 1])}; };
+  std::vector<Op> ops;
+  for (auto& st : all) {
+    const Step& s0 = m.steps[st.front()];
+    if (s0.ti >= (int)gOf.size() || gOf[s0.ti] < 0) continue;
+    TurnShape sh = makeTurnShape(defs[s0.ti], m, st);
+    Op o;
+    o.g = gOf[s0.ti]; o.ti = s0.ti; o.sp = s0.sp; o.first = st.front(); o.w = sh.w;
+    o.ez = std::cos(sh.beta); o.er = std::sin(sh.beta);
+    grooveSide(o.ez, o.er, o.pz, o.pr);
+    for (int i : st) if (m.steps[i].t > 0) for (int k = m.steps[i].a; k < m.steps[i].b; k++) {
+      P2 a = zr(k), b = zr(k + 1);
+      o.feed.push_back({a[0] * o.ez + a[1] * o.er, a[0] * o.pz + a[1] * o.pr, b[0] * o.ez + b[1] * o.er, b[0] * o.pz + b[1] * o.pr});
+    }
+    if (o.feed.empty()) continue;
+    G[o.g].ops.push_back((int)ops.size());
+    ops.push_back(std::move(o));
+  }
+  // 1. flater som dreies etter stikkingen: hvor langt til hver side kan platen rekke uten å ta bort punktet?
+  const double tol = 0.1;
+  size_t work = 0;
+  for (auto& o : ops) {
+    if (G[o.g].fixed) continue;
+    for (auto& st : all) {
+      const Step& s0 = m.steps[st.front()];
+      if (st.front() < o.first || s0.sp != o.sp || s0.ti >= (int)defs.size() || defs[s0.ti].kind != ToolDef::TURN) continue;
+      for (int i : st) {
+        const Step& s = m.steps[i];
+        if (s.t != 1) continue;
+        P2 a = zr(s.a), b = zr(s.b);
+        double dz = std::fabs(b[0] - a[0]), dr = std::fabs(b[1] - a[1]);
+        if (dz + dr < 0.5 || std::min(dz, dr) > 1e-3) continue;  // bare rette flater: der er banen selve flaten
+        if ((work += o.feed.size()) > 10000000) return;          // svært langt program: behold standard
+        Wall w{dz + dr, {}, {}};
+        for (int k = 0; k < 3; k++) {
+          double f = 0.1 + 0.4 * k, z = a[0] + (b[0] - a[0]) * f, r = a[1] + (b[1] - a[1]) * f;
+          double t = z * o.ez + r * o.er - tol, u = z * o.pz + r * o.pr;
+          w.lo[k] = w.hi[k] = 1e9;
+          for (auto& q : o.feed) {  // den delen av banen som går dypere enn punktet
+            double t0 = q[0], u0 = q[1], t1 = q[2], u1 = q[3];
+            if (t0 >= t && t1 >= t) continue;
+            if (t0 > t) { u0 += (u1 - u0) * (t - t0) / (t1 - t0); } else if (t1 > t) { u1 = u0 + (u1 - u0) * (t - t0) / (t1 - t0); }
+            double mn = std::min(u0, u1) - u, mx = std::max(u0, u1) - u;
+            if (mx >= 0) w.lo[k] = std::min(w.lo[k], std::max(0.0, mn) + tol);
+            if (mn <= 0) w.hi[k] = std::min(w.hi[k], std::max(0.0, -mx) + tol);
+          }
+        }
+        G[o.g].walls.push_back(w);
+      }
+    }
+  }
+  auto lo = [](double w, int ref) { return ref == 1 ? w : ref == 2 ? 0 : w / 2; };
+  auto gone = [&](const Group& g, double w, int ref) {  // mm flate som platen ville ha tatt bort helt
+    double L = 0, a = lo(w, ref), b = w - a;
+    for (auto& q : g.walls) { bool all3 = true; for (int k = 0; k < 3; k++) all3 = all3 && (a > q.lo[k] || b > q.hi[k]); if (all3) L += q.len; }
+    return L;
+  };
+  for (auto& g : G) {
+    if (g.fixed) { g.sure = true; continue; }
+    if (g.ops.empty() || g.ref != 0) continue;
+    double w = 1e9;
+    for (int o : g.ops) w = std::min(w, ops[o].w);
+    double c[3];
+    for (int r = 0; r < 3; r++) c[r] = gone(g, w, r);
+    int r = c[1] < c[2] ? 1 : 2;
+    if (c[0] < c[r] + 0.5 || std::fabs(c[1] - c[2]) < 0.5) continue;  // ingenting taler mot midten, eller begge hjørner er like gode
+    g.ref = r; g.w = w; g.sure = true;
+  }
+  // 2. samme spor grovstukket og slettet med hvert sitt stål
+  struct Slot { double a, b, t, step; };  // ytterste programmerte punkter i bunnen, dybde og største sidesteg
+  auto slots = [&](const Op& o) {
+    std::vector<P2> iv;  // u-intervaller, og så dypeste punkt per spor
+    for (auto& q : o.feed) iv.push_back({std::min(q[1], q[3]), std::max(q[1], q[3])});
+    std::sort(iv.begin(), iv.end());
+    std::vector<Slot> r;
+    double a = iv[0][0], b = iv[0][1];
+    auto close = [&]() {
+      Slot s{1e30, -1e30, 1e30, 0};
+      std::vector<double> us;
+      for (auto& q : o.feed) if (std::min(q[1], q[3]) >= a - 1e-9 && std::max(q[1], q[3]) <= b + 1e-9) s.t = std::min({s.t, q[0], q[2]});
+      for (auto& q : o.feed) if (std::min(q[1], q[3]) >= a - 1e-9 && std::max(q[1], q[3]) <= b + 1e-9) for (int k = 0; k < 4; k += 2) if (q[k] < s.t + 0.5) us.push_back(q[k + 1]);
+      std::sort(us.begin(), us.end());
+      s.a = us.front(); s.b = us.back();
+      for (size_t i = 1; i < us.size(); i++) s.step = std::max(s.step, us[i] - us[i - 1]);
+      r.push_back(s);
+    };
+    for (auto& v : iv) { if (v[0] > b + 3) { close(); a = v[0]; b = v[1]; } b = std::max(b, v[1]); }
+    close();
+    return r;
+  };
+  auto widths = [&](const Group& g) {
+    std::vector<double> W;
+    const ToolDef& d = defs[g.ti[0]];
+    if (d.w > 0) return std::vector<double>{d.w};
+    if (d.R > 0.7) return std::vector<double>{2 * d.R};
+    for (double w : GROOVE_W) if (w >= 2 * d.R - 1e-6) W.push_back(w);
+    return W;
+  };
+  for (size_t ia = 0; ia < ops.size(); ia++) for (size_t ib = ia + 1; ib < ops.size(); ib++) {
+    const Op &A = ops[ia], &B = ops[ib];
+    Group &ga = G[A.g], &gb = G[B.g];
+    if (A.g == B.g || A.sp != B.sp || std::fabs(A.ez - B.ez) + std::fabs(A.er - B.er) > 1e-3 || !(ga.sure || gb.sure) || (ga.width && gb.width)) continue;
+    for (auto& p : slots(A)) for (auto& q : slots(B)) {
+      double ab = p.t - q.t;  // sletterom i bunnen
+      double both = std::min(p.b, q.b) - std::max(p.a, q.a);
+      if (ab < 0.02 || ab > 0.6 || p.step <= 0 || both < 0.6 * (p.b - p.a) || both < 0.6 * (q.b - q.a) || both < 1) continue;
+      struct Fit { double e, x, y; int i, j; };
+      std::vector<Fit> fits;
+      for (double x : widths(ga)) for (double y : widths(gb)) for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) {
+        if (ga.sure && (i != ga.ref || (ga.width && x != ga.w))) continue;
+        if (gb.sure && (j != gb.ref || (gb.width && y != gb.w))) continue;
+        if (p.step > 0.95 * x || p.step < 0.45 * x) continue;
+        double in = p.a - lo(x, i) - (q.a - lo(y, j)), out = q.b + y - lo(y, j) - (p.b + x - lo(x, i));
+        double e = std::max(std::fabs(in - ab), std::fabs(out - ab));
+        if (e > 0.12 || gone(ga, x, i) > gone(ga, x, ga.ref) + 0.5 || gone(gb, y, j) > gone(gb, y, gb.ref) + 0.5) continue;
+        fits.push_back({e, x, y, i, j});
+      }
+      // har begge samme hjørne, gir veggene bare forskjellen i bredde. Da passer flere par, og ingen av dem velges.
+      std::sort(fits.begin(), fits.end(), [](const Fit& a, const Fit& b) { return a.e < b.e; });
+      if (fits.empty() || fits[0].e > 0.06 || (fits.size() > 1 && fits[1].e < fits[0].e + 0.05)) continue;
+      const double wa = fits[0].x, wb = fits[0].y;
+      const int ra = fits[0].i, rb = fits[0].j;
+      if (!ga.fixed) { ga.w = wa; ga.ref = ra; }
+      if (!gb.fixed) { gb.w = wb; gb.ref = rb; }
+      ga.sure = gb.sure = ga.width = gb.width = true;
+    }
+  }
+  for (auto& g : G) if (g.sure && !g.fixed) for (int i : g.ti) { defs[i].w = g.w; defs[i].ref = g.ref; defs[i].inferred = g.width ? 2 : 1; }
+}
+
 bool fitGroove(const SolidRun& run, const Machine& m, const std::vector<int>& ti, const std::function<float(double, double)>& dist, ToolDef& d) {
   if (d.kind != ToolDef::GROOVE) return false;
   std::vector<std::vector<int>> ops;  // steg per operasjon
@@ -714,8 +891,7 @@ bool fitGroove(const SolidRun& run, const Machine& m, const std::vector<int>& ti
     for (size_t i = 0; i < run.shapeOf.size(); i++) if (run.shapeOf[i] == (int)k) st.push_back((int)i);
     if (!st.empty()) ops.push_back(std::move(st));
   }
-  // stikkbredder i handelen: metriske, og tommemål som 3/32 (2,39), 1/8 (3,18) og 3/16 (4,76)
-  std::vector<double> W = {1, 1.5, 1.6, 2, 2.39, 2.5, 2.65, 3, 3.18, 4, 4.76, 5, 6, 6.35, 8};
+  std::vector<double> W(std::begin(GROOVE_W), std::end(GROOVE_W));
   if (std::find_if(W.begin(), W.end(), [&](double w) { return std::fabs(w - 2 * d.R) < 0.01; }) == W.end() && d.R > 0.7) W.push_back(2 * d.R);
   bool found = false;
   ToolDef top = d;
@@ -798,23 +974,16 @@ void runSolid(SolidRun& run, const Machine& m) {
     }
   }
   for (auto it = run.compOf.begin(); it != run.compOf.end();) if (it->second.size() < 2 || it->first < 0 || it->first >= N) it = run.compOf.erase(it); else ++it;
-  // dreieoperasjoner: sammenhengende steg i dreiemodus med samme verktøy og spindel
-  for (int i = 0; i < N;) {
-    const Step& s = S0[i];
-    if (s.mill || s.ti < 0 || s.ref) { i++; continue; }
-    int j = i;
-    std::vector<int> st;
-    while (j < N && !S0[j].mill && S0[j].ti == s.ti && S0[j].sp == s.sp && S0[j].hd == s.hd) { if (!S0[j].ref) st.push_back(j); j++; }
+  for (auto& st : turnOps(m)) {
+    const Step& s = S0[st.front()];
     double rmin = 1e30, zl = 1e30, zh = -1e30;
     for (int q : st) if (S0[q].t > 0) for (int k = S0[q].a; k <= S0[q].b; k++) { rmin = std::min(rmin, std::hypot(m.pts[k * 3], m.pts[k * 3 + 1])); zl = std::min(zl, m.pts[k * 3 + 2]); zh = std::max(zh, m.pts[k * 3 + 2]); }
-    if (rmin < 1e29 && s.ti < (int)run.defs.size()) {
-      const ToolDef& d = run.defs[s.ti];
-      TurnShape sh = makeTurnShape(d, m, st);
-      if (!d.round()) { circle(sh.nose, sh.cz, sh.cr, std::max(0.05, std::min(d.R, 2.0)), 12); sh.nose = hull(sh.nose); addHolder(sh, d, m.steps[st.front()], rmin, zh - zl); }
-      run.shapes.push_back(std::move(sh));
-      for (int q : st) run.shapeOf[q] = (int)run.shapes.size() - 1;
-    }
-    i = std::max(j, i + 1);
+    if (rmin > 1e29 || s.ti >= (int)run.defs.size()) continue;
+    const ToolDef& d = run.defs[s.ti];
+    TurnShape sh = makeTurnShape(d, m, st);
+    if (!d.round()) { circle(sh.nose, sh.cz, sh.cr, std::max(0.05, std::min(d.R, 2.0)), 12); sh.nose = hull(sh.nose); addHolder(sh, d, s, rmin, zh - zl); }
+    run.shapes.push_back(std::move(sh));
+    for (int q : st) run.shapeOf[q] = (int)run.shapes.size() - 1;
   }
   Solid cur = run.start;
   // én farge per T-nummer

@@ -68,7 +68,7 @@ int main(int argc, char** argv) {
   int upto = argc > 7 ? atoi(argv[7]) : -1;
   SolidRun run;
   std::vector<std::string> names, texts;
-  run.defs = toolDefs(m, &a, {}, {}, &names, &texts);
+  run.defs = toolDefs(m, &a, {}, {}, &names, &texts);inferGrooves(m,run.defs);
   for (size_t i = 0; i < run.defs.size(); i++) std::printf("  %-10s %-12s R%.2f ang %.0f w %.1f  [%s]\n", names[i].c_str(), toolKindName(run.defs[i].kind), run.defs[i].R, run.defs[i].ang, run.defs[i].w, texts[i].c_str());
   run.xf.L = SL;
   run.start.initCyl(Z, L, D, 0);

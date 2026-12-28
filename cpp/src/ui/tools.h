@@ -21,6 +21,7 @@ struct ToolDef {
   double ic = 0;       // innskrevet sirkel (0 = ukjent størrelse)
   double kr = 0;       // innstillingsvinkel (0 = finnes fra banen); også planfres
   int ref = 0;         // stikk, programmert punkt: 0 midt, 1 venstre/ytre, 2 høyre/indre hjørne
+  int inferred = 0;    // funnet fra programmet (inferGrooves): 1 hjørnet, 2 hjørnet og bredden
   // fres og bor
   double cr = 0;       // hjørneradius på fres
   double lc = 0;       // skjærlengde, stikkdybde (0 = standard)
