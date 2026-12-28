@@ -5,8 +5,9 @@ cd "$(dirname "$0")/.."
 export UT="${UT:-$PWD/build/test-ut}"; mkdir -p "$UT"
 V=tests/verktoy; E=tests/eksempler; P=../testdata/privat; FEIL=0
 SOLID="src/ui/solid.cpp src/ui/tri.cpp src/ui/tools.cpp src/ui/toolmesh.cpp src/ui/cutsim.cpp src/ui/model.cpp src/ui/step.cpp src/ui/cdt.cpp"
+SJEKK="-D_GLIBCXX_ASSERTIONS"  # som i CMakeLists.txt
 ok() { echo "  ok    $1"; }; nei() { echo "  FEIL  $1"; FEIL=1; }
-bygg() { g++ -std=c++17 -O2 -pthread -I src -I third_party $V/$1.cpp $SOLID build/libncengine.a -o "$UT/$1" || nei "bygge $1"; }
+bygg() { g++ -std=c++17 -O2 $SJEKK -pthread -I src -I third_party $V/$1.cpp $SOLID build/libncengine.a -o "$UT/$1" || nei "bygge $1"; }
 san() { g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -pthread -I src -I third_party $V/$1.cpp $SOLID src/engine/*.cpp gen/embedded.cpp -o "$UT/$1-san" || nei "bygge $1"; }
 prog() { cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release >/dev/null && ninja -C build | tail -1; }
 
@@ -25,8 +26,10 @@ eksempel-quickturn.nc qt 195
 eksempel-aksel.nc fl 61
 LISTE
   echo "== avstand til CAD-modell (syntetisk ring)"; "$UT/fortegn" >"$UT/fortegn.log" && ok "$(cat "$UT/fortegn.log")" || { cat "$UT/fortegn.log"; nei "fortegn ved kanter"; }
-  echo "== STEP-leser (kjente volum og areal)"; g++ -std=c++17 -O2 -pthread -I src $V/step.cpp src/ui/step.cpp src/ui/cdt.cpp -o "$UT/step" || nei "bygge step"
+  echo "== STEP-leser (kjente volum og areal)"; g++ -std=c++17 -O2 $SJEKK -pthread -I src $V/step.cpp src/ui/step.cpp src/ui/cdt.cpp -o "$UT/step" || nei "bygge step"
   "$UT/step" tests/step/fasit.txt >"$UT/step.log" && ok "$(cat "$UT/step.log")" || { cat "$UT/step.log"; nei "STEP-leser"; }
+  TOM=1 "$UT/step" tests/step/fasit.txt >"$UT/tom.log" 2>&1 && ok "$(tail -1 "$UT/tom.log")" || nei "tomme enheter i STEP, se $UT/tom.log"
+  echo "== minnet tar slutt"; bygg minnefeil; "$UT/minnefeil" $E/eksempel-quickturn.nc qt tests/step/kule-hull.step >"$UT/minne.log" 2>&1 && ok "$(tail -1 "$UT/minne.log")" || nei "feilen fanges ikke, se $UT/minne.log"
   echo "== avspilling"; "$UT/avspilling" $E/eksempel-integrex.eia maz 0 | grep -q "ulik fullt nett: [1-9]" && nei "blokknettet avviker" || ok "blokknett likt fullt nett"
 }
 fuzz() {
@@ -34,6 +37,7 @@ fuzz() {
   "$UT/kommentar_fuzz-san" >/dev/null 2>"$UT/kf.log" && ok "kommentarer" || nei "kommentarer, se $UT/kf.log"
   g++ -std=c++17 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -pthread -I src $V/step.cpp src/ui/step.cpp src/ui/cdt.cpp -o "$UT/step-san" || nei "bygge step"
   FUZZ=${N:-12} timeout 600 "$UT/step-san" tests/step/fasit.txt >"$UT/stepf.log" 2>&1 && ok "ødelagte STEP-filer: $(tail -1 "$UT/stepf.log")" || nei "ødelagte STEP-filer, se $UT/stepf.log"
+  TOM=1 timeout 600 "$UT/step-san" tests/step/fasit.txt >"$UT/toms.log" 2>&1 && ok "$(tail -1 "$UT/toms.log")" || nei "tomme enheter i STEP, se $UT/toms.log"
   rm -rf "$UT/inn"; python3 tests/lag_fuzz.py $E "$UT/inn" ${N:-12}
   for f in "$UT"/inn/*.nc; do timeout 300 "$UT/fuzz-san" "$f" x >"$f.log" 2>&1 && ok "$(basename $f)" || nei "$f.log"; done
 }
@@ -45,7 +49,7 @@ gui() {
     if grep -q @INTEGREX@ $s && [ ! -f $P/integrex-test.eia ]; then echo "  hopper over $n (mangler privat program)"; continue; fi
     sed "s#@INTEGREX@#$P/integrex-test.eia#; s#@EKS@#$E#g; s#@UT@#$UT#g; s#@STEP@#tests/step#g" $s > "$UT/$n.txt"; rm -rf "$UT/cfg"
     XDG_CONFIG_HOME="$UT/cfg" ASAN_OPTIONS=detect_leaks=0 timeout 900 xvfb-run -a -s "-screen 0 1600x1000x24" build-asan/nceditor --test "$UT/$n.txt" >"$UT/$n.log" 2>&1; r=$?
-    [ $r = 0 ] && ! grep -qE "ERROR: Addr|runtime error" "$UT/$n.log" && ok "$n" || nei "$n (kode $r), se $UT/$n.log"
+    [ $r = 0 ] && ! grep -qE "ERROR: Addr|runtime error|^AVVIK|terminate called" "$UT/$n.log" && ok "$n" || nei "$n (kode $r), se $UT/$n.log"
   done
 }
 privat() {

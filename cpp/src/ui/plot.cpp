@@ -9,6 +9,7 @@
 #include <mutex>
 #include <thread>
 
+#include "background.h"
 #include "gl.h"
 #include "theme.h"
 
@@ -508,6 +509,7 @@ struct Plot::MeshJob {
   bool reset = false;            // out erstatter hele nettet
   float r = 0, z0 = 0, z1 = 0;
   int outPos = -1;
+  const char* fail = nullptr;    // hvorfor siste nett ikke kunne lages
   std::shared_ptr<SolidRun> run;
   std::shared_ptr<Machine> m;
 };
@@ -518,7 +520,7 @@ void Plot::pushJob() {
 }
 void Plot::setSolidCol(int c) { if (c == solidCol) return; solidCol = c; pushJob(); }
 void Plot::setModel(std::shared_ptr<const StlModel> s, const ModelRef& r) { model = std::move(s); modelRef = r; if (solidCol == 2) pushJob(); }
-bool Plot::devBusy() const { return job && (job->busy || meshCol != solidCol); }
+bool Plot::devBusy() const { return job && !meshErr && (job->busy || meshCol != solidCol); }
 bool Plot::copyMesh(SolidMesh& o) const {
   if (!solid || !m) return false;
   Solid e = solidAt(*solid, *m, pos > 0 ? pos : (int)m->steps.size());
@@ -528,7 +530,7 @@ bool Plot::copyMesh(SolidMesh& o) const {
 }
 void Plot::setSolid(std::shared_ptr<SolidRun> r) {
   if (job) { { std::lock_guard<std::mutex> g(job->mu); job->quit = true; job->stop = true; } job->cv.notify_all(); job.reset(); }
-  solid = std::move(r);
+  solid = std::move(r); meshErr = nullptr;
   if (col == 4) colorsDirty = true;
   if (!solid) { sCount = 0; for (auto& b : sBlk) b.n = 0; solidPos = -1; dev = DevStats{}; }  // ellers vises det gamle nettet til det nye er klart
   for (auto& v : vs) v.dirty = true;
@@ -536,7 +538,7 @@ void Plot::setSolid(std::shared_ptr<SolidRun> r) {
   auto j = std::make_shared<MeshJob>();
   j->run = solid; j->m = m; j->col = solidCol; j->model = model; j->ref = modelRef;
   job = j;
-  std::thread([j] {
+  bg::start("nett", [j] {
     SolidMesher ms; bool whole = true;  // whole: neste nett må lages helt på nytt
     Solid cur; int at = -1;  // fortsett fra forrige stilling når avspillingen går framover
     StlModel placed; std::shared_ptr<const StlModel> pm; std::string pk;
@@ -551,6 +553,8 @@ void Plot::setSolid(std::shared_ptr<SolidRun> r) {
         want = j->have = j->want; gen = j->haveGen = j->gen; col = j->col; mo = j->model; ref = j->ref;
         j->stop = false; j->busy = true;
       }
+      try {
+      bg::check("visning");
       int ck = 0;
       for (auto& c : j->run->ck) if (c.first <= want) ck = c.first;
       if (at >= 0 && at <= want && at >= ck) solidAdvance(*j->run, *j->m, cur, at, want);
@@ -593,9 +597,15 @@ void Plot::setSolid(std::shared_ptr<SolidRun> r) {
       if (reset) { j->out.clear(); j->reset = true; }
       for (auto& p : parts) j->out[p.first] = std::move(p.second);
       j->r = (float)cur.rmax; j->z0 = (float)cur.zlo; j->z1 = (float)cur.zhi;
-      j->outPos = want; j->outCol = col == 2 && !cmp ? 0 : col; j->dev = dv; j->ready = true;
+      j->outPos = want; j->outCol = col == 2 && !cmp ? 0 : col; j->dev = dv; j->ready = true; j->fail = nullptr;
+      } catch (...) {  // begynn på nytt ved neste stilling; det som var halvferdig, brukes ikke
+        const char* why = bg::reason("visning");
+        cur = Solid{}; at = -1; ms = SolidMesher{}; whole = true; placed = StlModel{}; pm.reset();
+        std::lock_guard<std::mutex> g(j->mu);
+        j->out.clear(); j->ready = false; j->fail = why;
+      }
     }
-  }).detach();
+  }, [j](const char* why) { std::lock_guard<std::mutex> g(j->mu); j->fail = why; j->busy = false; });
 }
 void Plot::upload(GlBlock& b, const SolidMesh& mesh) {
   b.n = (int)mesh.idx.size();
@@ -625,6 +635,7 @@ void Plot::pollMesh() {
   {
     std::lock_guard<std::mutex> g(job->mu);
     if (job->want != want) { job->want = want; job->stop = true; job->cv.notify_all(); }
+    meshErr = job->fail;
     if (job->ready) { parts = std::move(job->out); job->out.clear(); reset = job->reset; job->reset = false; sR = job->r; sZ0 = job->z0; sZ1 = job->z1; solidPos = job->outPos; meshCol = job->outCol; dev = job->dev; job->ready = false; got = true; }
   }
   if (!got) return;

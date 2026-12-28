@@ -1,5 +1,6 @@
 // Tri-dexel: se tri.h
 #include "tri.h"
+#include "background.h"
 
 #include <algorithm>
 #include <cmath>
@@ -30,15 +31,7 @@ void dec(uint32_t c, float n[3]) {
   n[0] = x / l; n[1] = y / l; n[2] = z / l;
 }
 template <class F> void parallel(int n, F&& f) {
-  unsigned nt = std::min<unsigned>(simThreads(), (unsigned)std::max(1, n));
-  if (nt <= 1) { for (int i = 0; i < n; i++) f(i, 0); return; }
-  std::atomic<int> next{0};
-  auto run = [&](int id) { for (int i; (i = next.fetch_add(1)) < n;) f(i, id); };
-  std::vector<std::thread> th;
-  th.reserve(nt - 1);
-  for (unsigned k = 1; k < nt; k++) th.emplace_back(run, (int)k);
-  run(0);
-  for (auto& t : th) t.join();
+  bg::parallel((size_t)std::max(0, n), simThreads(), [&](size_t i, unsigned id) { f((int)i, (int)id); });
 }
 }  // namespace
 

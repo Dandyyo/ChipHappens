@@ -404,7 +404,8 @@ void App::refresh(bool force) {
       m->finish();
       for (size_t i = 0; i < m->steps.size(); i++) r->lineMap[{m->steps[i].doc, m->steps[i].line}].push_back((int)i);
       r->m = m;
-    } catch (const std::exception& e) { r->error = e.what(); }
+    } catch (const std::bad_alloc&) { r->m.reset(); r->ana.reset(); r->error = "ikke nok minne til å simulere programmet"; }
+    catch (const std::exception& e) { r->error = e.what(); }
     r->ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     std::lock_guard<std::mutex> l(mu);
     if (gen.load() == r->gen) pending = r;

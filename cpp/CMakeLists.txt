@@ -8,6 +8,10 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(NOT CMAKE_BUILD_TYPE)
   set(CMAKE_BUILD_TYPE Release)
 endif()
+# Grensesjekker i standardbiblioteket: en feil indeks stopper programmet i stedet for å lese feil minne.
+# Første linje gjelder libstdc++ (GCC og MinGW), andre libc++ (Zig). Målt til 1–3 % av simuleringstiden.
+add_compile_definitions(_GLIBCXX_ASSERTIONS)
+add_compile_options($<$<COMPILE_LANGUAGE:CXX>:-U_LIBCPP_HARDENING_MODE> $<$<COMPILE_LANGUAGE:CXX>:-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_FAST>)
 option(NC_GUI "Bygg grensesnittet" ON)
 
 # Motor (ingen avhengigheter)

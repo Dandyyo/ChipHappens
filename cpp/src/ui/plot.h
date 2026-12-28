@@ -56,6 +56,7 @@ class Plot {
   int solidCol = 0;                     // farge på emnet: 0 grått, 1 verktøy, 2 avvik fra modellen
   void setModel(std::shared_ptr<const StlModel> s, const ModelRef& r);
   void setSolidCol(int c);
+  const char* meshErr = nullptr;        // hvorfor nettet av emnet ikke kunne lages
   DevStats dev;                         // avviket for nettet som vises
   bool devBusy() const;
   bool copyMesh(SolidMesh& o) const;    // emnet slik det vises nå

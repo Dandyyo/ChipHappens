@@ -65,6 +65,7 @@ struct SolidRun {
   std::atomic<float> progress{0};
   std::atomic<bool> cancel{false};
   std::atomic<bool> done{false};
+  const char* err = nullptr;            // hvorfor beregningen stoppet; settes før done
 };
 // Finn stikkbredde og programmert hjørne ut fra CAD-modellen. dist: avstand til modellflaten i (z, r), positiv utenfor.
 // ti: verktøyindeksene som er samme verktøy. Returnerer false når ingen bredde går klar av modellen.

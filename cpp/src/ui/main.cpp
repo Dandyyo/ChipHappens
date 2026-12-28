@@ -11,6 +11,7 @@
 
 #include "../../gen/embedded.h"
 #include "app.h"
+#include "background.h"
 #include "files.h"
 #include "gl.h"
 #include "imgui.h"
@@ -267,6 +268,9 @@ void App::runTest() {
       for (int k = 0; k < 600 && solidPending; k++) { std::this_thread::sleep_for(std::chrono::milliseconds(50)); cutUpdate(); }
       std::fprintf(stderr, "solid emne: %s, %zu treff, %.0f ms, %d steg utelatt\n", matActive() ? "på" : "av", matHits.size(), matMs, solidRun ? solidRun->skipped : 0);
     }
+    // bgfail NAVN: arbeid med det navnet feiler til bgfail kalles uten navn. bgcheck TEKST: statusen, meldingen eller modellfeilen skal ha teksten
+    else if (cmd == "bgfail") { bg::failIn = nullptr; for (const char* n : {"emne", "nett", "visning", "modell", "tilpasning", "stikkstål", "mappe", "tråd"}) if (arg == n) bg::failIn = n; if (!arg.empty() && !bg::failIn.load()) std::fprintf(stderr, "AVVIK ukjent bakgrunnsarbeid %s\n", arg.c_str()); }
+    else if (cmd == "bgcheck") { const std::string t = solidStatus() + " | " + msgText + " | " + modelErr; std::fprintf(stderr, "%s bakgrunn: %s\n", (arg.empty() ? solidErr.empty() && !plot.meshErr && modelErr.empty() : t.find(arg) != std::string::npos) ? "OK" : "AVVIK", t.c_str()); }
     else if (cmd == "section") { O.section = arg != "0"; plot.section = O.section; for (auto& v : plot.vs) v.dirty = true; }
     else if (cmd == "toolwin") { toolWin = true; toolSel.clear(); for (size_t i = 0; i < tnames.size(); i++) if (!arg.empty() && (tnames[i] + " " + ttexts[i]).find(arg) != std::string::npos) toolSel = toolKey(tnames[i], ttexts[i]); }
     else if (cmd == "model") { modelWin = true; openModel(arg); }

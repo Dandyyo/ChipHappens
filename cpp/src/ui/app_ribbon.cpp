@@ -11,6 +11,7 @@
 
 #include "../../third_party/pfd/portable-file-dialogs.h"
 #include "app.h"
+#include "background.h"
 #include "files.h"
 #include "icons.h"
 #include "imgui_internal.h"
@@ -1144,7 +1145,7 @@ void App::machinesTab() {
       if (refresh) {
         { std::lock_guard<std::mutex> g(L->mu); L->busy = true; L->when = ImGui::GetTime(); }
         std::string dir = D.dir;
-        std::thread([L, dir] {
+        bg::start("mappe", [L, dir] {
           std::vector<FI> v; std::string err;
           std::error_code ec;
           fs::path p = fs::u8path(dir);
@@ -1158,7 +1159,7 @@ void App::machinesTab() {
           std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.mt > b.mt; });
           std::lock_guard<std::mutex> g(L->mu);
           L->v = std::move(v); L->err = err; L->busy = false;
-        }).detach();
+        }, [L](const char* why) { std::lock_guard<std::mutex> g(L->mu); L->busy = false; L->v.clear(); L->err = std::string("Mappen kan ikke leses: ") + why; });
       }
       std::vector<FI> files_; std::string err_;
       { std::lock_guard<std::mutex> g(L->mu); files_ = L->v; err_ = L->err; }
