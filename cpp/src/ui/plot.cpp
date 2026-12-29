@@ -516,6 +516,7 @@ struct Plot::MeshJob {
   bool reset = false;            // out erstatter hele nettet
   float r = 0, z0 = 0, z1 = 0;
   int outPos = -1;
+  bool dead = false;             // bakgrunnstråden stoppet eller kom ikke i gang
   const char* fail = nullptr;    // hvorfor siste nett ikke kunne lages
   std::shared_ptr<SolidRun> run;
   std::shared_ptr<Machine> m;
@@ -531,7 +532,7 @@ bool Plot::devBusy() const { return job && !meshErr && (job->busy || meshCol != 
 bool Plot::busy() const {
   if (!job || !m) return false;
   std::lock_guard<std::mutex> g(job->mu);
-  if (job->fail) return false;
+  if (job->dead) return false;  // tråden er borte. Etter en vanlig feil prøver den igjen ved neste stilling
   const int w = pos > 0 ? std::min(pos, (int)m->steps.size()) : (int)m->steps.size();
   return job->ready || job->busy || job->have != w || job->haveGen != job->gen;
 }
@@ -631,7 +632,7 @@ void Plot::setSolid(std::shared_ptr<SolidRun> r) {
         bg::wake();
       }
     }
-  }, [j](const char* why) { std::lock_guard<std::mutex> g(j->mu); j->fail = why; j->busy = false; });
+  }, [j](const char* why) { std::lock_guard<std::mutex> g(j->mu); j->fail = why; j->dead = true; j->busy = false; });
 }
 void Plot::upload(GlBlock& b, const SolidMesh& mesh) {
   b.n = (int)mesh.idx.size();
