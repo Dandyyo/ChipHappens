@@ -178,7 +178,7 @@ def alle():
           ('fuzz', 'step-tomme-san', enkel('step', 'tests/step/fasit.txt', san=True, TOM=4))]
     T += [('fuzz', f'fuzz-{i:02d}', fuzz(f'{UT}/inn/f{i:02d}.nc')) for i in range(int(N))]
     T += [('gui', 'gui-' + f[:-4], gui('tests/gui/' + f)) for f in sorted(os.listdir('tests/gui')) if f.endswith('.txt')]
-    T += [('windows', 'win-' + n, gui(f'tests/gui/{n}.txt', True)) for n in ('okt', 'verktoyvindu', 'cad-avvik', 'maaling')]
+    T += [('windows', 'win-' + n, gui(f'tests/gui/{n}.txt', True)) for n in ('okt', 'verktoyvindu', 'cad-avvik', 'maaling', 'engelsk')]
     return T
 
 

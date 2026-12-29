@@ -171,10 +171,6 @@ dlg hist
 wait 4
 winshot @UT@/d-hist.png
 close
-dlg png
-wait 4
-winshot @UT@/d-png.png
-close
 dlg timeline
 wait 4
 winshot @UT@/d-timeline.png
