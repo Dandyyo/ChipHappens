@@ -8,12 +8,12 @@
 namespace {
 using P2 = std::array<double, 2>;
 constexpr double TAU = 6.283185307179586;
-struct Row { int size; double od, h, bore, soft[3], hard[3], tall; };
+struct Row { int size; double od, h, bore, soft[3], hard[3], tall, seg; };
 const Row T[4] = {
-  {8, 210, 91, 52, {95, 35, 37}, {94, 35, 40}, 80},
-  {10, 254, 100, 75, {110, 40, 42}, {110, 40, 40}, 80},
-  {12, 304, 110, 91, {130, 50, 50}, {130, 50, 50}, 80},
-  {15, 381, 147, 100, {165, 60, 72}, {165, 60, 80}, 120},
+  {8, 210, 91, 52, {95, 35, 37}, {94, 35, 40}, 80, 50},
+  {10, 254, 100, 75, {110, 40, 42}, {110, 40, 40}, 80, 50},
+  {12, 304, 110, 91, {130, 50, 50}, {130, 50, 50}, 80, 50},
+  {15, 381, 147, 100, {165, 60, 72}, {165, 60, 80}, 120, 75},
 };
 const Row& row(int s) { for (auto& r : T) if (r.size == s) return r; return T[2]; }
 // inntrengning mellom to konvekse mangekanter, 0 når de er fri av hverandre
@@ -39,17 +39,19 @@ double sat(const std::vector<P2>& a, const std::vector<P2>& b) {
 }
 }  // namespace
 
-void Chuck::setSize(int s) { size = s; if (s) { const Row& r = row(s); od = r.od; h = r.h; bore = r.bore; if (jaw < 3) setJaw(jaw); } }
+void Chuck::setSize(int s) { size = s; if (s) { const Row& r = row(s); od = r.od; h = r.h; bore = r.bore; if (jaw != OWN) setJaw(jaw); } }
 void Chuck::setJaw(int j) {
   jaw = j;
-  if (j > 2) return;
+  if (j == OWN) return;
   const Row& r = row(size ? size : od < 230 ? 8 : od < 280 ? 10 : od < 340 ? 12 : 15);
+  if (j == SEG) { sod = r.od; gap = 3; jh = r.seg; return; }  // rundt hele emnet, like store som kjoksen
   const double* k = j == 1 ? r.hard : r.soft;
   jl = k[0]; jw = k[1]; jh = j == 2 ? r.tall : k[2];
 }
 bool Chuck::operator==(const Chuck& o) const {
   auto e = [](double a, double b) { return a == b || (std::isnan(a) && std::isnan(b)); };
-  return on == o.on && size == o.size && jaw == o.jaw && od == o.od && h == o.h && bore == o.bore && jl == o.jl && jw == o.jw && jh == o.jh && n == o.n && ang == o.ang && grip == o.grip && e(z, o.z) && e(d, o.d);
+  for (size_t i = 0; i < MAX; i++) if (!e(ja[i], o.ja[i]) || !e(jr[i], o.jr[i])) return false;
+  return on == o.on && size == o.size && jaw == o.jaw && od == o.od && h == o.h && bore == o.bore && jl == o.jl && jw == o.jw && jh == o.jh && n == o.n && ang == o.ang && grip == o.grip && sod == o.sod && gap == o.gap && top == o.top && each == o.each && e(z, o.z) && e(d, o.d) && e(r, o.r);
 }
 
 bool FixGeo::inside(const D3& p, double tol) const {
@@ -57,29 +59,28 @@ bool FixGeo::inside(const D3& p, double tol) const {
   if (w <= tol || w >= jh + h) return false;
   const double r = std::hypot(p[0], p[1]);
   if (w > jh + tol) return r < od / 2 - tol && r > bore / 2 + tol;
-  if (r < (w > grip ? ri : rg) + tol) return false;
-  double a = std::atan2(p[1], p[0]) - ang * TAU / 360, st = TAU / n;
-  a -= std::round(a / st) * st;
-  return std::fabs(r * std::sin(a)) < jw / 2 - tol && r * std::cos(a) < ro - tol && std::cos(a) > 0;
+  for (auto& q : jaws) {
+    if (r < (w > grip ? q.ri : q.rg) + tol) continue;
+    const double x = p[0] * q.c + p[1] * q.s, t = p[1] * q.c - p[0] * q.s, e = q.inset(w) + tol;
+    if (seg) {
+      const double h = t < 0 ? q.hl : q.hr;
+      if (r < q.ro - e && x * std::sin(h) - std::fabs(t) * std::cos(h) > gap / 2 + tol) return true;
+    } else if (x > 0 && x < q.ro - e && std::fabs(t) < jw / 2 - e) return true;
+  }
+  return false;
 }
 double FixGeo::turned(const std::vector<P2>& poly) const {
-  double w1 = -1e30;
+  double w1 = -1e30, d = 0;
   for (auto& q : poly) w1 = std::max(w1, depth(q[0]));
   if (w1 <= 0 || poly.size() < 3) return 0;
-  auto box = [&](double w0, double we, double r0, double r1) {
-    const double a = zf + dir * w0, b = zf + dir * we;
-    return sat(poly, {{std::min(a, b), r0}, {std::max(a, b), r0}, {std::max(a, b), r1}, {std::min(a, b), r1}});
-  };
-  const double re = std::hypot(ro, jw / 2);  // ytterste hjørne på bakken når den går rundt
-  double d = box(0, std::min(grip, jh), rg, re);
-  if (jh > grip) d = std::max(d, box(grip, jh, ri, re));
-  return std::max(d, box(jh, jh + h, bore / 2, od / 2));
+  for (auto& q : prof) d = std::max(d, sat(poly, q));
+  return d;
 }
 
 FixGeo placeChuck(const Chuck& c, const nc::Machine& m, const Solid& cur, int sp, double shift) {
   FixGeo g;
   if (!c.on) return g;
-  g.on = true; g.dir = sp == 2 ? 1 : -1; g.n = std::max(1, c.n); g.ang = c.ang;
+  g.on = true; g.dir = sp == 2 ? 1 : -1; g.seg = c.jaw == Chuck::SEG; g.gap = c.gap;
   g.jw = c.jw; g.jh = c.jh; g.od = c.od; g.h = c.h; g.bore = c.bore; g.grip = std::max(0.5, std::min(c.grip, c.jh));
   // enden av emnet i retning kjoksen
   double lo = 1e30, hi = -1e30;
@@ -100,9 +101,7 @@ FixGeo placeChuck(const Chuck& c, const nc::Machine& m, const Solid& cur, int sp
     }
     if (deep > -1e29 && g.zf * g.dir < deep + 5 && deep + 5 < end * g.dir - 1) g.zf = (deep + 5) * g.dir;
   }
-  // spennradius: største radius emnet har mellom bakkene
-  if (!std::isnan(c.d) && c.d > 0) g.rg = c.d / 2;
-  else {
+  {  // største radius emnet har mellom bakkene
     const double z0 = std::min(g.zf, g.zf + g.dir * g.grip), z1 = std::max(g.zf, g.zf + g.dir * g.grip);
     for (int a = 0; a < cur.n[2]; a++) {
       const double z = cur.o[2] + a * cur.h;
@@ -110,20 +109,55 @@ FixGeo placeChuck(const Chuck& c, const nc::Machine& m, const Solid& cur, int sp
       for (int b = 0; b < cur.n[1]; b++) {
         const Solid::End* e = nullptr;
         const Solid::Ray* r = cur.ray(0, a, b, &e);
-        if (r && r->n) g.rg = std::max(g.rg, std::hypot(std::max(std::fabs((double)e[0].p), std::fabs((double)e[2 * r->n - 1].p)), cur.o[1] + b * cur.h));
+        if (r && r->n) g.rs = std::max(g.rs, std::hypot(std::max(std::fabs((double)e[0].p), std::fabs((double)e[2 * r->n - 1].p)), cur.o[1] + b * cur.h));
       }
     }
-    if (g.rg <= 0) g.rg = cur.rmax;
   }
-  const double shelf = std::min(15.0, 0.25 * c.jl);
-  g.ri = std::max(0.0, g.rg - shelf);
-  g.ro = g.ri + c.jl;
+  g.rg = !std::isnan(c.d) && c.d > 0 ? c.d / 2 : g.rs > 0 ? g.rs : cur.rmax;
+  g.ri = std::isnan(c.r) ? std::max(0.0, g.rg - std::min(15.0, 0.25 * c.jl)) : c.r;
+  // bakkene. Trinnet følger spenndiameteren, men en bakke som står lenger ute enn den, har ikke noe trinn
+  const int n = std::max(1, std::min(Chuck::MAX, c.n));
+  for (int i = 0; i < n; i++) {
+    FixGeo::Jaw q;
+    const double a = c.jawAng(i) * TAU / 360;
+    q.c = std::cos(a); q.s = std::sin(a);
+    q.ri = c.each && !std::isnan(c.jr[(size_t)i]) ? c.jr[(size_t)i] : g.ri;
+    q.rg = std::max(g.rg, q.ri);
+    q.ro = g.seg ? std::max(c.sod / 2, q.rg + 2) : std::max(q.ri + c.jl, q.rg + 2);
+    q.top = std::max(0.0, std::min({c.top, g.jh, q.ro - q.rg, g.seg ? 1e9 : g.jw / 2}));
+    // et segment går halvveis til naboen, men aldri lenger enn sin del av sirkelen
+    q.hl = q.hr = g.seg ? TAU / 2 / std::max(2, n) : 0;
+    if (g.seg) for (int k = 0; k < n; k++) if (k != i) {
+      const double u = std::remainder((c.jawAng(k) - c.jawAng(i)) * TAU / 360, TAU);
+      if (u >= 0) q.hr = std::min(q.hr, u / 2);
+      if (u <= 0) q.hl = std::min(q.hl, -u / 2);
+    }
+    g.jaws.push_back(q);
+  }
+  auto area = [&](std::vector<P2> p) { for (auto& q : p) q[0] = g.zf + g.dir * q[0]; g.prof.push_back(std::move(p)); };
+  for (size_t i = 0; i < (c.each ? g.jaws.size() : 1); i++) {
+    const auto& q = g.jaws[i];
+    // ytterst når bakken går rundt: hjørnet på en rett bakke, buen på et segment
+    auto part = [&](double w0, double w1, double r0) {
+      std::vector<P2> p{{w1, r0}, {w0, r0}};
+      auto pt = [&](double w) { const double e = q.inset(w); p.push_back({w, g.seg ? q.ro - e : std::hypot(q.ro - e, g.jw / 2 - e)}); };
+      pt(w0);
+      for (int k = 1; k <= 8 && q.top > 0; k++) if (const double w = q.top * (1 - std::cos(k * TAU / 32)); w > w0 + 1e-6 && w < w1 - 1e-6) pt(w);
+      pt(w1);
+      area(std::move(p));
+    };
+    part(0, g.grip, q.rg);
+    if (g.jh > g.grip) part(g.grip, g.jh, q.ri);
+  }
+  area({{g.jh, g.bore / 2}, {g.jh + g.h, g.bore / 2}, {g.jh + g.h, g.od / 2}, {g.jh, g.od / 2}});
   return g;
 }
 
 void chuckMesh(const FixGeo& g, ToolMesh& m) {
   if (!g.on) return;
   auto tri = [&](const D3& a, const D3& b, const D3& c, const D3& na, const D3& nb, const D3& nc, int part) {
+    const D3 u{b[0] - a[0], b[1] - a[1], b[2] - a[2]}, w{c[0] - a[0], c[1] - a[1], c[2] - a[2]};
+    if (std::hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) < 1e-7) return;  // uten flate
     const D3 *p[3] = {&a, &b, &c}, *n[3] = {&na, &nb, &nc};
     for (int i = 0; i < 3; i++) {
       ToolMesh::V v;
@@ -148,38 +182,66 @@ void chuckMesh(const FixGeo& g, ToolMesh& m) {
     }
   };
   ring(R, w0 + cf, R, w1, 1, 0, 4); ring(R - cf, w0, R, w0 + cf, 0.7071, -0.7071, 4); ring(B, w0, R - cf, w0, 0, -1, 4); ring(B, w1, R, w1, 0, 1, 4); ring(B, w0, B, w1, -1, 0, 4);
-  // bakkene: trappet profil, buet mot emnet
-  for (int j = 0; j < g.n; j++) {
-    const double an = g.ang * TAU / 360 + TAU * j / g.n, c = std::cos(an), s = std::sin(an);
-    auto P = [&](double r, double t, double w) { return D3{r * c - t * s, r * s + t * c, Z(w)}; };
-    auto V = [&](double r, double t, double w) { return D3{r * c - t * s, r * s + t * c, w * zd}; };
-    auto in = [&](double r, double t) { return r > std::fabs(t) ? std::sqrt(r * r - t * t) : 0.0; };
-    const double hw = g.jw / 2, gr = std::min(g.grip, g.jh);
-    const int K = 10;
-    for (int k = 0; k < K; k++) {
-      const double t0 = -hw + g.jw * k / K, t1 = -hw + g.jw * (k + 1) / K, a0 = in(g.rg, t0), a1 = in(g.rg, t1), b0 = in(g.ri, t0), b1 = in(g.ri, t1);
-      quad(P(a0, t0, 0), P(g.ro, t0, 0), P(g.ro, t1, 0), P(a1, t1, 0), V(0, 0, -1), 5);               // front
-      quad(P(b0, t0, g.jh), P(g.ro, t0, g.jh), P(g.ro, t1, g.jh), P(b1, t1, g.jh), V(0, 0, 1), 5);    // bak
-      quad(P(b0, t0, gr), P(a0, t0, gr), P(a1, t1, gr), P(b1, t1, gr), V(0, 0, -1), 5);               // hylle
-      const double q = std::max(1e-6, g.rg), q2 = std::max(1e-6, g.ri);
-      const D3 na0 = V(-a0 / q, -t0 / q, 0), na1 = V(-a1 / q, -t1 / q, 0), nb0 = V(-b0 / q2, -t0 / q2, 0), nb1 = V(-b1 / q2, -t1 / q2, 0);
-      const D3 A = P(a0, t0, 0), Bb = P(a1, t1, 0), C = P(a1, t1, gr), D = P(a0, t0, gr);
-      tri(A, Bb, C, na0, na1, na1, 5); tri(A, C, D, na0, na1, na0, 5);
-      const D3 E = P(b0, t0, gr), F = P(b1, t1, gr), G = P(b1, t1, g.jh), H = P(b0, t0, g.jh);
-      tri(E, F, G, nb0, nb1, nb1, 5); tri(E, G, H, nb0, nb1, nb0, 5);
-      quad(P(g.ro, t0, 0), P(g.ro, t1, 0), P(g.ro, t1, g.jh), P(g.ro, t0, g.jh), V(1, 0, 0), 5);      // ytterst
+  // bakkene: trappet profil, buet mot emnet, i lag fra toppen og bakover
+  bool same = !g.seg;  // står de likt, møtes de midt mellom når de er nær senter
+  for (auto& j : g.jaws) same &= j.ri == g.jaws[0].ri;
+  for (size_t i = 0; i < g.jaws.size(); i++) {
+    const FixGeo::Jaw& j = g.jaws[i];
+    double half = TAU / 4;  // til nærmeste nabo, for gjæringen
+    if (same) for (size_t k = 0; k < g.jaws.size(); k++) if (k != i) half = std::min(half, std::acos(std::max(-1.0, std::min(1.0, j.c * g.jaws[k].c + j.s * g.jaws[k].s))) / 2);
+    const double miter = same && half > 0.01 && half < TAU / 4 - 1e-6 ? 1 / std::tan(half) : 0;
+    auto P = [&](const P2& q, double w) { return D3{q[0] * j.c - q[1] * j.s, q[0] * j.s + q[1] * j.c, Z(w)}; };
+    auto V = [&](double r, double t, double w) { return D3{r * j.c - t * j.s, r * j.s + t * j.c, w * zd}; };
+    const int K = g.seg ? 40 : 10;
+    // punkt k av K på tvers, i radius q (buet) eller ytterst
+    auto side = [&](double r, double h) { return std::max(0.0, h - std::asin(std::min(1.0, g.gap / 2 / std::max(r, 1e-6)))); };
+    auto arc = [&](double r, int k) { const double a = -side(r, j.hl) + (side(r, j.hl) + side(r, j.hr)) * k / K; return P2{r * std::cos(a), r * std::sin(a)}; };
+    auto inn = [&](double q, double w, int k) {
+      if (g.seg) return arc(std::max(q, g.gap / 2 / std::max(0.01, std::sin(std::min(j.hl, j.hr)))), k);
+      const double t = (g.jw / 2 - j.inset(w)) * (2.0 * k / K - 1);
+      return P2{std::min(std::max(q > std::fabs(t) ? std::sqrt(q * q - t * t) : 0.0, std::fabs(t) * miter), j.ro - j.inset(w)), t};
+    };
+    auto out = [&](double w, int k) {
+      if (g.seg) return arc(j.ro - j.inset(w), k);
+      return P2{j.ro - j.inset(w), (g.jw / 2 - j.inset(w)) * (2.0 * k / K - 1)};
+    };
+    if (g.seg && std::min(j.hl, j.hr) < 0.01) continue;  // to segmenter på samme plass
+    auto flat = [&](double w, double nw, double qa, double qb) {  // på tvers av aksen, fra radius qa ut til qb (0 = ytterst)
+      for (int k = 0; k < K; k++) quad(P(inn(qa, w, k), w), P(qb > 0 ? inn(qb, w, k) : out(w, k), w), P(qb > 0 ? inn(qb, w, k + 1) : out(w, k + 1), w), P(inn(qa, w, k + 1), w), V(0, 0, nw), 5);
+    };
+    const double gr = std::min(g.grip, g.jh);
+    flat(0, -1, j.rg, 0); flat(g.jh, 1, gr < g.jh ? j.ri : j.rg, 0);
+    if (gr < g.jh && j.ri < j.rg) flat(gr, -1, j.ri, j.rg);
+    std::vector<double> W{0, gr, g.jh};
+    if (j.top > 0) for (int k = 1; k <= 8; k++) W.push_back(j.top * (1 - std::cos(k * TAU / 32)));
+    std::sort(W.begin(), W.end());
+    for (size_t l = 0; l + 1 < W.size(); l++) {
+      const double wa = W[l], wb = W[l + 1], q = (wa + wb) / 2 < gr ? j.rg : j.ri;
+      if (wb - wa < 1e-6) continue;
+      // normalen på ytterkanten: rett ut bak radien, og framover i radien
+      auto nf = [&](double w) { return w >= j.top ? 0.0 : (j.top - w) / j.top; };
+      const double fa = nf(wa), fb = nf(wb), oa = std::sqrt(1 - fa * fa), ob = std::sqrt(1 - fb * fb);
+      for (int k = 0; k < K; k++) {
+        const P2 a = inn(q, wa, k), b = inn(q, wa, k + 1), c = inn(q, wb, k + 1), d = inn(q, wb, k);
+        auto ni = [&](const P2& u) { const double r = std::max(1e-6, std::hypot(u[0], u[1])); return V(-u[0] / r, -u[1] / r, 0); };
+        tri(P(a, wa), P(b, wa), P(c, wb), ni(a), ni(b), ni(c), 5); tri(P(a, wa), P(c, wb), P(d, wb), ni(a), ni(c), ni(d), 5);
+        const P2 e = out(wa, k), f = out(wa, k + 1), u = out(wb, k + 1), v = out(wb, k);
+        auto no = [&](const P2& z, double o, double fw) { if (!g.seg) return V(o, 0, -fw); const double r = std::hypot(z[0], z[1]); return V(z[0] / r * o, z[1] / r * o, -fw); };
+        tri(P(e, wa), P(f, wa), P(u, wb), no(e, oa, fa), no(f, oa, fa), no(u, ob, fb), 5); tri(P(e, wa), P(u, wb), P(v, wb), no(e, oa, fa), no(u, ob, fb), no(v, ob, fb), 5);
+      }
+      for (int k : {0, K}) {
+        const P2 a = inn(q, wa, k), b = out(wa, k), c = out(wb, k), d = inn(q, wb, k);
+        const double sg = k ? 1 : -1, h = k ? j.hr : j.hl;
+        const D3 na = g.seg ? V(-std::sin(h), sg * std::cos(h), 0) : V(0, sg * oa, -fa), nb = g.seg ? na : V(0, sg * ob, -fb);
+        tri(P(a, wa), P(b, wa), P(c, wb), na, na, nb, 5); tri(P(a, wa), P(c, wb), P(d, wb), na, nb, nb, 5);
+      }
     }
-    for (double t : {-hw, hw}) {
-      const double a = in(g.rg, t), b = in(g.ri, t);
-      const D3 n = V(0, t > 0 ? 1 : -1, 0);
-      quad(P(a, t, 0), P(g.ro, t, 0), P(g.ro, t, gr), P(a, t, gr), n, 5);
-      quad(P(b, t, gr), P(g.ro, t, gr), P(g.ro, t, g.jh), P(b, t, g.jh), n, 5);
-    }
-    const double span = g.ro - g.rg;  // skruehoder
+    const double span = j.ro - j.rg;  // skruehoder, der det er plass til dem
     for (double f : {0.42, 0.78}) {
-      const double r = g.rg + span * f, q = std::min(g.jw * 0.2, span * 0.14);
-      if (q < 1.5) continue;
-      for (int k = 0; k < 24; k++) { const double x = TAU * k / 24, y = TAU * (k + 1) / 24; tri(P(r, 0, -0.05), P(r + q * std::cos(x), q * std::sin(x), -0.05), P(r + q * std::cos(y), q * std::sin(y), -0.05), V(0, 0, -1), V(0, 0, -1), V(0, 0, -1), 3); }
+      const double r = j.rg + span * f, q = std::min(std::min(g.seg ? 9.0 : 1e9, g.jw * 0.2), span * 0.14);
+      if (q < 1.5 || r + q > j.ro - j.top || (!g.seg && q > g.jw / 2 - j.top)) continue;
+      auto at = [&](int k) { const double x = TAU * k / 24; return P({r + q * std::cos(x), q * std::sin(x)}, -0.05); };
+      for (int k = 0; k < 24; k++) tri(P({r, 0}, -0.05), at(k), at(k + 1), V(0, 0, -1), V(0, 0, -1), V(0, 0, -1), 3);
     }
   }
 }

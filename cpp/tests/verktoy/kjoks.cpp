@@ -52,15 +52,47 @@ int main() {
   bool sub = false; for (auto& q : r->m->steps) sub |= q.sp == 2;
   ok("andre spindel i programmet", sub); s2.z = 60;
   if (sub) ok("andre spindel, front bak dreiingen", r->run.fix[1].dir == 1 && std::fabs(r->run.fix[1].zf - (-80 + 75)) < 0.6 && r->run.fixHits.empty(), std::to_string(r->run.fix[1].zf) + " " + lines(*r, r->run.fixHits));
+  // bakkene flyttet: Ø100 i fronten, men innerste ende 20 mm fra senter, og så lenger ut enn emnet
+  c.z = -60; c.ang = 0;
+  auto place = [&](const Chuck& k) { return placeChuck(k, *r->m, r->run.start, 1, 0); };
+  auto near = [](double a, double b) { return std::fabs(a - b) < 1e-6; };
+  { Chuck k = c; k.r = 20; auto g = place(k); ok("nærmere senter", g.jaws.size() == 3 && near(g.jaws[0].ri, 20) && std::fabs(g.jaws[0].rg - 50) < 0.6 && near(g.jaws[0].ro, 20 + k.jl) && g.inside({22, 0, -85}, 0) && !g.inside({18, 0, -85}, 0) && !g.inside({40, 0, -70}, 0)); }
+  { Chuck k = c; k.r = 70; auto g = place(k); ok("lenger ut", near(g.jaws[1].rg, 70) && std::fabs(g.rs - 50) < 0.6 && !g.inside({68, 0, -65}, 0) && g.inside({72, 0, -65}, 0)); }
+  { Chuck k = c; k.each = true; k.jr[1] = 80; k.ja[1] = 90; auto g = place(k); ok("hver bakke for seg", near(g.jaws[1].ri, 80) && std::fabs(g.jaws[0].rg - 50) < 0.6 && g.inside({0, 82, -65}, 0) && !g.inside({0, 78, -65}, 0) && !g.inside({-40, 69, -65}, 0) && g.inside({-30, -52, -65}, 0)); }
+  // segmenter: helt rundt, bortsett fra spalten midt mellom dem (60°, 180° og 300°)
+  { Chuck k = c; k.setJaw(Chuck::SEG); auto g = place(k); int in = 0; for (int a = 0; a < 360; a++) in += g.inside({80 * std::cos(a * 0.0174532925), 80 * std::sin(a * 0.0174532925), -65}, 0);
+    ok("segmenter rundt emnet", in >= 351 && in <= 354 && k.sod == 254 && k.jh == 50 && !g.inside({-80, 1.4, -65}, 0) && g.inside({-80, 1.6, -65}, 0) && g.inside({126, 0, -65}, 0) && !g.inside({128, 0, -65}, 0), std::to_string(in)); }
+  // fres 90° fra bakken: fritt mellom vanlige bakker, treff i segmentbakker
+  { const std::string F = M + "G0 X0. Y80.\nG1 Z-63. F500\nG0 Z5.\nM30\n%"; Chuck k = c; ok("fritt mellom bakkene", go(F, k, off, 100, 80, 0)->run.fixHits.empty()); k.setJaw(Chuck::SEG); ok("segmentet treffes", !go(F, k, off, 100, 80, 0)->run.fixHits.empty()); }
+  // radius på toppen: R10. I 45° ligger flaten 10 - 10/√2 = 2,93 mm inn fra begge sidene
+  { Chuck k = c; k.top = 10; auto g = place(k); const double ro = g.jaws[0].ro, e = 10 - 10 / std::sqrt(2.);
+    ok("radius på toppen", g.inside({ro - e - 0.1, 0, -60 - e - 0.1}, 0) && !g.inside({ro - e + 0.1, 0, -60 - e + 0.1}, 0) && g.inside({ro - 0.1, 0, -70.1}, 0) && !g.inside({100, 19.9, -61}, 0) && g.inside({100, 19.9, -70.1}, 0) && g.inside({g.rg + 0.1, 0, -60.1}, 0));
+    // dreiing over kanten: ytterste hjørne på bakken går i radius hypot(ro, 20)
+    const double re = std::hypot(ro, 20); std::vector<std::array<double, 2>> q{{-62, re - 1}, {-62, re + 5}, {-50, re + 5}, {-50, re - 1}};
+    ok("dreiing går klar av radien", g.turned(q) == 0 && place(c).turned(q) > 0.9); }
+  { Chuck k = c; k.top = 200; auto g = place(k); ok("radien er ikke større enn det er plass til", near(g.jaws[0].top, 20)); }
   // 3D-modellen ligger på overflaten av det kontrollen regner med
-  FixGeo g = placeChuck(c, *r->m, r->run.start, 1, 0); ToolMesh t; chuckMesh(g, t);
-  int in = 0, out = 0, tot = 0;
-  for (size_t i = 0; i + 2 < t.v.size(); i += 3) {
-    if (t.v[i].part == 3) continue;
-    D3 p{}, q{}; for (int k = 0; k < 3; k++) for (size_t z = 0; z < 3; z++) { p[z] += t.v[i + (size_t)k].p[z] / 3; q[z] += t.v[i + (size_t)k].n[z] / 3; }
-    tot++; in += g.inside({p[0] - q[0] * 0.4, p[1] - q[1] * 0.4, p[2] - q[2] * 0.4}, 0); out += g.inside({p[0] + q[0] * 0.4, p[1] + q[1] * 0.4, p[2] + q[2] * 0.4}, 0);
-  }
-  ok("modellen stemmer", in > tot * 0.99 && out < tot * 0.35, std::to_string(in) + "/" + std::to_string(out) + "/" + std::to_string(tot));
+  auto mesh = [&](const char* name, const Chuck& k, double meet = 0) {  // meet: andelen der to bakker møtes på gjæring, og begge sider er inne
+    FixGeo g = place(k); ToolMesh t; chuckMesh(g, t);
+    double in = 0, out = 0, tot = 0; int cnt = 0;  // vektet med arealet
+    for (size_t i = 0; i + 2 < t.v.size(); i += 3) {
+      if (t.v[i].part != 5) continue;
+      D3 p{}, q{}, a{}, b{}; for (int v = 0; v < 3; v++) for (size_t z = 0; z < 3; z++) { p[z] += t.v[i + (size_t)v].p[z] / 3; q[z] += t.v[i + (size_t)v].n[z] / 3; }
+      for (size_t z = 0; z < 3; z++) { a[z] = t.v[i + 1].p[z] - t.v[i].p[z]; b[z] = t.v[i + 2].p[z] - t.v[i].p[z]; }
+      const double A = std::hypot(a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]) / 2;
+      tot += A; cnt++;
+      if (g.inside({p[0] - q[0] * 0.4, p[1] - q[1] * 0.4, p[2] - q[2] * 0.4}, 0)) in += A;
+      if (g.inside({p[0] + q[0] * 0.4, p[1] + q[1] * 0.4, p[2] + q[2] * 0.4}, 0)) out += A;
+    }
+    // baksiden av bakkene ligger mot kjoksen, og er inne på begge sider
+    double back = 0; for (size_t i = 0; i + 2 < t.v.size(); i += 3) if (t.v[i].part == 5 && std::fabs(t.v[i].n[2]) > 0.99 && std::fabs(g.depth(t.v[i].p[2]) - g.jh) < 1e-3 && std::fabs(g.depth(t.v[i + 1].p[2]) - g.jh) < 1e-3 && std::fabs(g.depth(t.v[i + 2].p[2]) - g.jh) < 1e-3) {
+      const auto &x = t.v[i].p, &y = t.v[i + 1].p, &z = t.v[i + 2].p; back += std::fabs((y[0] - x[0]) * (z[1] - x[1]) - (y[1] - x[1]) * (z[0] - x[0])) / 2; }
+    ok(name, cnt > 100 && in > tot * 0.985 && out < back + tot * (0.01 + meet), std::to_string(in / tot) + "/" + std::to_string(out / tot) + "/" + std::to_string(back / tot));
+  };
+  mesh("modellen stemmer", c);
+  { Chuck k = c; k.r = 3; mesh("modell: nær senter", k, 0.05); k.d = 20; mesh("modell: liten spenndiameter", k, 0.08); k.r = 90; mesh("modell: langt ute", k); }
+  { Chuck k = c; k.top = 10; mesh("modell: radius", k); k.grip = 5; mesh("modell: radius dypere enn trinnet", k); k.each = true; k.jr[0] = 60; k.ja[2] = 200; mesh("modell: hver for seg", k); }
+  { Chuck k = c; k.setJaw(Chuck::SEG); mesh("modell: segmenter", k); k.top = 8; k.r = 0; mesh("modell: segmenter til senter", k); k.n = 6; k.gap = 10; mesh("modell: seks segmenter", k); k.n = 1; mesh("modell: ett segment", k); }
   std::printf("kjoks: %d av %d ok\n", n - bad, n);
   return bad != 0;
 }

@@ -62,7 +62,7 @@ Kjør bare testen det gjelder underveis, og `alt` til slutt.
 - `src/ui/cutsim.*` – G41/G42. `model.*` – CAD-modell, avvik og tilpasning. `toolmesh.*` – 3D-verktøy. `plot.*` – OpenGL.
 - `src/engine/xform.*` – endring av kode (flytt, speil, roter, skaler, R til I/J/K, G90/G91). Nye regler i motoren som JS-versjonen ikke har, står bak `!opt.legacyTime`.
 - `src/ui/checks.*` – spindelretning mot verktøy. `calc.h` – formlene i kalkulatoren. `measure.*` – måling og flate til linje.
-- `src/ui/fixture.*` – kjoks og bakker (`placeChuck`), treff i `Runner`. Anslåtte holdermål gir merknad (`fixEst`), ikke feil (`fixHits`).
+- `src/ui/fixture.*` – kjoks og bakker (`placeChuck`), treff i `Runner`. `FixGeo::jaws` har én post per bakke; `inside()` (fres), `prof` (dreiing) og `chuckMesh()` må beskrive samme form, og `kjoks.cpp` kontrollerer det. Anslåtte holdermål gir merknad (`fixEst`), ikke feil (`fixHits`).
 - `src/ui/loads.*` – belastning per steg ut fra fjernet volum og `SolidRun::cut` (så langt av steget som skar). `Prim::s0/s1/dir` sier hvor på steget en form ligger. Uten dem blir sidesteget for lite når steget starter i luft.
 - `src/ui/step.*` – STEP-leser uten bibliotek: teksten tolkes ved behov, hver kant deles i punkter én gang, og hver flate trianguleres i (u, v) med `cdt.*` (heltall, eksakt). Avvik høyst 0,005 mm. `NC_STEP_LOGG=1` skriver flater som ikke kunne leses.
 - `src/engine/i18n.*` – språket. `i18n::en` sier om engelsk er valgt, `i18n::comments` oversetter kommentarene i eksempler og snutter. `App::setLang` bytter mens programmet går.

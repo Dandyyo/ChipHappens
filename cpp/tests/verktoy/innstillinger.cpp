@@ -41,9 +41,12 @@ int main() {
   }
   {  // emne, kjoks og modell i økten
     Stock s; s.d = 100; s.subL = 51; s.subMir = true; s.chSet = true; s.ch[0].on = true; s.ch[0].setSize(10); s.ch[1].z = -20;
+    s.ch[1].setJaw(Chuck::SEG); s.ch[1].r = 12.5; s.ch[1].top = 6; s.ch[1].gap = 4; s.ch[1].sod = 200; s.ch[1].each = true; s.ch[1].jr[2] = 33; s.ch[1].ja[0] = -15;
     json j = json::parse(stockJson(s).dump());
     Stock t = stockFrom(j);
     ok("emne", t.d == 100 && t.subL == 51 && t.subMir && t.chSet && t.ch[0] == s.ch[0] && t.ch[0].z != t.ch[0].z && t.ch[1].z == -20);
+    ok("plassering av bakkene", t.ch[1] == s.ch[1] && t.ch[1].jr[2] == 33 && std::isnan(t.ch[1].jr[1]) && t.ch[1].ja[0] == -15 && std::isnan(t.ch[0].r));
+    j["ch"][1]["jr"] = {-5, 1e9, "x"}; ok("ville bakkemål brukes ikke", std::isnan(stockFrom(j).ch[1].jr[0]) && std::isnan(stockFrom(j).ch[1].jr[1]));
     j["ch"][0]["od"] = 1e9; j["ch"][0]["n"] = 0;
     ok("ville kjoksmål brukes ikke", stockFrom(j).ch[0].od == Chuck{}.od && stockFrom(j).ch[0].n == 3);
     ModelRef m; m.path = "/x.step"; m.axis = 2; m.c = 90; m.tol = 0.05;

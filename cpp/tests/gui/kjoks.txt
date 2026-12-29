@@ -21,4 +21,20 @@ pos 3
 yaw -0.6 0.5
 ro
 shot @UT@/d2.png
+jaw 1 top 8
+jaw 1 r 25
+ro
+jawis 1 25 8
+shot @UT@/d3.png
+jaw 1 each 60 2 100
+chuckwin 1
+ro
+jawis 2 60 8
+shot @UT@/d4.png
+jaw 1 each 0
+chuckwin 0
+chuck 1 10 4 -28
+ro
+fixhits
+shot @UT@/d5.png
 quit

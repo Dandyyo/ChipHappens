@@ -254,7 +254,22 @@ void App::runTest() {
       int k = 1, sz = 12, jw = 0; double z = NIL; const int q = std::sscanf(arg.c_str(), "%d %d %d %lf", &k, &sz, &jw, &z);
       if (q >= 2 && cur()->stock) { auto& c = cur()->stock->ch[k == 2]; cur()->stock->chSet = true; c.on = sz > 0; if (sz > 0) { c.setSize(sz); c.setJaw(jw); c.z = q == 4 ? z : NIL; } cutUpdate(); }
     }
+    else if (cmd == "jaw") {  // spindel felt verdi [bakke]: r, top, d, ang, n, gap, sod, og each med avstand og vinkel til én bakke
+      int k = 1, no = 0; char f[16] = ""; double v = 0, a = NIL; const int q = std::sscanf(arg.c_str(), "%d %15s %lf %d %lf", &k, f, &v, &no, &a);
+      if (q >= 3 && cur()->stock) {
+        auto& c = cur()->stock->ch[k == 2]; const std::string t = f;
+        if (t == "each") { c.each = no > 0; if (no > 0 && no <= Chuck::MAX) { c.jr[(size_t)no - 1] = v; c.ja[(size_t)no - 1] = a; } }
+        else if (t == "n") c.n = (int)v;
+        else for (auto& [n, p] : std::initializer_list<std::pair<const char*, double*>>{{"r", &c.r}, {"top", &c.top}, {"d", &c.d}, {"ang", &c.ang}, {"gap", &c.gap}, {"sod", &c.sod}, {"grip", &c.grip}, {"jh", &c.jh}}) if (t == n) *p = v;
+        cutUpdate();
+      }
+    }
     else if (cmd == "load") { loadWin = true; int v = 0, want = -1; double f = 0; if (std::sscanf(arg.c_str(), "%d %lf %d", &v, &f, &want) >= 2 && v >= 0 && v < LOAD_N) { O.loadVal = v; O.loadF = f; loadPeaksUpdate(); } int c = 0; for (auto& q : cutL) c += q.in; std::fprintf(stderr, "belastning: %d topper, %d steg i inngrep\n", (int)loadPk.size(), c); if (want >= 0 && want != (int)loadPk.size()) std::fprintf(stderr, "AVVIK: ventet %d topper\n", want); }
+    else if (cmd == "jawis") {  // bakke, avstand fra senter og radius på toppen, slik de er regnet og tegnet
+      int no = 1; double r = 0, top = 0; std::sscanf(arg.c_str(), "%d %lf %lf", &no, &r, &top);
+      const FixGeo::Jaw* q = solidRun && no > 0 && no <= (int)solidRun->fix[0].jaws.size() ? &solidRun->fix[0].jaws[(size_t)no - 1] : nullptr;
+      std::fprintf(stderr, "%s bakke %d: %.2f fra senter, radius %.2f\n", q && std::fabs(q->ri - r) < 0.01 && std::fabs(q->top - top) < 0.01 ? "OK" : "AVVIK", no, q ? q->ri : -1, q ? q->top : -1);
+    }
     else if (cmd == "chuckwin") chuckWin = arg != "0";
     else if (cmd == "fixhits") { int n = solidRun ? (int)solidRun->fixHits.size() : -1, e = solidRun ? (int)solidRun->fixEst.size() : -1, w = -1; if (!arg.empty()) w = std::atoi(arg.c_str()); for (auto& p : fixProbs) std::fprintf(stderr, "  linje %d %s\n", p.line + 1, p.msg.c_str()); std::fprintf(stderr, "%s kjoks: %d treff, %d med anslåtte mål, front %.2f, spenn %.2f\n", w < 0 || w == n ? "OK" : "AVVIK", n, e, solidRun ? solidRun->fix[0].zf : 0, solidRun ? solidRun->fix[0].rg * 2 : 0); }
     else if (cmd == "calcwin") { calcTab(std::atoi(arg.c_str())); }

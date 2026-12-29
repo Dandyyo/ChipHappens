@@ -97,6 +97,7 @@ SKRIPT = {  # navn: (mappe, skript). @ er filen
     'emne': ('w', integ + 'dlg stock\nwait 6\nwinshot @'),
     'etterverktoy': ('w', integ + 'view 3D\nscol 1\nro\ncropshot 834 135 666 735 @'),
     'verktoy': ('w', integ + 'toolwin\nro\nwinshot @'),
+    'segmentbakker': ('w', maal + 'view 3D\nchuck 1 10 4 -28\njaw 1 top 8\nro\nchuckwin 1\nzoom 0.5\npos 12\nro\nshot @'),
     'kjoks': ('w', maal + 'view 3D\nchuck 1 10 0\nro\nchuckwin 1\nzoom 0.5\npos 12\nro\nshot @'),
     'maaling': ('w', maal + 'view 4\nmeas 1\nclick YZ 40.1 0.1\nro\nclick YZ 45.1 -30.1\nro\nshot @'),
     'kontroll': ('w', f"open {F['kontroller']}\nro\nstock 100 40 0\nmatsim 1\nlim - - - - -100 - -30 120 0 180\ntab prob\nmark 5\nmark 20\nro\nshot @"),
