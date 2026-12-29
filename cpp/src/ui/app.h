@@ -18,68 +18,9 @@
 #include "editor.h"
 #include "loads.h"
 #include "plot.h"
+#include "settings.h"
 
 using json = nlohmann::json;
-
-struct Dest {  // maskinmappe for overføring
-  std::string name, dir, ext;
-  int nameMode = 0;          // 0 samme navn, 1 O-nummer
-  std::string eol = "crlf", enc = "keep";
-  bool check = true;
-};
-
-struct LimSet {
-  bool on = true; std::string sys = "w"; std::string x0, x1, y0, y1, z0, z1, b0, b1, c0, c1;
-  bool ax[5] = {true, true, true, true, true};  // X Y Z B C: aksen kontrolleres
-  std::string* lo(int i) { std::string* p[5] = {&x0, &y0, &z0, &b0, &c0}; return p[i]; }
-  std::string* hi(int i) { std::string* p[5] = {&x1, &y1, &z1, &b1, &c1}; return p[i]; }
-};
-
-struct Settings {
-  bool calc = true, skip = true;
-  double hx = 0, hy = 0, hz = 200;
-  std::string links, tail = "M21=frem, M22=tilbake";
-  float fs = 14, ui = 1.0f;
-  std::string eol = "crlf", mach = "auto", theme = "auto";
-  std::map<std::string, std::string> start;     // startverdier: "500" -> "1.5"
-  std::map<std::string, std::string> view{{"m", "4"}, {"d", "4"}};
-  bool side = true, plot = true, split = false, rap = true, tcpT = false;
-  std::string tab = "nav", flt = "alt";
-  int col = 0;
-  std::set<std::string> kinds{"tool"};
-  std::map<std::string, LimSet> lim;
-  std::map<std::string, nc::TimeCfg> time;
-  float speed = 1.2f;
-  float sideW = 300, plotW = 0.44f;
-  std::vector<std::string> recent;
-  // stoppbetingelser
-  bool stopLim = true, stopTool = false, stopM0 = true, stopZ = false, stopStock = true;
-  double stopZv = 0;
-  std::vector<Dest> dests;
-  // kontroller og dreiemodell
-  bool matSim = true, showComp = true, spinCheck = true;
-  double arcTol = 0.02;
-  bool ckCss = true, ckComp = true, ckDir = true;  // G96 uten grense, H/D mot T, dreieretning mot verktøyet
-  std::map<std::string, std::array<double, 3>> smax{{"maz", {12000, 3300, 4000}}};  // høyeste turtall per maskin: fres, hovedspindel, andre spindel. Integrex: datablad for i-450H S
-  bool minimap = true;
-  int loadVal = LOAD_AREA; double loadF = 1.6; bool ckLoad = false;  // belastning: verdien som vises, grensen for topper, og varsel i Kontroll
-  std::map<std::string, double> toolR;          // skjærradius per verktøynavn (overstyrer kommentaren)
-  ToolOver tools;                               // valgte verktøy per navn og kommentar (overstyrer kommentaren)
-  std::vector<ToolDef> myTools;                 // egne verktøy i katalogen
-  int solidCol = 0;   // farge på det solide emnet
-  bool opPath = true; int holdMode = 0;  // bane bare for verktøyet som går; holder: 0 gjennomsiktig, 1 hel, 2 skjult
-  bool section = true;                          // snitt gjennom emnet i plan-visningene
-  bool solidFine = false;                       // finere oppløsning i solid emne
-  json snippets;                                 // kodesnutter [{name, ctl, text}]
-  std::vector<std::string> watches;              // makro-feilsøker
-  std::string dbgCond;
-  bool dbgCondOn = false;
-  int histKeep = 60;
-  std::string ribbon = "home";
-  bool ribbonMin = false;
-  int winW = 1500, winH = 920, winX = -1, winY = -1; bool winMax = false;
-  nc::TimeCfg tm(const std::string& ctl) const { auto it = time.find(ctl); return it == time.end() ? nc::timeDefaults(ctl) : it->second; }
-};
 
 struct Document {
   int id = 0;
@@ -160,6 +101,8 @@ struct App {
   json dlgState;
   std::vector<Document*> closeQueue;  // dokumenter som skal lukkes etter spørsmål
   bool closingApp = false;
+  void stopClose(); void nextClose();
+  std::string startMsg;  // vises når programmet har startet
 
   void init(const std::vector<std::string>& args);
   void frameUI();
@@ -230,7 +173,7 @@ struct App {
   bool stopHit(int t, std::string& why);
   bool selSim = false; void applySel();
   void reportDlg(); void assistDlg(); void sheetDlg(); void timelineDlg(); void destDlg();
-  void sendTo(int dest, const std::string& dir = ""); void fetchFrom(int dest);
+  void fetchFrom(int dest);
   bool writeSheet(const std::string& path, const std::string& png);
   std::string sheetPath, sheetPng; int sheetStage = 0;
   void openExternal(const std::string& path);
@@ -264,14 +207,14 @@ struct App {
   bool dbgOn = false; std::string dbgMsg, calcQ, calcR, watchNew; bool dbgFocus = false;
   void debugger(); void dbgStep(int kind);
   // kodesnutter
-  bool snipReq = false; void snipMenu(); void snipDlg(); void insertSnippet(const std::string& text); json defaultSnippets() const;
+  bool snipReq = false; void snipMenu(); void snipDlg(); void insertSnippet(const std::string& text);
   // historikk og jobbinfo
   std::string histDir(const Document* d) const;
   void histSave(Document* d, const std::string& content, bool before);
   void histDlg();
   json jobs; bool jobsLoaded = false;
   void loadJobs(); void saveJobs(); std::string jobKey(const Document* d) const; void jobDlg();
-  void toolbar(); void sidePanel(float w, float h); void plotPanel(float w, float h); void editors(float w, float h);
+  void sidePanel(float w, float h); void plotPanel(float w, float h); void editors(float w, float h);
   void navTab(); void varTab(); void refTab(); void probTab();
   void dialogs();
   void openDlg(const std::string& name, json st = json::object());

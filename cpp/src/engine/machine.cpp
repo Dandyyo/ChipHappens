@@ -911,7 +911,9 @@ bool Machine::gcodes(const std::vector<int>& G, double* W, bool* has, bool* dec)
       case 170: case 180: case 190: m.plane = g / 10; break;
       case 200: case 210: case 700:
         if (g == 700 && la) { one = 700; break; }
-        m.unit = g == 700 ? 20 : g / 10; break;
+        m.unit = g == 700 ? 20 : g / 10;
+        if (m.unit == 20 && !opt.legacyTime) warn("G20: programmet er i tommer. Emne, verktøy, grenser og modell regnes i mm, så plottet av emnet og tiden stemmer ikke", "advarsel");
+        break;
       case 400: case 410: case 420: m.comp = g / 10; if (g > 400) warn(opt.legacyTime ? "G41/G42: simuleringen viser programmert bane, uten radiuskompensering" : "G41/G42: plottet viser programmert bane, og kompensert bane (lilla) med skjærradius fra verktøykommentaren"); break;
       case 430: case 440: case 490: m.len = g; break;
       case 431: m.len = g; break;
@@ -1071,14 +1073,14 @@ bool Machine::gcodes(const std::vector<int>& G, double* W, bool* has, bool* dec)
       double k = H('P') ? (dec[Li('P')] ? Wv('P') : Wv('P') / 1000) : NIL;
       auto s = [&](char L) { return H(L) ? (dec[Li(L)] ? Wv(L) : Wv(L) / 1000) : !isNil(k) ? k : 1.0; };
       Scl sc;
-      for (int i = 0; i < 3; i++) sc.c[i] = H(AX[i]) ? Wv(AX[i]) : p[i];
+      for (int i = 0; i < 3; i++) sc.c[i] = H(AX[i]) ? Wv(AX[i]) / (opt.legacyTime ? 1 : D(i)) : p[i];  // JavaScript-versjonen glemte at X er diameter
       sc.k = {s('I'), s('J'), s('K')};
       scl = sc; sync();
       return false;
     }
     case 511:
       if (!mir) mir = std::array<double, 3>{NIL, NIL, NIL};
-      for (int i = 0; i < 3; i++) if (H(AX[i])) (*mir)[i] = Wv(AX[i]);
+      for (int i = 0; i < 3; i++) if (H(AX[i])) (*mir)[i] = Wv(AX[i]) / (opt.legacyTime ? 1 : D(i));
       sync();
       return false;
     case 680: {

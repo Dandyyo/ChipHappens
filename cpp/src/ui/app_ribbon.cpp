@@ -240,9 +240,7 @@ void App::ribbon() {
     gBegin("Nummerering");
     if (big(IC_LIST_ORDERED, "Omnummerer")) openDlg("renum", {{"mode", 0}, {"a", "10"}, {"s", "10"}});
     if (big(IC_LIST_X, "Fjern N")) {
-      bool j = false;
-      for (auto& t : d->text.lines) { auto b = parse(t); if (b->st.go.has) j = true; for (int g : b->G) if (g >= 700 && g <= 730) j = true; }
-      if (j) msg("Programmet bruker N-numre i GOTO eller G70–G73. Bruk Omnummerer i stedet.", 8);
+      if (ops::usesN(d->text.lines)) msg("Programmet viser til N-numre (GOTO, M98 H, M99 P eller G70–G73). Bruk Omnummerer i stedet.", 8);
       else applyLines(ops::unnumber(d->text.lines), "");
     }
     gEnd();
@@ -1072,8 +1070,6 @@ void App::destDlg() {
   ImGui::EndPopup();
 }
 
-void App::sendTo(int, const std::string&) {}
-
 // Dialog for sending: mål, filnavn, kontroll og overskriving
 void sendDialog(App& a) {
   auto& S = a.dlgState;
@@ -1145,9 +1141,10 @@ void sendDialog(App& a) {
     std::string eol = di >= 0 && a.O.dests[di].eol != "keep" ? a.O.dests[di].eol : d->eol;
     std::string enc = di >= 0 && a.O.dests[di].enc != "keep" ? a.O.dests[di].enc : d->enc;
     std::string t = d->text.text(eol == "crlf" ? "\r\n" : "\n");
-    if (enc == "latin1") t = utf8ToLatin1(t);
+    int lost = 0;
+    if (enc == "latin1") t = utf8ToLatin1(t, &lost);
     std::string err;
-    if (files::writeAtomic(target, t, &err)) { a.msg("Sendt til " + (di >= 0 ? a.O.dests[di].name : dir) + ": " + name, 8); close(); }
+    if (files::writeAtomic(target, t, &err)) { a.msg("Sendt til " + (di >= 0 ? a.O.dests[di].name : dir) + ": " + name + (lost ? ". " + std::to_string(lost) + " tegn finnes ikke i tegnsettet og ble til «?»" : ""), 8); close(); }
     else a.msg("Sending feilet: " + err, 10);
   }
   ImGui::EndPopup();

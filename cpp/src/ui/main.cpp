@@ -52,10 +52,8 @@ void App::applyTheme() {
 }
 
 void App::init(const std::vector<std::string>& args) {
-  cfgDir = files::configDir();
   data = json::parse(std::string((const char*)data_json));
   lang::init(data);
-  loadSettings();
   ImGuiIO& io = ImGui::GetIO();
   ImFontConfig cfg;
   cfg.FontDataOwnedByAtlas = false;
@@ -80,6 +78,7 @@ void App::init(const std::vector<std::string>& args) {
   loadSession();
   if (!files.empty()) openFiles(files);
   refresh(true);
+  if (!startMsg.empty()) msg(startMsg, 20);
 }
 
 void App::shutdown() {
@@ -208,7 +207,7 @@ void App::frameUI() {
 }
 
 bool App::idle() {
-  return !pending && !worker.joinable() && changedAt < 0 && !solidPending && !loadJob && !fitJob && !grvJob && !(loadFit && matActive() && cur() && loadFit == cur()->id) && !(O.matSim && O.plot && plot.busy());
+  return !pending && !worker.joinable() && changedAt < 0 && !solidPending && !loadJob && !fitJob && !grvJob && !surfJob && !plot.waiting() && !(loadFit && matActive() && cur() && loadFit == cur()->id) && !(O.matSim && O.plot && plot.busy());
 }
 
 /* ---------- Testmodus: skriptede steg med skjermbilder ---------- */
@@ -372,6 +371,18 @@ bool Plot::savePng(const std::string& path) {
   return true;
 }
 
+// Er det nok av tittellinjen på en skjerm som er koblet til, til at vinduet kan flyttes?
+static bool onScreen(int x, int y, int w) {
+  int n = 0;
+  GLFWmonitor** m = glfwGetMonitors(&n);
+  for (int i = 0; i < n; i++) {
+    int mx, my, mw, mh;
+    glfwGetMonitorWorkarea(m[i], &mx, &my, &mw, &mh);
+    if (std::min(x + w, mx + mw) - std::max(x, mx) >= 100 && y >= my - 5 && y < my + mh - 40) return true;
+  }
+  return false;
+}
+
 int main(int argc, char** argv) {
   std::vector<std::string> args;
 #ifdef _WIN32
@@ -413,7 +424,7 @@ int main(int argc, char** argv) {
 #endif
     return 1;
   }
-  if (app.O.winX >= 0 && app.O.winY >= 0 && !app.O.winMax && !test) glfwSetWindowPos(win, app.O.winX, app.O.winY);
+  if (!app.O.winMax && !test && onScreen(app.O.winX, app.O.winY, app.O.winW)) glfwSetWindowPos(win, app.O.winX, app.O.winY);
   app.window = win;
   glfwMakeContextCurrent(win);
   glfwSwapInterval(1);

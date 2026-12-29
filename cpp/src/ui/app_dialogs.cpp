@@ -228,11 +228,11 @@ void App::dialogs() {
       ImGui::TextWrapped("%s har endringer som ikke er lagret.", d->name.c_str());
       ImGui::Spacing();
       bool next = false;
-      if (priBtn("Lagre")) { if (save(d)) { removeDoc(d); next = true; } }
+      if (priBtn("Lagre")) { if (save(d)) { if (!closingApp) removeDoc(d); next = true; } }
       ImGui::SameLine();
-      if (ImGui::Button("Ikke lagre")) { removeDoc(d); next = true; }
+      if (ImGui::Button("Ikke lagre")) { if (closingApp) d->text.markClean(); else removeDoc(d); next = true; }  // ved avslutning: filen åpnes fra disken neste gang
       ImGui::SameLine();
-      if (ImGui::Button("Avbryt") || ImGui::IsKeyPressed(ImGuiKey_Escape)) { closeQueue.clear(); closingApp = false; close(); }
+      if (ImGui::Button("Avbryt") || ImGui::IsKeyPressed(ImGuiKey_Escape)) { stopClose(); close(); }
       if (next) {
         closeQueue.erase(closeQueue.begin());
         if (closeQueue.empty()) { close(); if (closingApp) quit = true; }
@@ -244,15 +244,15 @@ void App::dialogs() {
       Document* d = nullptr;
       for (auto& x : docs) if (x->id == S.value("doc", -1)) d = x.get();
       if (d) ImGui::TextWrapped("%s er endret på disken av et annet program siden du åpnet den.", d->name.c_str());
-      if (ImGui::Button("Avbryt")) close();
+      if (ImGui::Button("Avbryt")) { stopClose(); close(); }
       ImGui::SameLine();
       if (ImGui::Button("Last inn fra disk") && d) {
         std::string raw;
-        if (files::read(d->path, raw)) { d->enc = validUtf8(raw) ? "utf8" : "latin1"; d->text.setText(d->enc == "utf8" ? raw : latin1ToUtf8(raw)); d->mtime = files::mtime(d->path); changed(d); }
-        close();
+        if (files::read(d->path, raw)) { d->text.setText(decodeText(raw, d->enc)); d->mtime = files::mtime(d->path); changed(d); }
+        close(); nextClose();
       }
       ImGui::SameLine();
-      if (priBtn("Overskriv") && d) { d->mtime = -1; save(d); close(); }
+      if (priBtn("Overskriv") && d) { d->mtime = -1; close(); if (save(d)) nextClose(); else stopClose(); }
       ImGui::EndPopup();
     }
   } else if (dlg == "rename") {
@@ -586,7 +586,7 @@ void App::dialogs() {
       std::string a = S.value("a", "10"), s = S.value("s", "10");
       field("Start", a); field("Steg", s);
       S["a"] = a; S["s"] = s;
-      ImGui::TextDisabled("GOTO, M99 P og P/Q i G70–G73 oppdateres. Beregnede hopp (GOTO#1) må du kontrollere selv.");
+      ImGui::TextDisabled("GOTO, M98 H/Q, M99 P og P/Q i G70–G73 oppdateres. Beregnede hopp (GOTO#1) må du kontrollere selv.");
       if (ImGui::Button("Avbryt")) close();
       ImGui::SameLine();
       if (priBtn("Omnummerer")) {
@@ -594,7 +594,7 @@ void App::dialogs() {
         auto r = ops::renumber(cur()->text.lines, st, sp, mode == 0 ? "alle" : mode == 1 ? "fins" : "verktoy");
         bool dyn = false;
         for (auto& t : cur()->text.lines) { auto b = parse(t); if (b->st.go.has && b->st.go.f >= 0) dyn = true; }
-        applyLines(r.lines, "Omnummerert, " + std::to_string(r.hop) + " henvisninger oppdatert" + (dyn ? ". Programmet har beregnede hopp: kontroller dem." : ""));
+        applyLines(r.lines, "Omnummerert, " + std::to_string(r.hop) + " henvisninger oppdatert" + (dyn ? ". Programmet har beregnede hopp: kontroller dem." : "") + (r.unsure.empty() ? "" : ". Linje " + std::to_string(r.unsure[0] + 1) + " viser til flere programmer: rett den selv."));
         close();
       }
       ImGui::EndPopup();

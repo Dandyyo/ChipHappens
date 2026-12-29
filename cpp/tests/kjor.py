@@ -146,7 +146,7 @@ def gui(skript):
 
 
 enkle = {  # navn: hva den viser. Regnet for hånd, uten filer
-    'nytt': (), 'skjaredata': (), 'maal': (), 'kjoks': (), 'belastning': (), 'stikk': (), 'fortegn': (),
+    'nytt': (), 'skjaredata': (), 'maal': (), 'kjoks': (), 'belastning': (), 'stikk': (), 'fortegn': (), 'innstillinger': (), 'maskiner': (),
 }
 
 

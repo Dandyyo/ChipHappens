@@ -38,7 +38,7 @@ target_link_libraries(nccli ncengine)
 
 # Emne, verktøy, modell, måling: alt i src/ui som ikke tegner noe. Deles av programmet og testene.
 # Nye filer uten ImGui/OpenGL legges til her, så kan de testes uten vindu.
-set(SOLID solid tri tools toolmesh cutsim model step cdt fixture measure checks loads)
+set(SOLID solid tri tools toolmesh cutsim model step cdt fixture measure checks loads textdoc settings files lang)
 list(TRANSFORM SOLID PREPEND src/ui/)
 list(TRANSFORM SOLID APPEND .cpp)
 find_package(Threads REQUIRED)
@@ -54,7 +54,9 @@ if(NC_TESTER)
     target_link_libraries(t_${n} ncsolid)
     set_target_properties(t_${n} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/tester)
   endforeach()
-  target_sources(t_fuzz PRIVATE gen/embedded.cpp)
+  foreach(n fuzz maskiner)
+    target_sources(t_${n} PRIVATE gen/embedded.cpp)
+  endforeach()
 endif()
 
 if(NC_GUI)

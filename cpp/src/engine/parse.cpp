@@ -89,7 +89,7 @@ struct P {
     i = k;
     return true;
   }
-  int node(Node n) { b.nodes.push_back(n); return (int)b.nodes.size() - 1; }
+  int node(Node n) { if (b.nodes.size() > 5000) fail("Uttrykket er for langt"); b.nodes.push_back(n); return (int)b.nodes.size() - 1; }
   int addRef(Ref r) { b.rf.push_back(std::move(r)); return (int)b.rf.size() - 1; }
   static bool nameCh(char c) { return isUp(c) || isDig(c) || c == '_'; }
   // Etter '#'
@@ -138,7 +138,13 @@ struct P {
     b.refs.push_back({VK{false, n, ""}, at(s0), at(i - 1) + 1, write});
     Ref r; r.kind = 0; r.n = n; return addRef(r);
   }
+  int depth = 0;  // uttrykk inni uttrykk. Uten en grense kan en ødelagt fil bruke opp stakken
   int prim() {
+    if (depth >= 100) fail("For mange klammer inni hverandre");
+    struct D { int& d; explicit D(int& x) : d(x) { d++; } ~D() { d--; } } g(depth);
+    return prim0();
+  }
+  int prim0() {
     if (eat("-")) { int a = prim(); Node n{Op::Neg}; n.a = a; return node(n); }
     if (eat("+")) return prim();
     if (eat("[")) { int e = expr(); need("]"); return e; }

@@ -1,0 +1,172 @@
+#include "settings.h"
+
+#include <algorithm>
+#include <cmath>
+
+#include "../engine/machines.h"
+
+using namespace nc;
+
+std::map<std::string, std::array<double, 3>> smaxDefaults() {
+  std::map<std::string, std::array<double, 3>> r;
+  for (auto& m : machines()) if (m.smax[0] > 0 || m.smax[1] > 0) r[m.id] = {m.smax[0], m.smax[1], m.smax[2]};
+  return r;
+}
+json defaultSnippets() {
+  json r = json::array();
+  for (auto& m : machines()) for (auto& [n, t] : m.snippets) r.push_back({{"name", n}, {"ctl", m.id}, {"text", t}});
+  r.push_back({{"name", "Operasjonskommentar"}, {"ctl", ""}, {"text", "( ------------------------------ )\n( OPERASJON: )\n( ------------------------------ )"}});
+  r.push_back({{"name", "Valgfri stopp"}, {"ctl", ""}, {"text", "M1"}});
+  return r;
+}
+
+/* ---------- Feltene: brukes både til lesing og skriving ---------- */
+template <class O, class F> static void fields(O& o, F& f, Settings*) {
+  f("calc", o.calc); f("skip", o.skip); f("hx", o.hx); f("hy", o.hy); f("hz", o.hz); f("links", o.links); f("tail", o.tail);
+  f("fs", o.fs, 9, 32); f("ui", o.ui, 0.7, 2.5); f("eol", o.eol); f("mach", o.mach); f("theme", o.theme);
+  f("side", o.side); f("plot", o.plot); f("split", o.split); f("rap", o.rap); f("tcpT", o.tcpT);
+  f("tab", o.tab); f("flt", o.flt); f("col", o.col, 0, 4); f("speed", o.speed, 0, 4.5); f("sideW", o.sideW, 50, 4000); f("plotW", o.plotW, 0.05, 0.95);
+  f("winW", o.winW, 400, 20000); f("winH", o.winH, 300, 20000); f("winX", o.winX); f("winY", o.winY); f("winMax", o.winMax);
+  f("start", o.start); f("view", o.view); f("kinds", o.kinds); f("recent", o.recent); f("lim", o.lim);
+  f("ckLoad", o.ckLoad); f("loadF", o.loadF, 1.1, 4); f("loadVal", o.loadVal, 0, LOAD_N - 1);
+  f("stopLim", o.stopLim); f("stopTool", o.stopTool); f("stopM0", o.stopM0); f("stopZ", o.stopZ); f("stopStock", o.stopStock); f("stopZv", o.stopZv);
+  f("ribbon", o.ribbon); f("ribbonMin", o.ribbonMin); f("dests", o.dests);
+  f("ckCss", o.ckCss); f("ckComp", o.ckComp); f("ckDir", o.ckDir); f("smax", o.smax); f("minimap", o.minimap);
+  f("matSim", o.matSim); f("opPath", o.opPath); f("holdMode", o.holdMode, 0, 2); f("showComp", o.showComp); f("spinCheck", o.spinCheck);
+  f("arcTol", o.arcTol, 0.001, 1); f("toolR", o.toolR); f("tools", o.tools); f("myTools", o.myTools);
+  f("section", o.section); f("solidFine", o.solidFine); f("solidCol", o.solidCol, 0, 2); f("snippets", o.snippets);
+  f("watches", o.watches); f("dbgCond", o.dbgCond); f("dbgCondOn", o.dbgCondOn); f("histKeep", o.histKeep, 5, 500); f("time", o.time);
+}
+template <class O, class F> static void fields(O& o, F& f, Dest*) {
+  f("name", o.name); f("dir", o.dir); f("ext", o.ext); f("nameMode", o.nameMode, 0, 1); f("eol", o.eol); f("enc", o.enc); f("check", o.check);
+}
+template <class O, class F> static void fields(O& o, F& f, LimSet*) {
+  f("on", o.on); f("sys", o.sys); f("x0", o.x0); f("x1", o.x1); f("y0", o.y0); f("y1", o.y1); f("z0", o.z0); f("z1", o.z1);
+  f("b0", o.b0); f("b1", o.b1); f("c0", o.c0); f("c1", o.c1); f("ax", o.ax);
+}
+template <class O, class F> static void fields(O& o, F& f, Stock*) {
+  f("on", o.on); f("cyl", o.cyl); f("d", o.d); f("id", o.id); f("l", o.l); f("z", o.z); f("x0", o.x0); f("x1", o.x1); f("y0", o.y0); f("y1", o.y1); f("z0", o.z0); f("z1", o.z1);
+  f("sub", o.sub); f("subL", o.subL); f("subC", o.subC); f("subMir", o.subMir);
+}
+template <class O, class F> static void fields(O& o, F& f, Chuck*) {  // tall utenfor grensene brukes ikke
+  f("on", o.on); f("size", o.size, 0, 15); f("jaw", o.jaw, 0, 3); f("od", o.od, 20, 2000); f("h", o.h, 5, 1000); f("bore", o.bore, 0, 1000);
+  f("jl", o.jl, 5, 1000); f("jw", o.jw, 2, 1000); f("jh", o.jh, 2, 1000); f("n", o.n, 1, 12); f("ang", o.ang, -360, 360); f("grip", o.grip, 0.5, 500);
+  f("z", o.z, -5000, 5000); f("d", o.d, 1, 2000);
+}
+template <class O, class F> static void fields(O& o, F& f, ModelRef*) {
+  f("path", o.path); f("axis", o.axis, 0, 5); f("c", o.c, -1e4, 1e4); f("x", o.x, -1e4, 1e4); f("y", o.y, -1e4, 1e4); f("z", o.z, -1e4, 1e4); f("inch", o.inch); f("tol", o.tol, 0.001, 1e4);
+}
+template <class O, class F> static void fields(O& o, F& f, TimeCfg*) { for (auto& t : TIME_FIELDS) f(t.key, o.*t.p, t.lo, t.hi); }
+
+/* ---------- Lesing ---------- */
+static bool rd(const json& j, bool& v) { if (!j.is_boolean()) return false; v = j.get<bool>(); return true; }
+static bool rd(const json& j, double& v) { if (!j.is_number()) return false; v = j.get<double>(); return std::isfinite(v); }
+static bool rd(const json& j, float& v) { double d; if (!rd(j, d)) return false; v = (float)d; return true; }
+static bool rd(const json& j, int& v) { double d; if (!rd(j, d) || std::fabs(d) > 2e9) return false; v = (int)d; return true; }
+static bool rd(const json& j, std::string& v) { if (!j.is_string()) return false; v = j.get<std::string>(); return true; }
+static bool rd(const json& j, ToolDef& v) { return toolFromJson(j, v); }
+template <size_t N> static bool rd(const json& j, bool (&v)[N]) { if (!j.is_array()) return false; for (size_t i = 0; i < N && i < j.size(); i++) rd(j[i], v[i]); return true; }
+static bool rd(const json& j, std::array<double, 3>& v) {
+  if (!j.is_array() || j.size() != 3) return false;
+  for (size_t i = 0; i < 3; i++) if (double d; rd(j[i], d)) v[i] = std::max(0.0, std::min(1e6, d));
+  return true;
+}
+struct Reader;
+static bool rd(const json& j, std::set<std::string>& v);
+static bool rd(const json& j, json& v);
+template <class T> static bool rd(const json& j, std::vector<T>& v);
+template <class T> static bool rd(const json& j, std::map<std::string, T>& v);
+template <class T> static auto rd(const json& j, T& v) -> decltype(fields(v, std::declval<Reader&>(), (T*)nullptr), true);
+struct Reader {
+  const json& j;
+  bool strict = false;  // tall utenfor grensene: hopp over i stedet for å klemme
+  template <class T> void operator()(const char* k, T& v) { auto i = j.find(k); if (i != j.end()) rd(*i, v); }
+  template <class T> void operator()(const char* k, T& v, double lo, double hi) {
+    auto i = j.find(k); double d;
+    if (i == j.end() || !rd(*i, d) || (strict && !(d >= lo && d <= hi))) return;
+    v = (T)std::max(lo, std::min(hi, d));
+  }
+};
+template <class T> static auto rd(const json& j, T& v) -> decltype(fields(v, std::declval<Reader&>(), (T*)nullptr), true) {
+  if (!j.is_object()) return false;
+  Reader r{j}; fields(v, r, (T*)nullptr);
+  return true;
+}
+static void fresh(const std::string& k, TimeCfg& v) { v = timeDefaults(k); }
+template <class T> static void fresh(const std::string&, T&) {}
+// Lister og oppslag erstatter det som var der, så to lesinger ikke gir dobbelt opp. Oppslag beholder standardverdier som ikke er i filen
+template <class T> static bool rd(const json& j, std::vector<T>& v) {
+  if (!j.is_array()) return false;
+  v.clear();
+  std::set<std::string> seen;  // versjon 2.8.0 og eldre doblet listene ved hver start
+  for (auto& x : j) { T t; if (rd(x, t) && seen.insert(dumpSafe(x)).second) v.push_back(std::move(t)); }
+  return true;
+}
+static bool rd(const json& j, std::set<std::string>& v) { if (!j.is_array()) return false; v.clear(); for (auto& x : j) if (x.is_string()) v.insert(x.get<std::string>()); return true; }
+template <class T> static bool rd(const json& j, std::map<std::string, T>& v) {
+  if (!j.is_object()) return false;
+  for (auto& [k, x] : j.items()) { T t{}; fresh(k, t); if (rd(x, t)) v[k] = std::move(t); }
+  return true;
+}
+static bool rd(const json& j, json& v) {  // kodesnutter
+  if (!j.is_array()) return false;
+  v = json::array();
+  for (auto& x : j) {
+    std::string n, c, t;
+    if (!x.is_object() || !x.contains("name") || !x.contains("text") || !rd(x["name"], n) || !rd(x["text"], t)) continue;
+    if (x.contains("ctl")) rd(x["ctl"], c);
+    v.push_back({{"name", n}, {"ctl", c}, {"text", t}});
+  }
+  return true;
+}
+
+/* ---------- Skriving ---------- */
+template <class T> static json wr(const T& v);
+struct Writer {
+  json j = json::object();
+  template <class T> void operator()(const char* k, const T& v) { j[k] = wr(v); }
+  template <class T> void operator()(const char* k, const T& v, double, double) { j[k] = v; }
+};
+template <class T, class = void> struct HasFields : std::false_type {};
+template <class T> struct HasFields<T, decltype(fields(std::declval<const T&>(), std::declval<Writer&>(), (T*)nullptr))> : std::true_type {};
+static json wrOne(const ToolDef& d) { return toolToJson(d); }
+template <class T> static json wrOne(const std::vector<T>& v) { json a = json::array(); for (auto& x : v) a.push_back(wr(x)); return a; }
+template <class T> static json wrOne(const std::map<std::string, T>& v) { json a = json::object(); for (auto& [k, x] : v) a[k] = wr(x); return a; }
+template <class T> static json wrOne(const T& v) { return json(v); }
+template <class T> static json wr(const T& v) {
+  if constexpr (HasFields<T>::value) { Writer w; fields(v, w, (T*)nullptr); return w.j; }
+  else return wrOne(v);
+}
+
+void readSettings(const json& j, Settings& o) {
+  if (!j.is_object()) return;
+  rd(j, o);
+  if (o.kinds.empty()) o.kinds.insert("tool");
+  if (o.mach != "auto" && !knownMachine(o.mach)) o.mach = "auto";
+  if (o.recent.size() > 12) o.recent.resize(12);
+  for (auto i = o.toolR.begin(); i != o.toolR.end();) i = i->second > 0 ? std::next(i) : o.toolR.erase(i);
+}
+json writeSettings(const Settings& o) {
+  json j = wr(o);
+  // tider som er lik standarden, lagres ikke. Da får brukeren med seg bedre standardverdier i neste versjon
+  for (auto& [k, c] : o.time) if (timeJson(c) == timeJson(timeDefaults(k))) j["time"].erase(k);
+  if (!o.snippets.is_array()) j.erase("snippets");
+  return j;
+}
+json timeJson(const TimeCfg& c) { return wr(c); }
+json stockJson(const Stock& s) {
+  json j = wr(s);
+  if (s.chSet) for (auto& c : s.ch) j["ch"].push_back(wr(c));
+  return j;
+}
+Stock stockFrom(const json& j) {
+  Stock s;
+  rd(j, s);
+  if (j.contains("ch") && j["ch"].is_array() && j["ch"].size() == 2) {
+    s.chSet = true;
+    for (size_t q = 0; q < 2; q++) if (j["ch"][q].is_object()) { Reader r{j["ch"][q], true}; fields(s.ch[q], r, (Chuck*)nullptr); }
+  }
+  return s;
+}
+json modelJson(const ModelRef& r) { return wr(r); }
+ModelRef modelFrom(const json& j) { ModelRef r; rd(j, r); return r; }

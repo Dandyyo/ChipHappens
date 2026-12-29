@@ -14,15 +14,6 @@
 #include "toolmesh.h"
 #include "imgui.h"
 
-struct Stock {  // emne: sylinder langs Z eller blokk
-  bool on = true;
-  bool cyl = true;
-  double d = 0, id = 0, l = 0, z = 0;
-  double x0 = 0, x1 = 0, y0 = 0, y1 = 0, z0 = 0, z1 = 0;
-  // andre spindel: Z0 der ligger subL bak Z0 på hovedspindelen
-  bool sub = true; double subL = 0, subC = 0; bool subMir = false;
-  Chuck ch[2]; bool chSet = false;  // oppspenning: hovedspindel og andre spindel
-};
 struct PlotLim { bool x = false, y = false, m = false; double x0, x1, y0, y1; bool z = false; double z0 = 0, z1 = 0; double xs = 2; double hm[3] = {0, 0, 0}; };
 
 class Plot {
@@ -61,7 +52,8 @@ class Plot {
   const char* meshErr = nullptr;        // hvorfor nettet av emnet ikke kunne lages
   DevStats dev;                         // avviket for nettet som vises
   bool devBusy() const;
-  bool busy() const;  // regnes det på visningen av emnet?
+  bool busy() const;
+  bool waiting() const { return pend.on; }  // et klikk som venter på emnet  // regnes det på visningen av emnet?
   bool copyMesh(SolidMesh& o) const;    // emnet slik det vises nå
   int solidPos = -1;                    // posisjonen nettet gjelder for
   std::optional<PlotLim> lim;

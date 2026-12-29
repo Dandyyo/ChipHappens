@@ -1057,13 +1057,6 @@ void App::debugger() {
 }
 
 /* ---------- Kodesnutter ---------- */
-json App::defaultSnippets() const {
-  json r = json::array();
-  for (auto& m : machines()) for (auto& [n, t] : m.snippets) r.push_back({{"name", n}, {"ctl", m.id}, {"text", t}});
-  r.push_back({{"name", "Operasjonskommentar"}, {"ctl", ""}, {"text", "( ------------------------------ )\n( OPERASJON: )\n( ------------------------------ )"}});
-  r.push_back({{"name", "Valgfri stopp"}, {"ctl", ""}, {"text", "M1"}});
-  return r;
-}
 void App::insertSnippet(const std::string& text) {
   Document* d = cur();
   if (!d) return;
@@ -1224,7 +1217,7 @@ void App::histDlg() {
       r.orig = n.size() >= 17 && n.substr(15, 2) == "-0";
       std::string t;
       if (files::read(p8(*it), t)) {
-        if (!validUtf8(t)) t = latin1ToUtf8(t);
+        t = decodeText(t);
         auto ls = splitLines(t);
         r.lines = (int)ls.size(); r.bytes = (long long)t.size();
         auto df = diff(ls, d->text.lines);
@@ -1259,7 +1252,7 @@ void App::histDlg() {
   if (act2 >= 0) {
     std::string t;
     if (files::read(p8(rows[act2].p), t)) {
-      if (!validUtf8(t)) t = latin1ToUtf8(t);
+      t = decodeText(t);
       if (what == 1) {
         Document* src = d;
         Document* v = addDoc(d->name + " (" + rows[act2].when + ")", t, "", "utf8", "", d->ctl);
@@ -1297,7 +1290,7 @@ void App::loadJobs() {
   if (files::read(cfgDir + "/jobbinfo.json", t)) { jobs = json::parse(t, nullptr, false); if (!jobs.is_object()) jobs = json::object(); }
   else jobs = json::object();
 }
-void App::saveJobs() { files::writeAtomic(cfgDir + "/jobbinfo.json", jobs.dump(1)); }
+void App::saveJobs() { files::writeAtomic(cfgDir + "/jobbinfo.json", dumpSafe(jobs, 1)); }
 std::string App::jobKey(const Document* d) const { return d->path.empty() ? "navn:" + d->name : d->path; }
 void App::jobDlg() {
   bool open = dlgState.value("_o", true);
