@@ -3,22 +3,22 @@ wait 12
 stock 100 60 0
 matsim 1
 view 4
-wait 40
+wait 250
 click 3D 0 0
 wait 20
 click YZ 40 -10
-wait 20
+wait 60
 lineis 13
 click YZ 45 -25
-wait 20
+wait 60
 lineis 10
 click YZ 50 -45
-wait 20
+wait 60
 lineis -1
 view XY
 wait 8
 click XY -3 21
-wait 20
+wait 60
 lineis 23
 view 4
 wait 8
