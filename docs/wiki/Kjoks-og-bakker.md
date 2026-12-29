@@ -1,5 +1,7 @@
 # Kjoks og bakker
 
+**Norsk** · [English](Chuck-and-jaws.md)
+
 **Plott → Kjoks og bakker**
 
 Viser kjoks og bakker rundt emnet, og kontrollerer at verktøy og holder går klar.

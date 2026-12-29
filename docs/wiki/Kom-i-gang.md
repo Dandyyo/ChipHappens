@@ -1,5 +1,7 @@
 # Kom i gang
 
+**Norsk** · [English](Getting-started.md)
+
 ## Installere
 
 Last ned filen for systemet ditt fra [utgivelser](https://github.com/Dandyyo/ChipHappens/releases).
@@ -17,6 +19,10 @@ Programmet krever OpenGL 3.3. Starter ikke AppImage-filen, mangler trolig `libfu
 ```
 
 Kommer du fra NC Editor (2.6.2 eller eldre), kopieres innstillingene dine ved første start.
+
+## Språk
+
+Første gang følger programmet språket på maskinen din: norsk når systemet er på norsk, ellers engelsk. Bytt under **Vis → Innstillinger → Generelt**, øverst. Kommer du fra en versjon før 2.10, står det på norsk til du bytter.
 
 ## Din første simulering
 

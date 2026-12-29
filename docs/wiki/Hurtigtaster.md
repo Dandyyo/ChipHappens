@@ -1,5 +1,7 @@
 # Hurtigtaster
 
+**Norsk** · [English](Keyboard-shortcuts.md)
+
 Listen ligger også i programmet, under **Vis → Hurtigtaster**.
 
 ## Filer og vindu

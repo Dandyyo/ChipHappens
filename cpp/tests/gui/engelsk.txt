@@ -1,0 +1,178 @@
+lang en
+open @EKS@/eksempel-integrex.eia
+ro
+guess
+matsim 1
+ro
+pos 60
+ro
+tab ref
+refopen Integrex
+wait 5
+shot @UT@/e-ref.png
+tab var
+wait 5
+shot @UT@/e-var.png
+tab mach
+wait 5
+shot @UT@/e-mach.png
+tab prob
+open tests/gui/kontroller.nc
+ro
+lim - - - - -100 - -30 120 0 180
+ro
+probhas B 150 is outside
+shot @UT@/e-prob.png
+lang nb
+ro
+probhas B 150 er utenfor
+lang en
+ro
+probhas B 150 is outside
+pick eksempel-integrex.eia
+ro
+tab nav
+calcwin 0
+wait 6
+shot @UT@/e-calc0.png
+calcwin 1
+wait 6
+shot @UT@/e-calc1.png
+calcwin 2
+wait 6
+shot @UT@/e-calc2.png
+quit
+=== ny start
+ro
+; språket og grensene huskes
+pick kontroller.nc
+ro
+probhas B 150 is outside
+nolim
+open @EKS@/eksempel-quickturn.nc
+ro
+guess
+matsim 1
+ro
+chuck 1 12 1
+ro
+chuckwin 1
+wait 6
+shot @UT@/e-chuck.png
+chuckwin 0
+load 0 150
+ro
+shot @UT@/e-load.png
+toolwin
+toolcat drill
+wait 6
+shot @UT@/e-cat.png
+dbg
+dbgstep 1
+watch #100
+wait 5
+shot @UT@/e-dbg.png
+section 1
+meas 1
+wait 4
+shot @UT@/e-meas.png
+sheet @UT@/ark.html
+wait 20
+lang nb
+ro
+lang en
+ro
+; alle dialogene åpnes på engelsk
+dlg goto
+wait 4
+winshot @UT@/d-goto.png
+close
+dlg renum
+wait 4
+winshot @UT@/d-renum.png
+close
+dlg values
+wait 4
+winshot @UT@/d-values.png
+close
+dlg xform
+wait 4
+winshot @UT@/d-xform.png
+close
+dlg stock
+wait 4
+winshot @UT@/d-stock.png
+close
+dlg lim
+wait 4
+winshot @UT@/d-lim.png
+close
+dlg report
+wait 4
+winshot @UT@/d-report.png
+close
+dlg time
+wait 4
+winshot @UT@/d-time.png
+close
+dlg sheet
+wait 4
+winshot @UT@/d-sheet.png
+close
+dlg job
+wait 4
+winshot @UT@/d-job.png
+close
+dlg prog
+wait 4
+winshot @UT@/d-prog.png
+close
+dlg send
+wait 4
+winshot @UT@/d-send.png
+close
+dlg dests
+wait 4
+winshot @UT@/d-dests.png
+close
+dlg settings
+wait 4
+winshot @UT@/d-settings.png
+close
+dlg keys
+wait 4
+winshot @UT@/d-keys.png
+close
+dlg about
+wait 4
+winshot @UT@/d-about.png
+close
+dlg hint
+wait 4
+winshot @UT@/d-hint.png
+close
+dlg assist
+wait 4
+winshot @UT@/d-assist.png
+close
+dlg cycle
+wait 4
+winshot @UT@/d-cycle.png
+close
+dlg snip
+wait 4
+winshot @UT@/d-snip.png
+close
+dlg waits
+wait 4
+winshot @UT@/d-waits.png
+close
+dlg hist
+wait 4
+winshot @UT@/d-hist.png
+close
+dlg timeline
+wait 4
+winshot @UT@/d-timeline.png
+close
+quit

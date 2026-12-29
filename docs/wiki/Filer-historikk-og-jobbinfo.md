@@ -1,5 +1,7 @@
 # Filer, historikk og jobbinfo
 
+**Norsk** · [English](Files-history-and-job-info.md)
+
 ## Åpne og lagre
 
 - **Åpne:** <kbd>Ctrl</kbd>+<kbd>O</kbd>, eller dra filene inn i vinduet. **Nylig åpnet** ligger i Fil-menyen og under Hjem.

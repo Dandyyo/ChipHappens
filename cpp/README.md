@@ -3,6 +3,28 @@
 NC-editor for Mazak Integrex (SmoothAi), DMG Mori NTX, Fanuc dreiebenk med C/Y og Mazak QuickTurn med C/Y og bakdokke.
 Skrevet i C++17 med Dear ImGui, GLFW og OpenGL 3.3. Samme kode for Windows og Linux.
 
+## Nytt i 2.10.0
+
+ChipHappens 2.10.0 kan brukes på engelsk ved siden av norsk. *ChipHappens now also speaks English.*
+
+- **Velg språk** under Vis > Innstillinger > Generelt. Alt byttes med en gang: menyer, vinduer, meldinger, kontroller, oppslag, sykluser, verktøykatalog og oppsettark. *Choose English under Vis > Innstillinger > Generelt (View > Settings > General).*
+- **Første gang** følger programmet språket på maskinen: norsk når systemet er på norsk, ellers engelsk. Har du brukt ChipHappens før, står det fortsatt på norsk.
+- **NC-programmene dine endres ikke.** Bare eksemplene og standardsnuttene finnes på begge språk, og snutter du har endret selv, blir stående.
+- **Kommentarer i programmet** leses likt på begge språk, så PINNEFRES D10 og END MILL D10 gir samme verktøy.
+- **Bruksanvisningen** (wikien) finnes på norsk og engelsk, og forsiden på GitHub er på engelsk.
+- Teksten under Omnummerer ble kuttet når vinduet var smalt. Nå brytes den.
+
+## Prøvd
+
+Linux-versjonen er startet og prøvd. Windows-versjonen er prøvd i Wine på Linux, men ikke på en ekte Windows-maskin. Den er ikke signert, så Windows kan vise en advarsel første gang.
+
+## Vær oppmerksom på
+
+- Mål på kjoks og bakker er typiske katalogmål. Kontroller dem mot din egen maskin.
+- Fresehode og revolver er ikke med i kollisjonskontrollen.
+- Skjæredataene i kalkulatoren er typiske verdier, ikke anbefalinger fra verktøyleverandøren.
+- Står ikke antall skjær i kommentaren, blir det anslått. Da er sponlykkelsen også et anslag.
+
 ## Nytt i 2.9.0
 
 ChipHappens 2.9.0 er en gjennomgang av hele programmet: feil som kunne gi tapte endringer er rettet, og grensesnittet svarer raskere.
@@ -18,17 +40,6 @@ ChipHappens 2.9.0 er en gjennomgang av hele programmet: feil som kunne gi tapte 
 - Overføring fryser ikke når en nettverksmappe er borte. Vinduet åpnes ikke på en skjerm som er koblet fra.
 - Resultater fra bakgrunnen vises med en gang de er ferdige.
 - En ødelagt fil med svært mange klammer kan ikke stoppe programmet.
-
-## Prøvd
-
-Linux-versjonen er startet og prøvd. Windows-versjonen er prøvd i Wine på Linux, men ikke på en ekte Windows-maskin. Den er ikke signert, så Windows kan vise en advarsel første gang.
-
-## Vær oppmerksom på
-
-- Mål på kjoks og bakker er typiske katalogmål. Kontroller dem mot din egen maskin.
-- Fresehode og revolver er ikke med i kollisjonskontrollen.
-- Skjæredataene i kalkulatoren er typiske verdier, ikke anbefalinger fra verktøyleverandøren.
-- Står ikke antall skjær i kommentaren, blir det anslått. Da er sponlykkelsen også et anslag.
 
 ## Nytt i 2.8.0
 

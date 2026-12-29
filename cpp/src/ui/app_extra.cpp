@@ -17,6 +17,7 @@
 #include "icons.h"
 #include "imgui_stdlib.h"
 #include "theme.h"
+#include "../engine/i18n.h"
 
 using namespace nc;
 namespace fs = std::filesystem;
@@ -58,16 +59,16 @@ bool setupOnly(const std::string& l) {  // bare G-koder og N, ingen akser eller 
 
 /* ---------- Solid emne og kompensert bane ---------- */
 std::string App::solidStatus() const {
-  if (!solidErr.empty()) return "Solid emne: " + solidErr;
-  if (plot.meshErr) return std::string("Visning av emnet: ") + plot.meshErr;
-  if (solidPending) return "Beregner emnet … " + std::to_string((int)(solidPending->progress * 100)) + " %";
-  if (O.matSim && sim && sim->m && !solidRun) { const Document* d = nullptr; for (auto& x : docs) if (x->id == sim->docId) d = x.get(); if (!d || !d->stock || !d->stock->on) return "Solid emne: legg inn emnet under Plott → Emne"; }
+  if (!solidErr.empty()) return tr("Solid emne: ") + solidErr;
+  if (plot.meshErr) return std::string(tr("Visning av emnet: ")) + plot.meshErr;
+  if (solidPending) return tr("Beregner emnet … ") + std::to_string((int)(solidPending->progress * 100)) + " %";
+  if (O.matSim && sim && sim->m && !solidRun) { const Document* d = nullptr; for (auto& x : docs) if (x->id == sim->docId) d = x.get(); if (!d || !d->stock || !d->stock->on) return tr("Solid emne: legg inn emnet under Plott → Emne"); }
   return "";
 }
 void App::solidFail(const char* why) {
   solidErr = why;
   solidRun.reset(); matHits.clear(); bodyHits.clear(); loads.clear(); matMs = 0; plot.setSolid(nullptr);
-  msg(std::string("Det solide emnet kunne ikke regnes ut: ") + why + ".", 12);
+  msg(std::string(tr("Det solide emnet kunne ikke regnes ut: ")) + why + ".", 12);
 }
 void App::cutUpdate() {
   // ferdig beregning i bakgrunnen
@@ -172,7 +173,7 @@ void drawTool(ImDrawList* dl, ImVec2 a, ImVec2 b, const ToolDef& d, const TurnSh
     ImVec2 o = S(0, 0);  // programmert punkt
     dl->AddLine(ImVec2(o.x - 6 * scale, o.y), ImVec2(o.x + 6 * scale, o.y), TH.acc, 1.5f * scale);
     dl->AddLine(ImVec2(o.x, o.y - 6 * scale), ImVec2(o.x, o.y + 6 * scale), TH.acc, 1.5f * scale);
-    dl->AddText(ImVec2(a.x + 8 * scale, b.y - 20 * scale), TH.mut, sh ? "Slik den står i programmet (Z mot høyre)" : "Prinsippskisse");
+    dl->AddText(ImVec2(a.x + 8 * scale, b.y - 20 * scale), TH.mut, sh ? tr("Slik den står i programmet (Z mot høyre)") : tr("Prinsippskisse"));
   } else if (d.round()) {
     ToolProfile p = toolProfile(d);
     ToolBody tb = toolBody(d);
@@ -192,7 +193,7 @@ void drawTool(ImDrawList* dl, ImVec2 a, ImVec2 b, const ToolDef& d, const TurnSh
     }
     for (auto& g : p.cut) for (double sg : {1.0, -1.0}) dl->AddLine(S(g.a0, sg * g.r0), S(g.a1, sg * g.r1), ln, 1.5f * scale);
     if (!p.cut.empty() && p.cut[0].r0 > 0 && !p.ball) dl->AddLine(S(p.cut[0].a0, p.cut[0].r0), S(p.cut[0].a0, -p.cut[0].r0), ln, 1.5f * scale);
-    dl->AddText(ImVec2(a.x + 8 * scale, b.y - 20 * scale), TH.mut, ("Skjærende lengde " + fmt(p.len, 1) + " mm" + (d.lc > 0 || p.neckR > 0 ? "" : " (standard)")).c_str());
+    dl->AddText(ImVec2(a.x + 8 * scale, b.y - 20 * scale), TH.mut, (tr("Skjærende lengde ") + fmt(p.len, 1) + " mm" + (d.lc > 0 || p.neckR > 0 ? "" : tr(" (standard)"))).c_str());
   }
   dl->PopClipRect();
 }
@@ -204,8 +205,8 @@ void App::toolWindow() {
   ImGui::SetNextWindowSize(ImVec2(std::min(1060 * scale, vp.x * 0.68f), std::min(620 * scale, vp.y * 0.72f)), ImGuiCond_FirstUseEver);
   ImGui::SetNextWindowPos(ImVec2(12 * scale, 150 * scale), ImGuiCond_FirstUseEver);
   ImGui::SetNextWindowSizeConstraints(ImVec2(620 * scale, 360 * scale), ImVec2(4000, 4000));
-  if (!ImGui::Begin("Verktøy i simuleringen", &toolWin, ImGuiWindowFlags_NoCollapse)) { ImGui::End(); return; }
-  if (!sim || !sim->m || tdefs.size() != sim->m->tools.size() || tnames.size() != tdefs.size() || ttexts.size() != tdefs.size()) { ImGui::TextDisabled("Venter på simuleringen …"); ImGui::End(); return; }
+  if (!ImGui::Begin(tr("Verktøy i simuleringen"), &toolWin, ImGuiWindowFlags_NoCollapse)) { ImGui::End(); return; }
+  if (!sim || !sim->m || tdefs.size() != sim->m->tools.size() || tnames.size() != tdefs.size() || ttexts.size() != tdefs.size()) { ImGui::TextDisabled("%s", tr("Venter på simuleringen …")); ImGui::End(); return; }
   const Machine& m = *sim->m;
   // én rad per verktøy (navn + kommentar) som skjærer
   struct Row { std::string key; int ti; };
@@ -216,7 +217,7 @@ void App::toolWindow() {
     std::set<std::string> seen;
     for (int i : used) if (i < (int)tdefs.size()) { std::string k = toolKey(tnames[i], ttexts[i]); if (seen.insert(k).second) rows.push_back({k, i}); }
   }
-  if (rows.empty()) { ImGui::TextDisabled("Ingen verktøy med matebevegelser i programmet."); ImGui::End(); return; }
+  if (rows.empty()) { ImGui::TextDisabled("%s", tr("Ingen verktøy med matebevegelser i programmet.")); ImGui::End(); return; }
   int curTi = plot.pos > 0 && plot.pos <= (int)m.steps.size() ? m.steps[plot.pos - 1].ti : -1;
   std::string curKey = curTi >= 0 && curTi < (int)tdefs.size() ? toolKey(tnames[curTi], ttexts[curTi]) : "";
   const Row* sel = nullptr;
@@ -234,13 +235,13 @@ void App::toolWindow() {
   float bh = ImGui::GetFrameHeightWithSpacing() + 4 * scale;
   if (ImGui::BeginTable("tw", 7, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_Resizable, ImVec2(0, ImGui::GetContentRegionAvail().y - bh))) {
     ImGui::TableSetupScrollFreeze(0, 1);
-    ImGui::TableSetupColumn("Verktøy", ImGuiTableColumnFlags_WidthFixed, 74 * scale);
-    ImGui::TableSetupColumn("Kommentar", ImGuiTableColumnFlags_WidthStretch, 1.1f);
-    ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 84 * scale);
-    ImGui::TableSetupColumn("Mål", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-    ImGui::TableSetupColumn("Kilde", ImGuiTableColumnFlags_WidthFixed, 74 * scale);
+    ImGui::TableSetupColumn(tr("Verktøy"), ImGuiTableColumnFlags_WidthFixed, 74 * scale);
+    ImGui::TableSetupColumn(tr("Kommentar"), ImGuiTableColumnFlags_WidthStretch, 1.1f);
+    ImGui::TableSetupColumn(tr("Type"), ImGuiTableColumnFlags_WidthFixed, 84 * scale);
+    ImGui::TableSetupColumn(trc("Mål|kolonne", "Mål"), ImGuiTableColumnFlags_WidthStretch, 1.0f);
+    ImGui::TableSetupColumn(tr("Kilde"), ImGuiTableColumnFlags_WidthFixed, 74 * scale);
     ImGui::TableSetupColumn("cm³", ImGuiTableColumnFlags_WidthFixed, 50 * scale);
-    ImGui::TableSetupColumn("Luft", ImGuiTableColumnFlags_WidthFixed, 44 * scale);
+    ImGui::TableSetupColumn(tr("Luft"), ImGuiTableColumnFlags_WidthFixed, 44 * scale);
     ImGui::TableHeadersRow();
     for (auto& r : rows) {
       const ToolDef& t = tdefs[r.ti];
@@ -256,10 +257,10 @@ void App::toolWindow() {
       ImGui::TableNextColumn(); ImGui::TextUnformatted(toolKindName(t.kind));
       ImGui::TableNextColumn(); ImGui::TextUnformatted(toolSummary(t).c_str());
       ImGui::TableNextColumn();
-      if (t.src == 2) ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(TH.acc), "valgt");
-      else if (t.inferred) ImGui::TextDisabled("program");
-      else if (t.src == 1) ImGui::TextDisabled("kommentar");
-      else ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(warn), t.kind == ToolDef::UNKNOWN ? "ukjent" : "gjettet");
+      if (t.src == 2) ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(TH.acc), "%s", tr("valgt"));
+      else if (t.inferred) ImGui::TextDisabled("%s", tr("program"));
+      else if (t.src == 1) ImGui::TextDisabled("%s", tr("kommentar"));
+      else ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(warn), "%s", t.kind == ToolDef::UNKNOWN ? tr("ukjent") : tr("gjettet"));
       auto ld = loads.find(r.key);
       ImGui::TableNextColumn();
       if (ld == loads.end()) ImGui::TextDisabled("–");
@@ -272,10 +273,10 @@ void App::toolWindow() {
     }
     ImGui::EndTable();
   }
-  if (ImGui::Button("Nullstill alle")) { for (auto& r : rows) { O.tools.erase(r.key); O.toolR.erase(tnames[r.ti]); } ch = true; }
-  ImGui::SetItemTooltip("Bruk målene fra kommentarene for alle verktøy i dette programmet");
+  if (ImGui::Button(tr("Nullstill alle"))) { for (auto& r : rows) { O.tools.erase(r.key); O.toolR.erase(tnames[r.ti]); } ch = true; }
+  ImGui::SetItemTooltip("%s", tr("Bruk målene fra kommentarene for alle verktøy i dette programmet"));
   ImGui::SameLine();
-  { std::string st = solidStatus(); if (!st.empty()) ImGui::TextDisabled("%s", st.c_str()); else if (!O.matSim) ImGui::TextDisabled("Slå på «Solid emne» for å se virkningen."); else ImGui::TextDisabled("Dobbeltklikk for å gå til linjen"); }
+  { std::string st = solidStatus(); if (!st.empty()) ImGui::TextDisabled("%s", st.c_str()); else if (!O.matSim) ImGui::TextDisabled("%s", tr("Slå på «Solid emne» for å se virkningen.")); else ImGui::TextDisabled("%s", tr("Dobbeltklikk for å gå til linjen")); }
   ImGui::EndChild();
   ImGui::SameLine(0, 8 * scale);
   ImGui::BeginChild("te", ImVec2(0, 0), ImGuiChildFlags_Borders);
@@ -289,19 +290,19 @@ void App::toolWindow() {
   ImVec2 a = ImGui::GetCursorScreenPos(), sz(ImGui::GetContentRegionAvail().x, 150 * scale);
   ImGui::Dummy(sz);
   drawTool(ImGui::GetWindowDrawList(), a, ImVec2(a.x + sz.x, a.y + sz.y), d, shs.empty() ? nullptr : shs[0], scale);
-  if (ImGui::Button("Bytt fra katalogen …", ImVec2(-1, 0))) { toolFind.clear(); ImGui::OpenPopup("tcat"); }
+  if (ImGui::Button(tr("Bytt fra katalogen …"), ImVec2(-1, 0))) { toolFind.clear(); ImGui::OpenPopup("tcat"); }
   if (toolCat) { toolCat = false; ImGui::OpenPopup("tcat"); }
   ImGui::SetNextWindowSize(ImVec2(380 * scale, 430 * scale));
   if (ImGui::BeginPopup("tcat")) {
     ImGui::SetNextItemWidth(-1);
     if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
-    ImGui::InputTextWithHint("##f", "Søk, f.eks. «dnmg 08», «torus 16» eller «lollipop»", &toolFind);
+    ImGui::InputTextWithHint("##f", tr("Søk, f.eks. «dnmg 08», «torus 16» eller «lollipop»"), &toolFind);
     ImGui::BeginChild("cl");
     std::vector<std::string> ws;
     { std::string u = upper(toolFind), w; for (char c : u + " ") { if (c == ' ') { if (!w.empty()) ws.push_back(w); w.clear(); } else w += c; } }
     auto match = [&](const std::string& n) { std::string u = upper(n); for (auto& w : ws) if (u.find(w) == std::string::npos) return false; return true; };
     auto pick = [&](const ToolDef& c) { ToolDef n = c; n.hd = d.hd; n.out = d.out; n.comp = d.comp; n.rot = d.rot; if (n.kind == ToolDef::GROOVE) n.ref = d.ref; apply(n); ImGui::CloseCurrentPopup(); };
-    if (!O.myTools.empty() && ImGui::TreeNodeEx("Mine verktøy", ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (!O.myTools.empty() && ImGui::TreeNodeEx(tr("Mine verktøy"), ImGuiTreeNodeFlags_DefaultOpen)) {
       for (size_t i = 0; i < O.myTools.size(); i++) {
         if (!match("MINE " + O.myTools[i].name)) continue;
         ImGui::PushID((int)i);
@@ -309,7 +310,7 @@ void App::toolWindow() {
         if (ImGui::Selectable(O.myTools[i].name.c_str())) pick(O.myTools[i]);
         ImGui::SameLine(ImGui::GetContentRegionAvail().x - 20 * scale);
         bool del = ImGui::SmallButton("x");
-        ImGui::SetItemTooltip("Fjern fra mine verktøy");
+        ImGui::SetItemTooltip("%s", tr("Fjern fra mine verktøy"));
         ImGui::PopID();
         if (del) { O.myTools.erase(O.myTools.begin() + (long)i); saveSettings(); break; }
       }
@@ -349,7 +350,7 @@ void App::toolWindow() {
     }
     ImGui::PopID(); ImGui::PopID();
   };
-  label("Type", nullptr);
+  label(tr("Type"), nullptr);
   if (ImGui::BeginCombo("##k", toolKindName(d.kind))) {
     for (int k = 0; k < ToolDef::UNKNOWN; k++) if (ImGui::Selectable(toolKindName(k), k == d.kind) && k != d.kind) {
       ToolDef n; n.kind = k; n.hd = d.hd; n.out = d.out;
@@ -362,71 +363,71 @@ void App::toolWindow() {
     }
     ImGui::EndCombo();
   }
-  auto dia = [&] { field("Diameter", "", 2 * d.R, 0.02, 800, nullptr, [](ToolDef& n, double x) { if (x > 0) n.R = x / 2; n.name.clear(); }); };
-  auto len = [&](const char* l, const char* tip) { field(l, "standard", d.lc, 0.05, 1000, tip, [](ToolDef& n, double x) { n.lc = x; }); };
+  auto dia = [&] { field(tr("Diameter"), "", 2 * d.R, 0.02, 800, nullptr, [](ToolDef& n, double x) { if (x > 0) n.R = x / 2; n.name.clear(); }); };
+  auto len = [&](const char* l, const char* tip) { field(l, tr("standard"), d.lc, 0.05, 1000, tip, [](ToolDef& n, double x) { n.lc = x; }); };
   switch (d.kind) {
     case ToolDef::TURN: {
-      label("Plateform", "Formbokstaven i ISO-koden");
-      static const std::pair<char, const char*> F[] = {{'C', "C  rombe 80°"}, {'W', "W  trigon 80°"}, {'D', "D  rombe 55°"}, {'V', "V  rombe 35°"}, {'T', "T  trekant 60°"}, {'S', "S  firkant 90°"}, {'E', "E  rombe 75°"}, {'K', "K  parallellogram 55°"}, {'R', "R  rund"}};
-      const char* fn = "Egen vinkel";
+      label(tr("Plateform"), tr("Formbokstaven i ISO-koden"));
+      const std::pair<char, const char*> F[] = {{'C', tr("C  rombe 80°")}, {'W', tr("W  trigon 80°")}, {'D', tr("D  rombe 55°")}, {'V', tr("V  rombe 35°")}, {'T', tr("T  trekant 60°")}, {'S', tr("S  firkant 90°")}, {'E', tr("E  rombe 75°")}, {'K', tr("K  parallellogram 55°")}, {'R', tr("R  rund")}};
+      const char* fn = tr("Egen vinkel");
       for (auto& f : F) if (f.first == d.shape) fn = f.second;
       if (ImGui::BeginCombo("##s", fn)) {
         for (auto& f : F) if (ImGui::Selectable(f.second, f.first == d.shape) && f.first != d.shape) { ToolDef n = d; n.shape = f.first; n.ang = insertAngle(f.first); n.name.clear(); if (f.first == 'R') { if (n.ic <= 0) n.ic = 12; n.R = n.ic / 2; } else if (d.shape == 'R') n.R = 0.8; apply(n); }
-        if (ImGui::Selectable("Egen vinkel", !d.shape)) { ToolDef n = d; n.shape = 0; n.name.clear(); apply(n); }
+        if (ImGui::Selectable(tr("Egen vinkel"), !d.shape)) { ToolDef n = d; n.shape = 0; n.name.clear(); apply(n); }
         ImGui::EndCombo();
       }
-      if (d.shape == 'R') field("Platediameter", "", d.ic, 1, 60, nullptr, [](ToolDef& n, double x) { if (x > 0) { n.ic = x; n.R = x / 2; } n.name.clear(); });
+      if (d.shape == 'R') field(tr("Platediameter"), "", d.ic, 1, 60, nullptr, [](ToolDef& n, double x) { if (x > 0) { n.ic = x; n.R = x / 2; } n.name.clear(); });
       else {
-        field("Neseradius", "", d.R, 0.01, 30, nullptr, [](ToolDef& n, double x) { if (x > 0) n.R = x; n.name.clear(); });
-        if (!d.shape) field("Platevinkel", "", d.ang, 10, 170, nullptr, [](ToolDef& n, double x) { if (x > 0) n.ang = x; });
-        field("Innskrevet sirkel", "ukjent", d.ic, 2, 60, "9.525 for plater med 09/11/16, 12.7 for 12/15/22/08. Uten verdi regnes platen som stor nok.", [](ToolDef& n, double x) { n.ic = x; n.name.clear(); });
-        if (d.ic > 0 && d.shape) { ImGui::SetCursorPosX(ImGui::GetCursorPosX() + lw - ImGui::GetStyle().WindowPadding.x); ImGui::TextDisabled("skjærlengde %s mm", fmt(insertEdge(d.shape, d.ic), 1).c_str()); }
-        field("Innstillingsvinkel κ", "fra banen", d.kr, 20, 160, "Vinkelen på holderen: 95 for PCLNR, 93 for PDJNR og SVJBR, 72.5 for SVVBN, 107.5 for SDQCR.\nTom: stillingen finnes ut fra banen. På B-akse varierer vinkelen, så la feltet stå tomt der.", [](ToolDef& n, double x) { n.kr = x; });
+        field(tr("Neseradius"), "", d.R, 0.01, 30, nullptr, [](ToolDef& n, double x) { if (x > 0) n.R = x; n.name.clear(); });
+        if (!d.shape) field(tr("Platevinkel"), "", d.ang, 10, 170, nullptr, [](ToolDef& n, double x) { if (x > 0) n.ang = x; });
+        field(tr("Innskrevet sirkel"), tr("ukjent"), d.ic, 2, 60, tr("9.525 for plater med 09/11/16, 12.7 for 12/15/22/08. Uten verdi regnes platen som stor nok."), [](ToolDef& n, double x) { n.ic = x; n.name.clear(); });
+        if (d.ic > 0 && d.shape) { ImGui::SetCursorPosX(ImGui::GetCursorPosX() + lw - ImGui::GetStyle().WindowPadding.x); ImGui::TextDisabled(tr("skjærlengde %s mm"), fmt(insertEdge(d.shape, d.ic), 1).c_str()); }
+        field(tr("Innstillingsvinkel κ"), tr("fra banen"), d.kr, 20, 160, tr("Vinkelen på holderen: 95 for PCLNR, 93 for PDJNR og SVJBR, 72.5 for SVVBN, 107.5 for SDQCR.\nTom: stillingen finnes ut fra banen. På B-akse varierer vinkelen, så la feltet stå tomt der."), [](ToolDef& n, double x) { n.kr = x; });
       }
       break;
     }
     case ToolDef::GROOVE: {
-      field("Bredde", !shs.empty() && shs[0]->w > 0 ? ("fra banen: " + fmt(shs[0]->w, 2)).c_str() : "fra banen", d.w, 0.1, 100, nullptr, [](ToolDef& n, double x) { n.w = x; n.name.clear(); });
-      field("Hjørneradius", "", d.R, 0.01, 30, nullptr, [](ToolDef& n, double x) { if (x > 0) n.R = x; n.name.clear(); });
-      len("Stikkdybde", "Hvor dypt verktøyet kan stikke");
-      label("Programmert punkt", "Hvilket hjørne nullpunktet på verktøyet er satt til");
-      const char* RN[] = {"Midt på platen", "Venstre / ytre hjørne", "Høyre / indre hjørne"};
+      field(tr("Bredde"), !shs.empty() && shs[0]->w > 0 ? (tr("fra banen: ") + fmt(shs[0]->w, 2)).c_str() : tr("fra banen"), d.w, 0.1, 100, nullptr, [](ToolDef& n, double x) { n.w = x; n.name.clear(); });
+      field(tr("Hjørneradius"), "", d.R, 0.01, 30, nullptr, [](ToolDef& n, double x) { if (x > 0) n.R = x; n.name.clear(); });
+      len(tr("Stikkdybde"), tr("Hvor dypt verktøyet kan stikke"));
+      label(tr("Programmert punkt"), tr("Hvilket hjørne nullpunktet på verktøyet er satt til"));
+      const char* RN[] = {tr("Midt på platen"), tr("Venstre / ytre hjørne"), tr("Høyre / indre hjørne")};
       int r = d.ref;
       if (ImGui::Combo("##r", &r, RN, 3) && r != d.ref) { ToolDef n = d; n.ref = r; apply(n); }
-      if (d.inferred) ImGui::TextWrapped(d.inferred == 2 ? "Bredde og hjørne er funnet ut fra resten av programmet. Kontroller mot platen." : "Hjørnet er funnet ut fra resten av programmet. Bredden er anslått fra sidesteget.");
-      else if (d.src != 2 && d.w <= 0) ImGui::TextWrapped("Bredde og hjørne er anslått. Skriv inn bredden på platen, eller finn målene fra CAD-modellen.");
+      if (d.inferred) ImGui::TextWrapped("%s", d.inferred == 2 ? tr("Bredde og hjørne er funnet ut fra resten av programmet. Kontroller mot platen.") : tr("Hjørnet er funnet ut fra resten av programmet. Bredden er anslått fra sidesteget."));
+      else if (d.src != 2 && d.w <= 0) ImGui::TextWrapped("%s", tr("Bredde og hjørne er anslått. Skriv inn bredden på platen, eller finn målene fra CAD-modellen."));
       break;
     }
-    case ToolDef::THREAD: field("Profilvinkel", "", d.ang, 10, 120, nullptr, [](ToolDef& n, double x) { if (x > 0) n.ang = x; n.name.clear(); }); break;
+    case ToolDef::THREAD: field(tr("Profilvinkel"), "", d.ang, 10, 120, nullptr, [](ToolDef& n, double x) { if (x > 0) n.ang = x; n.name.clear(); }); break;
     case ToolDef::DRILL: case ToolDef::SPOT: case ToolDef::CHAMFER:
       dia();
-      field("Spissvinkel", "", d.ang, 20, 180, "118 for HSS, 140 for hardmetall og 180 for vendeskjærbor (flat bunn)", [](ToolDef& n, double x) { if (x > 0) n.ang = x; n.name.clear(); });
-      if (d.kind == ToolDef::DRILL) field("Styrediameter", "ikke trinnbor", d.tip, 0.1, 200, "Trinnbor (bor med forsenker): diameteren foran trinnet. «Diameter» er da forsenkeren, og «Skjærlengde» er lengden fram til den.", [](ToolDef& n, double x) { n.tip = x; n.name.clear(); });
-      if (d.kind == ToolDef::CHAMFER) field("Spissdiameter", "0", d.tip, 0.01, 200, nullptr, [](ToolDef& n, double x) { n.tip = x; n.name.clear(); });
-      len("Skjærlengde", nullptr);
+      field(tr("Spissvinkel"), "", d.ang, 20, 180, tr("118 for HSS, 140 for hardmetall og 180 for vendeskjærbor (flat bunn)"), [](ToolDef& n, double x) { if (x > 0) n.ang = x; n.name.clear(); });
+      if (d.kind == ToolDef::DRILL) field(tr("Styrediameter"), tr("ikke trinnbor"), d.tip, 0.1, 200, tr("Trinnbor (bor med forsenker): diameteren foran trinnet. «Diameter» er da forsenkeren, og «Skjærlengde» er lengden fram til den."), [](ToolDef& n, double x) { n.tip = x; n.name.clear(); });
+      if (d.kind == ToolDef::CHAMFER) field(tr("Spissdiameter"), "0", d.tip, 0.01, 200, nullptr, [](ToolDef& n, double x) { n.tip = x; n.name.clear(); });
+      len(tr("Skjærlengde"), nullptr);
       break;
-    case ToolDef::ENDMILL: dia(); field("Hjørneradius", "skarp", d.cr, 0.01, 200, nullptr, [](ToolDef& n, double x) { n.cr = x; n.name.clear(); }); len("Skjærlengde", "Standard følger DIN 6527 L"); break;
-    case ToolDef::FACE: dia(); field("Innstillingsvinkel κ", "45", d.kr, 10, 90, nullptr, [](ToolDef& n, double x) { n.kr = x; n.name.clear(); }); len("Største ap", nullptr); break;
-    case ToolDef::TSLOT: dia(); field("Bredde", "standard", d.w, 0.1, 100, nullptr, [](ToolDef& n, double x) { n.w = x; n.name.clear(); }); field("Hjørneradius", "skarp", d.cr, 0.01, 50, nullptr, [](ToolDef& n, double x) { n.cr = x; }); break;
-    case ToolDef::UNKNOWN: ImGui::TextWrapped("Kommentaren sier ikke hva slags verktøy dette er. Velg type eller hent det fra katalogen."); break;
+    case ToolDef::ENDMILL: dia(); field(tr("Hjørneradius"), tr("skarp"), d.cr, 0.01, 200, nullptr, [](ToolDef& n, double x) { n.cr = x; n.name.clear(); }); len(tr("Skjærlengde"), tr("Standard følger DIN 6527 L")); break;
+    case ToolDef::FACE: dia(); field(tr("Innstillingsvinkel κ"), "45", d.kr, 10, 90, nullptr, [](ToolDef& n, double x) { n.kr = x; n.name.clear(); }); len(tr("Største ap"), nullptr); break;
+    case ToolDef::TSLOT: dia(); field(tr("Bredde"), tr("standard"), d.w, 0.1, 100, nullptr, [](ToolDef& n, double x) { n.w = x; n.name.clear(); }); field(tr("Hjørneradius"), tr("skarp"), d.cr, 0.01, 50, nullptr, [](ToolDef& n, double x) { n.cr = x; }); break;
+    case ToolDef::UNKNOWN: ImGui::TextWrapped("%s", tr("Kommentaren sier ikke hva slags verktøy dette er. Velg type eller hent det fra katalogen.")); break;
     case ToolDef::LOLLI: dia(); break;
-    default: dia(); len("Skjærlengde", nullptr);
+    default: dia(); len(tr("Skjærlengde"), nullptr);
   }
-  if (d.kind == ToolDef::LOLLI || d.kind == ToolDef::TSLOT) field("Halsdiameter", "standard", d.neck, 0.1, 400, "Når halsdiameteren er oppgitt, kontrolleres den mot materialet", [](ToolDef& n, double x) { n.neck = x; });
+  if (d.kind == ToolDef::LOLLI || d.kind == ToolDef::TSLOT) field(tr("Halsdiameter"), tr("standard"), d.neck, 0.1, 400, tr("Når halsdiameteren er oppgitt, kontrolleres den mot materialet"), [](ToolDef& n, double x) { n.neck = x; });
   if (d.kind >= ToolDef::CHAMFER && d.kind < ToolDef::UNKNOWN && d.kind != ToolDef::TAP && d.kind != ToolDef::REAM) {
-    label("Banen ved G41/G42", "Automatisk ser på innkjøringene i hele programmet: er de fleste kortere enn radiusen, er banen fresens senter og G41/G42 bare slitasje");
-    const char* CN[] = {"Automatisk", "Konturen (full radius)", "Fresens senter (slitasje)"};
+    label(tr("Banen ved G41/G42"), tr("Automatisk ser på innkjøringene i hele programmet: er de fleste kortere enn radiusen, er banen fresens senter og G41/G42 bare slitasje"));
+    const char* CN[] = {tr("Automatisk"), tr("Konturen (full radius)"), tr("Fresens senter (slitasje)")};
     int c = d.comp;
     if (ImGui::Combo("##c", &c, CN, 3) && c != d.comp) { ToolDef n = d; n.comp = c; apply(n); }
-    if (d.comp != 2) field("Radius i D-register", fmt(compRadius(d), 3).c_str(), d.dr, 0.001, 500, "Radiusen maskinen flytter banen med ved G41/G42. Tom: verktøyets radius.", [](ToolDef& n, double x) { n.dr = x; });
+    if (d.comp != 2) field(tr("Radius i D-register"), fmt(compRadius(d), 3).c_str(), d.dr, 0.001, 500, tr("Radiusen maskinen flytter banen med ved G41/G42. Tom: verktøyets radius."), [](ToolDef& n, double x) { n.dr = x; });
   }
   if (d.round() && d.kind != ToolDef::TAP) {
     bool est; const int z = toolTeeth(d, est);
-    field("Antall skjær", ("anslått " + std::to_string(z)).c_str(), d.z, 1, 100, "Brukes til mating per tann, sponlykkelse og kalkulatoren. Kan stå i kommentaren som Z4 eller 4F.", [](ToolDef& n, double x) { n.z = (int)std::lround(x); });
+    field(tr("Antall skjær"), (tr("anslått ") + std::to_string(z)).c_str(), d.z, 1, 100, tr("Brukes til mating per tann, sponlykkelse og kalkulatoren. Kan stå i kommentaren som Z4 eller 4F."), [](ToolDef& n, double x) { n.z = (int)std::lround(x); });
   }
   if (d.kind != ToolDef::UNKNOWN) {
-    label("Dreieretning", "Kontrollen sier fra når spindelen går feil vei. Automatisk: bor og fres er høyreskjærende, med mindre kommentaren sier LH eller venstre.\nFor dreiestål sammenlignes bare med resten av programmet.");
-    const char* RN[] = {"Automatisk", "Med klokken (M3)", "Mot klokken (M4)"};
+    label(tr("Dreieretning"), tr("Kontrollen sier fra når spindelen går feil vei. Automatisk: bor og fres er høyreskjærende, med mindre kommentaren sier LH eller venstre.\nFor dreiestål sammenlignes bare med resten av programmet."));
+    const char* RN[] = {tr("Automatisk"), tr("Med klokken (M3)"), tr("Mot klokken (M4)")};
     int c = d.rot == 3 ? 1 : d.rot == 4 ? 2 : 0;
     if (ImGui::Combo("##rot", &c, RN, 3)) { ToolDef n = d; n.rot = c ? c + 2 : 0; if (n.rot != d.rot) apply(n); }
   }
@@ -438,78 +439,78 @@ void App::toolWindow() {
   }
   if (d.round()) {
     ToolBody tb = toolBody(d);
-    field("Holderdiameter", ("anslått " + fmt(tb.holder, 0)).c_str(), d.hd, 1, 500, "Oppgi både holderdiameter og utstikk, så varsler simuleringen når holderen går inn i materialet.\nAnslaget er spennhylse ER på HSK/Capto.", [](ToolDef& n, double x) { n.hd = x; });
-    field("Utstikk", ("anslått " + fmt(tb.out, 0)).c_str(), d.out, 1, 2000, "Fra spissen til holderen", [](ToolDef& n, double x) { n.out = x; });
+    field(tr("Holderdiameter"), (tr("anslått ") + fmt(tb.holder, 0)).c_str(), d.hd, 1, 500, tr("Oppgi både holderdiameter og utstikk, så varsler simuleringen når holderen går inn i materialet.\nAnslaget er spennhylse ER på HSK/Capto."), [](ToolDef& n, double x) { n.hd = x; });
+    field(tr("Utstikk"), (tr("anslått ") + fmt(tb.out, 0)).c_str(), d.out, 1, 2000, tr("Fra spissen til holderen"), [](ToolDef& n, double x) { n.out = x; });
     if (reach > 0.5) {
       bool bad = reach > tb.out + 0.3;
       if (bad) ImGui::PushStyleColor(ImGuiCol_Text, warn);
-      ImGui::TextWrapped(bad ? "Med holder \xC3\x98%s må verktøyet stikke ut minst %s mm, ellers må holderen være slankere." : "Holder \xC3\x98%s går klar når verktøyet stikker ut minst %s mm.", fmt(tb.holder, 0).c_str(), fmt(std::ceil(reach + 1), 0).c_str());
+      ImGui::TextWrapped(bad ? tr("Med holder \xC3\x98%s må verktøyet stikke ut minst %s mm, ellers må holderen være slankere.") : tr("Holder \xC3\x98%s går klar når verktøyet stikker ut minst %s mm."), fmt(tb.holder, 0).c_str(), fmt(std::ceil(reach + 1), 0).c_str());
       if (bad) ImGui::PopStyleColor();
     }
   } else if (d.turning()) {
     const TurnShape* h = nullptr;
     for (auto* q : shs) if (!q->hold.empty()) { h = q; break; }
     bool bar = h && h->barL > 0;
-    field(bar ? "Borestang, diameter" : "Skaftbredde", h ? ("anslått " + fmt(h->barD, 0)).c_str() : "anslått", d.hd, 4, 100, "Med oppgitt mål varsler simuleringen når holderen går inn i materialet.\nStår størrelsen i kommentaren (PCLNR 2525M12, A25R-SCLCR 09), brukes den.", [](ToolDef& n, double x) { n.hd = x; });
-    field("Utstikk", h && bar ? ("anslått " + fmt(h->barL, 0)).c_str() : "anslått", d.out, 1, 1000, "Fra spissen til tårnet eller stangholderen", [](ToolDef& n, double x) { n.out = x; });
+    field(bar ? tr("Borestang, diameter") : tr("Skaftbredde"), h ? (tr("anslått ") + fmt(h->barD, 0)).c_str() : tr("anslått"), d.hd, 4, 100, tr("Med oppgitt mål varsler simuleringen når holderen går inn i materialet.\nStår størrelsen i kommentaren (PCLNR 2525M12, A25R-SCLCR 09), brukes den."), [](ToolDef& n, double x) { n.hd = x; });
+    field(tr("Utstikk"), h && bar ? (tr("anslått ") + fmt(h->barL, 0)).c_str() : tr("anslått"), d.out, 1, 1000, tr("Fra spissen til tårnet eller stangholderen"), [](ToolDef& n, double x) { n.out = x; });
     if (bar && h->barD > 0) {
       double k = (d.out > 0 ? d.out : h->barL) / h->barD;
-      ImGui::TextDisabled("Utstikk %s x stangdiameteren%s", fmt(k, 1).c_str(), k > 4 ? ": bruk hardmetall eller dempet stang" : "");
+      ImGui::TextDisabled(tr("Utstikk %s x stangdiameteren%s"), fmt(k, 1).c_str(), k > 4 ? tr(": bruk hardmetall eller dempet stang") : "");
     }
-    if (est) ImGui::TextWrapped("Med de anslåtte holdermålene går holderen inn i materialet på linje %d. Oppgi de virkelige målene for å få en sikker kontroll.", est);
+    if (est) ImGui::TextWrapped(tr("Med de anslåtte holdermålene går holderen inn i materialet på linje %d. Oppgi de virkelige målene for å få en sikker kontroll."), est);
   }
   // passer platen til banen?
   double worst = 0;
   for (auto* s : shs) worst = std::max(worst, s->gouge);
   if (d.kind == ToolDef::TURN && worst > 0.5) {
     ImGui::PushStyleColor(ImGuiCol_Text, warn);
-    ImGui::TextWrapped("Platen går ikke klar av konturen på %s mm av banen. Kontroller plateform og innstillingsvinkel.", fmt(worst, 1).c_str());
+    ImGui::TextWrapped(tr("Platen går ikke klar av konturen på %s mm av banen. Kontroller plateform og innstillingsvinkel."), fmt(worst, 1).c_str());
     ImGui::PopStyleColor();
   }
   auto ld = loads.find(key);
   if (ld != loads.end() && ld->second.feed > 0) {
     const ToolLoad& q = ld->second;
     ImGui::Separator();
-    if (q.vol < 0.05) { ImGui::PushStyleColor(ImGuiCol_Text, warn); ImGui::TextWrapped("Verktøyet fjerner ikke noe materiale. Det er normalt for et rent finkutt, ellers bør mål og plassering kontrolleres."); ImGui::PopStyleColor(); }
+    if (q.vol < 0.05) { ImGui::PushStyleColor(ImGuiCol_Text, warn); ImGui::TextWrapped("%s", tr("Verktøyet fjerner ikke noe materiale. Det er normalt for et rent finkutt, ellers bør mål og plassering kontrolleres.")); ImGui::PopStyleColor(); }
     else {
-      ImGui::Text("Avvirket %s cm³, snitt %s cm³/min", fmt(q.vol / 1000, 2).c_str(), fmt(q.vol / 1000 / std::max(1e-6, q.feed - q.air), 1).c_str());
+      ImGui::Text(tr("Avvirket %s cm³, snitt %s cm³/min"), fmt(q.vol / 1000, 2).c_str(), fmt(q.vol / 1000 / std::max(1e-6, q.feed - q.air), 1).c_str());
       if (q.peakStep >= 0 && q.peakStep < (int)m.steps.size()) {
         int ln = m.steps[q.peakStep].line, dc = m.steps[q.peakStep].doc;
-        ImGui::Text("Høyest: %s cm³/min på", fmt(q.peak / 1000, 1).c_str()); ImGui::SameLine(0, 4 * scale);
-        if (ImGui::SmallButton(("linje " + std::to_string(ln + 1)).c_str())) for (auto& x : docs) if (x->id == dc) gotoLine(ln, x.get());
+        ImGui::Text(tr("Høyest: %s cm³/min på"), fmt(q.peak / 1000, 1).c_str()); ImGui::SameLine(0, 4 * scale);
+        if (ImGui::SmallButton((tr("linje ") + std::to_string(ln + 1)).c_str())) for (auto& x : docs) if (x->id == dc) gotoLine(ln, x.get());
       }
-      ImGui::Text("Mating i luft: %s av %s", dur(q.air).c_str(), dur(q.feed).c_str());
+      ImGui::Text(tr("Mating i luft: %s av %s"), dur(q.air).c_str(), dur(q.feed).c_str());
     }
   }
   int bh2 = 0;
   for (int i : bodyHits) if (i < (int)m.steps.size() && m.steps[i].ti >= 0 && m.steps[i].ti < (int)tdefs.size() && toolKey(tnames[m.steps[i].ti], ttexts[m.steps[i].ti]) == key) { if (!bh2) bh2 = m.steps[i].line + 1; }
-  if (bh2) { ImGui::PushStyleColor(ImGuiCol_Text, warn); ImGui::TextWrapped("Halsen eller holderen går inn i materialet, første gang på linje %d.", bh2); ImGui::PopStyleColor(); }
+  if (bh2) { ImGui::PushStyleColor(ImGuiCol_Text, warn); ImGui::TextWrapped(tr("Halsen eller holderen går inn i materialet, første gang på linje %d."), bh2); ImGui::PopStyleColor(); }
   ImGui::Spacing();
   bool ov = O.tools.count(key) || O.toolR.count(name);
   ImGui::BeginDisabled(!ov);
-  if (ImGui::Button("Bruk kommentaren")) { O.tools.erase(key); O.toolR.erase(name); ch = true; }
+  if (ImGui::Button(tr("Bruk kommentaren"))) { O.tools.erase(key); O.toolR.erase(name); ch = true; }
   ImGui::EndDisabled();
   if (!text.empty()) {
     ImGui::SameLine();
     ImGui::BeginDisabled(!ov);
-    if (ImGui::Button("Bruk på like")) { for (auto& r : rows) if (ttexts[r.ti] == text) { ToolDef n = d; n.src = 2; n.inferred = 0; O.tools[r.key] = n; } ch = true; }
-    ImGui::SetItemTooltip("Bruk de samme målene på alle verktøy med samme kommentar");
+    if (ImGui::Button(tr("Bruk på like"))) { for (auto& r : rows) if (ttexts[r.ti] == text) { ToolDef n = d; n.src = 2; n.inferred = 0; O.tools[r.key] = n; } ch = true; }
+    ImGui::SetItemTooltip("%s", tr("Bruk de samme målene på alle verktøy med samme kommentar"));
     ImGui::EndDisabled();
   }
   ImGui::BeginDisabled(d.kind == ToolDef::UNKNOWN);
-  if (ImGui::Button("Lagre i mine verktøy …")) { toolMyName = d.name.empty() ? std::string(toolKindName(d.kind)) + " " + toolSummary(d) : d.name; ImGui::OpenPopup("tmy"); }
+  if (ImGui::Button(tr("Lagre i mine verktøy …"))) { toolMyName = d.name.empty() ? std::string(toolKindName(d.kind)) + " " + toolSummary(d) : d.name; ImGui::OpenPopup("tmy"); }
   ImGui::EndDisabled();
   if (ImGui::BeginPopup("tmy")) {
-    ImGui::TextUnformatted("Navn i katalogen");
+    ImGui::TextUnformatted(tr("Navn i katalogen"));
     ImGui::SetNextItemWidth(280 * scale);
     bool ok = ImGui::InputText("##n", &toolMyName, ImGuiInputTextFlags_EnterReturnsTrue);
-    ok |= ImGui::Button("Lagre");
+    ok |= ImGui::Button(tr("Lagre"));
     if (ok && !trim(toolMyName).empty()) {
       ToolDef n = d; n.name = trim(toolMyName); n.src = 2; n.known = true;
       bool rep = false;
       for (auto& x : O.myTools) if (x.name == n.name) { x = n; rep = true; }
       if (!rep) O.myTools.push_back(n);
-      saveSettings(); ImGui::CloseCurrentPopup(); msg("Lagret i mine verktøy: " + n.name);
+      saveSettings(); ImGui::CloseCurrentPopup(); msg(tr("Lagret i mine verktøy: ") + n.name);
     }
     ImGui::EndPopup();
   }
@@ -561,15 +562,15 @@ void App::modelUpdate() {
   if (grvJob && grvJob->done) {
     auto j = grvJob;
     grvJob.reset();
-    if (j->fail) msg(std::string("Stikkstål fra modellen kunne ikke finnes: ") + j->fail + ".", 12);
+    if (j->fail) msg(std::string(tr("Stikkstål fra modellen kunne ikke finnes: ")) + j->fail + ".", 12);
     else if (j->sim == sim.get()) {
       for (auto& t : j->res) O.tools[t.first] = t.second;
       if (!j->res.empty()) { toolsRev++; saveSettings(); }
-      msg((!j->res.empty() ? "Stikkstål fra modellen: " + j->txt : std::string("Fant ingen bredde som passer modellen")) + (j->bad && !j->res.empty() ? ". " + std::to_string(j->bad) + " passet ikke." : "."), 12);
+      msg((!j->res.empty() ? tr("Stikkstål fra modellen: ") + j->txt : std::string(tr("Fant ingen bredde som passer modellen"))) + (j->bad && !j->res.empty() ? ". " + std::to_string(j->bad) + tr(" passet ikke.") : "."), 12);
     }
   }
   if (fitJob && fitJob->done) {
-    if (fitJob->fail) msg(std::string("Modellen kunne ikke plasseres: ") + fitJob->fail + ".", 12);
+    if (fitJob->fail) msg(std::string(tr("Modellen kunne ikke plasseres: ")) + fitJob->fail + ".", 12);
     else for (auto& x : docs) if (x->id == fitJob->doc && x->model) { ModelRef r = fitJob->r; r.path = x->model->path; r.tol = x->model->tol; x->model = r; saveSession(); }
     fitScore = fitJob->fail ? -1 : fitJob->score;
     fitJob.reset();
@@ -586,14 +587,14 @@ void App::modelUpdate() {
       bg::start("modell", [j] {
         std::string raw;
         auto m = std::make_shared<StlModel>();
-        if (!files::read(j->path, raw)) j->err = "Finner ikke filen " + files::baseName(j->path);
+        if (!files::read(j->path, raw)) j->err = tr("Finner ikke filen ") + files::baseName(j->path);
         else if (m->load(raw, j->err)) j->m = m;
         j->done = true;
       }, [j](const char* why) { j->fail = why; j->done = true; });
     }
   }
   if (loadJob && loadJob->done) {
-    modelRaw = loadJob->m; modelRev++; modelErr = loadJob->fail ? std::string("Modellen kunne ikke leses: ") + loadJob->fail + "." : loadJob->err;
+    modelRaw = loadJob->m; modelRev++; modelErr = loadJob->fail ? std::string(tr("Modellen kunne ikke leses: ")) + loadJob->fail + "." : loadJob->err;
     loadJob.reset();
     if (modelRaw && modelRaw->step && d && d->model) d->model->inch = false;
     if (!modelRaw && d && loadFit == d->id) loadFit = 0;
@@ -634,7 +635,7 @@ void App::fitGrooves() {
   j->sim = sim.get();
   grvJob = j;
   auto run = solidRun; auto s = sim; auto mo = modelRaw;
-  bg::start("stikkstål", [j, run, s, mo, ref = *d->model, defs = tdefs, names = tnames, texts = ttexts] {
+  bg::start(tr("stikkstål"), [j, run, s, mo, ref = *d->model, defs = tdefs, names = tnames, texts = ttexts] {
     StlModel P = mo->placed(ref);
     P.build();
     // medianen av tre vinkler, så hull og lommer ikke forstyrrer
@@ -652,7 +653,7 @@ void App::fitGrooves() {
       if (!fitGroove(*run, *s->m, k.second, dist, t)) { j->bad++; continue; }
       t.src = 2; t.known = true; t.inferred = 0;
       j->res[k.first] = t;
-      static const char* C[3] = {"midt på", "ytre/venstre hjørne", "indre/høyre hjørne"};
+      const char* C[3] = {tr("midt på"), tr("ytre/venstre hjørne"), tr("indre/høyre hjørne")};
       j->txt += (j->txt.empty() ? "" : ", ") + names[k.second[0]] + ": " + fmt(t.w, 2) + " mm " + C[t.ref];
     }
     j->done = true;
@@ -663,54 +664,54 @@ void App::exportStl(const std::string& path) {
   std::string err;
   std::string stl;
   try {
-    if (!plot.copyMesh(me)) { msg("Ingen solid modell å eksportere."); return; }
+    if (!plot.copyMesh(me)) { msg(tr("Ingen solid modell å eksportere.")); return; }
     stl = stlFromMesh(me);
-  } catch (const std::exception&) { msg(std::string("Kunne ikke lagre STL: ") + bg::reason("STL"), 9); return; }
-  if (files::writeAtomic(path, stl, &err)) msg("Emnet er lagret som " + files::baseName(path)); else msg("Kunne ikke lagre STL: " + err, 9);
+  } catch (const std::exception&) { msg(std::string(tr("Kunne ikke lagre STL: ")) + bg::reason("STL"), 9); return; }
+  if (files::writeAtomic(path, stl, &err)) msg(tr("Emnet er lagret som ") + files::baseName(path)); else msg(tr("Kunne ikke lagre STL: ") + err, 9);
 }
 void App::modelWindow() {
   if (!modelWin) return;
   ImGui::SetNextWindowSize(ImVec2(400 * scale, 560 * scale), ImGuiCond_FirstUseEver);
   ImGui::SetNextWindowPos(ImVec2(20 * scale, 160 * scale), ImGuiCond_FirstUseEver);
-  if (!ImGui::Begin("Sammenlign med modell", &modelWin, ImGuiWindowFlags_NoCollapse)) { ImGui::End(); return; }
+  if (!ImGui::Begin(tr("Sammenlign med modell"), &modelWin, ImGuiWindowFlags_NoCollapse)) { ImGui::End(); return; }
   Document* d = cur();
   if (!d) { ImGui::End(); return; }
   ImGui::PushTextWrapPos(0);
-  ImGui::TextDisabled("Åpne CAD-modellen som STEP eller STL. Emnet farges etter avviket: grønt er innenfor, blått er materiale som står igjen, rødt er tatt for mye.");
+  ImGui::TextDisabled("%s", tr("Åpne CAD-modellen som STEP eller STL. Emnet farges etter avviket: grønt er innenfor, blått er materiale som står igjen, rødt er tatt for mye."));
   ImGui::PopTextWrapPos();
-  if (ImGui::Button("Velg modell …")) {
-    auto r = pfd::open_file("Åpne CAD-modell", d->path.empty() ? "" : files::dirName(d->path) + "/", {"CAD-modell (STEP, STL)", "*.stp *.step *.stl *.STP *.STEP *.STL", "Alle filer", "*"}).result();
+  if (ImGui::Button(tr("Velg modell …"))) {
+    auto r = pfd::open_file(tr("Åpne CAD-modell"), d->path.empty() ? "" : files::dirName(d->path) + "/", {tr("CAD-modell (STEP, STL)"), "*.stp *.step *.stl *.STP *.STEP *.STL", tr("Alle filer"), "*"}).result();
     if (!r.empty()) openModel(r[0]);
   }
   if (d->model) {
     ImGui::SameLine();
-    if (ImGui::Button("Fjern")) { d->model.reset(); modelUpdate(); setSolidCol(0); saveSession(); }
+    if (ImGui::Button(tr("Fjern"))) { d->model.reset(); modelUpdate(); setSolidCol(0); saveSession(); }
   }
-  if (!d->model) { ImGui::Spacing(); ImGui::TextDisabled("Ingen modell valgt."); }
+  if (!d->model) { ImGui::Spacing(); ImGui::TextDisabled("%s", tr("Ingen modell valgt.")); }
   else {
     ModelRef r = *d->model;
     ImGui::TextUnformatted(files::baseName(r.path).c_str());
     if (!modelErr.empty()) { ImGui::PushStyleColor(ImGuiCol_Text, TH.err); ImGui::TextWrapped("%s", modelErr.c_str()); ImGui::PopStyleColor(); }
-    if (loadJob) ImGui::TextDisabled("Leser modellen …");
+    if (loadJob) ImGui::TextDisabled("%s", tr("Leser modellen …"));
     if (modelRaw && modelRaw->step) {
       const StepInfo& s = modelRaw->info;
-      if (s.solids) ImGui::TextDisabled("STEP: %d %s, %d flater", s.solids, s.solids == 1 ? "legeme" : "legemer", s.faces);
+      if (s.solids) ImGui::TextDisabled(tr("STEP: %d %s, %d flater"), s.solids, s.solids == 1 ? tr("legeme") : tr("legemer"), s.faces);
       ImGui::PushStyleColor(ImGuiCol_Text, TH.warn);
-      if (!s.solids) ImGui::TextWrapped("STEP-filen har bare løse flater, ikke et helt legeme. Avviket kan få feil fortegn.");
-      if (s.bad) ImGui::TextWrapped("%d av %d flater kunne ikke leses. Avviket er ikke riktig ved dem.", s.bad, s.faces);
+      if (!s.solids) ImGui::TextWrapped("%s", tr("STEP-filen har bare løse flater, ikke et helt legeme. Avviket kan få feil fortegn."));
+      if (s.bad) ImGui::TextWrapped(tr("%d av %d flater kunne ikke leses. Avviket er ikke riktig ved dem."), s.bad, s.faces);
       ImGui::PopStyleColor();
     }
-    if (modelRaw) { double k = r.inch ? 25.4 : 1; ImGui::TextDisabled("%s x %s x %s mm, %s trekanter", fmt((modelRaw->hi[0] - modelRaw->lo[0]) * k, 2).c_str(), fmt((modelRaw->hi[1] - modelRaw->lo[1]) * k, 2).c_str(), fmt((modelRaw->hi[2] - modelRaw->lo[2]) * k, 2).c_str(), thousands((long long)(modelRaw->p.size() / 3)).c_str()); }
-    ImGui::SeparatorText("Plassering");
+    if (modelRaw) { double k = r.inch ? 25.4 : 1; ImGui::TextDisabled(tr("%s x %s x %s mm, %s trekanter"), fmt((modelRaw->hi[0] - modelRaw->lo[0]) * k, 2).c_str(), fmt((modelRaw->hi[1] - modelRaw->lo[1]) * k, 2).c_str(), fmt((modelRaw->hi[2] - modelRaw->lo[2]) * k, 2).c_str(), thousands((long long)(modelRaw->p.size() / 3)).c_str()); }
+    ImGui::SeparatorText(tr("Plassering"));
     bool can = modelRaw && matActive() && !fitJob;
     ImGui::BeginDisabled(!can);
-    if (ImGui::Button("Tilpass automatisk", ImVec2(-1, 0))) startFit();
+    if (ImGui::Button(tr("Tilpass automatisk"), ImVec2(-1, 0))) startFit();
     ImGui::EndDisabled();
-    if (fitJob) ImGui::ProgressBar(fitJob->prog, ImVec2(-1, 0), "Søker …");
-    else if (!matActive()) ImGui::TextDisabled("%s", O.matSim ? "Venter på det solide emnet." : "Slå på «Solid emne» først.");
+    if (fitJob) ImGui::ProgressBar(fitJob->prog, ImVec2(-1, 0), tr("Søker …"));
+    else if (!matActive()) ImGui::TextDisabled("%s", O.matSim ? tr("Venter på det solide emnet.") : tr("Slå på «Solid emne» først."));
     else if (fitScore >= 0) {
-      if (fitScore < 0.6) { ImGui::PushStyleColor(ImGuiCol_Text, TH.warn); ImGui::TextWrapped("Bare %.0f %% av modellflaten traff emnet. Kontroller plasseringen selv.", fitScore * 100); ImGui::PopStyleColor(); }
-      else ImGui::TextDisabled("%.0f %% av modellflaten traff emnet.", fitScore * 100);
+      if (fitScore < 0.6) { ImGui::PushStyleColor(ImGuiCol_Text, TH.warn); ImGui::TextWrapped(tr("Bare %.0f %% av modellflaten traff emnet. Kontroller plasseringen selv."), fitScore * 100); ImGui::PopStyleColor(); }
+      else ImGui::TextDisabled(tr("%.0f %% av modellflaten traff emnet."), fitScore * 100);
     }
     bool ch = false;
     float lw = 165 * scale;
@@ -727,16 +728,16 @@ void App::modelWindow() {
       ImGui::PopID();
     };
     const char* AN[6] = {"+X", "-X", "+Y", "-Y", "+Z", "-Z"};
-    label("Ut fra spindel 1");
+    label(tr("Ut fra spindel 1"));
     if (ImGui::Combo("##ax", &r.axis, AN, 6)) ch = true;
-    ImGui::SetItemTooltip("Aksen i modellen som peker ut fra hovedspindelen");
-    num("Dreid om Z (C)", r.c, -360, 360);
-    num("Flytt X (radius)", r.x, -1e4, 1e4); num("Flytt Y", r.y, -1e4, 1e4); num("Flytt Z", r.z, -1e4, 1e4);
-    label("Enhet");
+    ImGui::SetItemTooltip("%s", tr("Aksen i modellen som peker ut fra hovedspindelen"));
+    num(tr("Dreid om Z (C)"), r.c, -360, 360);
+    num(tr("Flytt X (radius)"), r.x, -1e4, 1e4); num(tr("Flytt Y"), r.y, -1e4, 1e4); num(tr("Flytt Z"), r.z, -1e4, 1e4);
+    label(tr("Enhet"));
     int u = r.inch;
-    if (modelRaw && modelRaw->step) ImGui::TextDisabled("mm (enheten leses fra STEP-filen)");
-    else if (ImGui::Combo("##u", &u, "mm\0tommer\0")) { r.inch = u == 1; ch = true; }
-    num("Toleranse (mm)", r.tol, 0.001, 20);
+    if (modelRaw && modelRaw->step) ImGui::TextDisabled("%s", tr("mm (enheten leses fra STEP-filen)"));
+    else if (ImGui::Combo("##u", &u, trList("mm\0tommer\0"))) { r.inch = u == 1; ch = true; }
+    num(tr("Toleranse (mm)"), r.tol, 0.001, 20);
     if (ch) { d->model = r; fitScore = -1; loadFit = 0; modelUpdate(); saveSession(); }
     if (modelRaw && modelErr.empty() && d->stock && matActive() && !fitJob) {
       // begge sider planes til Z0: lengden på modellen er avstanden mellom nullpunktene
@@ -747,23 +748,23 @@ void App::modelWindow() {
       StlModel q = bx.placed(r);
       double L = -std::min(q.lo[2], q.hi[2]);
       if (sub && L > 1 && std::fabs(std::max(q.lo[2], q.hi[2])) < 0.5 && std::fabs(L - d->stock->subL) > 0.01) {
-        ImGui::PushStyleColor(ImGuiCol_Text, TH.warn); ImGui::TextWrapped("Modellen er %s mm lang, men avstanden mellom spindlenes nullpunkt er satt til %s mm.", fmt(L, 3).c_str(), fmt(d->stock->subL, 3).c_str()); ImGui::PopStyleColor();
-        if (ImGui::Button(("Bruk " + fmt(L, 3) + " mm").c_str(), ImVec2(-1, 0))) { d->stock->subL = L; d->stock->sub = true; fitScore = -1; saveSession(); cutUpdate(); }
+        ImGui::PushStyleColor(ImGuiCol_Text, TH.warn); ImGui::TextWrapped(tr("Modellen er %s mm lang, men avstanden mellom spindlenes nullpunkt er satt til %s mm."), fmt(L, 3).c_str(), fmt(d->stock->subL, 3).c_str()); ImGui::PopStyleColor();
+        if (ImGui::Button((tr("Bruk ") + fmt(L, 3) + " mm").c_str(), ImVec2(-1, 0))) { d->stock->subL = L; d->stock->sub = true; fitScore = -1; saveSession(); cutUpdate(); }
       }
       bool grv = false;
       for (auto& t : tdefs) grv = grv || t.kind == ToolDef::GROOVE;
       if (grv) {
         const bool busy = solidPending || grvJob;  // emnet regnes om: vent, ellers brukes gammel plassering
         ImGui::BeginDisabled(busy);
-        if (ImGui::Button(grvJob ? "Prøver bredder …###grv" : busy ? "Beregner emnet …###grv" : "Finn mål på stikkstål fra modellen###grv", ImVec2(-1, 0))) fitGrooves();
+        if (ImGui::Button(grvJob ? tr("Prøver bredder …###grv") : busy ? tr("Beregner emnet …###grv") : tr("Finn mål på stikkstål fra modellen###grv"), ImVec2(-1, 0))) fitGrooves();
         ImGui::EndDisabled();
-        ImGui::SetItemTooltip("Finner stikkbredde og hvilket hjørne som er programmert, ved å prøve standardbredder mot modellen.\nSett avstanden mellom spindlene først.");
+        ImGui::SetItemTooltip("%s", tr("Finner stikkbredde og hvilket hjørne som er programmert, ved å prøve standardbredder mot modellen.\nSett avstanden mellom spindlene først."));
       }
     }
-    ImGui::SeparatorText("Resultat");
-    if (O.solidCol != 2) { if (ImGui::Button("Vis avviket på emnet")) setSolidCol(2); }
-    else if (plot.meshErr) ImGui::TextWrapped("Avviket kunne ikke måles: %s.", plot.meshErr);
-    else if (plot.devBusy()) ImGui::TextDisabled("Måler avviket …");
+    ImGui::SeparatorText(tr("Resultat"));
+    if (O.solidCol != 2) { if (ImGui::Button(tr("Vis avviket på emnet"))) setSolidCol(2); }
+    else if (plot.meshErr) ImGui::TextWrapped(tr("Avviket kunne ikke måles: %s."), plot.meshErr);
+    else if (plot.devBusy()) ImGui::TextDisabled("%s", tr("Måler avviket …"));
     else if (plot.dev.ok && plot.dev.area > 0) {
       const DevStats& s = plot.dev;
       auto row = [&](ImU32 c, const char* t, double a) {
@@ -771,24 +772,24 @@ void App::modelWindow() {
         ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(p.x, p.y + h * 0.15f), ImVec2(p.x + h * 0.7f, p.y + h * 0.85f), c, 2);
         ImGui::Dummy(ImVec2(h, h)); ImGui::SameLine(0, 4); ImGui::TextUnformatted(t); ImGui::SameLine(lw); ImGui::Text("%s %%", fmt(100 * a / s.area, 1).c_str());
       };
-      row(IM_COL32(92, 178, 107, 255), "Innenfor toleransen", s.in);
-      row(IM_COL32(60, 110, 225, 255), "Materiale igjen", s.more);
-      row(IM_COL32(222, 60, 40, 255), "Tatt for mye", s.less);
-      if (s.maxMore > 0) ImGui::Text("Mest igjen: %s%s mm", s.maxMore >= std::max(5.0, r.tol * 20) - 0.01 ? "over " : "", fmt(s.maxMore, 3).c_str());
+      row(IM_COL32(92, 178, 107, 255), tr("Innenfor toleransen"), s.in);
+      row(IM_COL32(60, 110, 225, 255), tr("Materiale igjen"), s.more);
+      row(IM_COL32(222, 60, 40, 255), tr("Tatt for mye"), s.less);
+      if (s.maxMore > 0) ImGui::Text(tr("Mest igjen: %s%s mm"), s.maxMore >= std::max(5.0, r.tol * 20) - 0.01 ? tr("over ") : "", fmt(s.maxMore, 3).c_str());
       if (s.maxLess < 0) {
-        ImGui::Text("Dypest: %s mm ved Z%s, r %s", fmt(-s.maxLess, 3).c_str(), fmt(s.pLess[2], 1).c_str(), fmt(std::hypot(s.pLess[0], s.pLess[1]), 1).c_str());
-        if (s.lineLess >= 0) { ImGui::TextUnformatted("Skåret på"); ImGui::SameLine(0, 4 * scale); if (ImGui::SmallButton(("linje " + std::to_string(s.lineLess + 1)).c_str())) for (auto& x : docs) if (x->id == s.docLess) gotoLine(s.lineLess, x.get()); }
+        ImGui::Text(tr("Dypest: %s mm ved Z%s, r %s"), fmt(-s.maxLess, 3).c_str(), fmt(s.pLess[2], 1).c_str(), fmt(std::hypot(s.pLess[0], s.pLess[1]), 1).c_str());
+        if (s.lineLess >= 0) { ImGui::TextUnformatted(tr("Skåret på")); ImGui::SameLine(0, 4 * scale); if (ImGui::SmallButton((tr("linje ") + std::to_string(s.lineLess + 1)).c_str())) for (auto& x : docs) if (x->id == s.docLess) gotoLine(s.lineLess, x.get()); }
       }
       double cell = solidRun ? solidRun->start.h / 2 : 0;
-      if (cell > r.tol) { ImGui::PushTextWrapPos(0); ImGui::TextDisabled("Oppløsningen i emnet er opptil %s mm på tvers av vegger. Slå på «Fin oppløsning» for trange toleranser.", fmt(cell, 2).c_str()); ImGui::PopTextWrapPos(); }
-      if (tpos > 0 && sim && sim->m && tpos < (int)sim->m->tl.size()) ImGui::TextDisabled("Gjelder emnet slik det er på linjen som vises.");
-    } else ImGui::TextDisabled("Ingen måling ennå.");
+      if (cell > r.tol) { ImGui::PushTextWrapPos(0); ImGui::TextDisabled(tr("Oppløsningen i emnet er opptil %s mm på tvers av vegger. Slå på «Fin oppløsning» for trange toleranser."), fmt(cell, 2).c_str()); ImGui::PopTextWrapPos(); }
+      if (tpos > 0 && sim && sim->m && tpos < (int)sim->m->tl.size()) ImGui::TextDisabled("%s", tr("Gjelder emnet slik det er på linjen som vises."));
+    } else ImGui::TextDisabled("%s", tr("Ingen måling ennå."));
   }
   ImGui::Separator();
   ImGui::BeginDisabled(!matActive());
-  if (ImGui::Button("Lagre emnet som STL …")) {
+  if (ImGui::Button(tr("Lagre emnet som STL …"))) {
     std::string b = d->name; auto k = b.rfind('.'); if (k != std::string::npos && k > 0) b.resize(k);
-    std::string p = pfd::save_file("Lagre emnet som STL", (d->path.empty() ? "" : files::dirName(d->path) + "/") + b + "-emne.stl", {"STL-modell", "*.stl"}).result();
+    std::string p = pfd::save_file(tr("Lagre emnet som STL"), (d->path.empty() ? "" : files::dirName(d->path) + "/") + b + tr("-emne.stl"), {tr("STL-modell"), "*.stl"}).result();
     if (!p.empty()) { if (p.size() < 4 || lower(p.substr(p.size() - 4)) != ".stl") p += ".stl"; exportStl(p); }
   }
   ImGui::EndDisabled();
@@ -865,9 +866,9 @@ struct Expr { BlockP b; std::string err; };
 Expr compile(const std::string& e) {
   Expr r;
   std::string t = trim(e);
-  if (t.empty()) { r.err = "tomt"; return r; }
+  if (t.empty()) { r.err = tr("tomt"); return r; }
   r.b = parse("IF[" + t + "]GOTO1");
-  if (!r.b || r.b->ifE < 0 || r.b->err()) { r.err = r.b && r.b->err() ? r.b->err()->msg : "ugyldig uttrykk"; r.b.reset(); }
+  if (!r.b || r.b->ifE < 0 || r.b->err()) { r.err = r.b && r.b->err() ? r.b->err()->msg : tr("ugyldig uttrykk"); r.b.reset(); }
   return r;
 }
 bool evalAt(const Expr& x, const Machine& m, int t, double& out) {
@@ -875,7 +876,7 @@ bool evalAt(const Expr& x, const Machine& m, int t, double& out) {
   DCtx c(m, t, progAt(m, std::max(0, t - 1)));
   try { out = x.b->eval(x.b->ifE, c); return true; } catch (...) { return false; }
 }
-std::string showV(bool ok, double v) { return !ok ? "feil" : isNil(v) ? "tom" : fmt(v, 4); }
+std::string showV(bool ok, double v) { return !ok ? tr("feil") : isNil(v) ? tr("tom") : fmt(v, 4); }
 }  // namespace
 
 // kind: 0 steg inn, 1 steg over, 2 steg ut, 3 tilbake, 4 til markøren, 5 fortsett, 6 til start
@@ -890,16 +891,16 @@ void App::dbgStep(int kind) {
   int lvl = t > 0 ? m.tf[t - 1] : 0;
   auto go = [&](int blk, const std::string& why) { setT(blk + 1, true); dbgMsg = why; };
   switch (kind) {
-    case 0: if (t < N) go(t, ""); else dbgMsg = "Programmet er ferdig."; return;
+    case 0: if (t < N) go(t, ""); else dbgMsg = tr("Programmet er ferdig."); return;
     case 3: if (t > 1) go(t - 2, ""); else { setT(0, true); } return;
-    case 6: setT(0, true); dbgMsg = "Ved start."; return;
+    case 6: setT(0, true); dbgMsg = tr("Ved start."); return;
     case 1: for (int j = t; j < N; j++) if (m.tf[j] <= lvl) { go(j, ""); return; } break;
-    case 2: for (int j = t; j < N; j++) if (m.tf[j] < lvl) { go(j, "Tilbake i " + progAt(m, j)); return; } break;
+    case 2: for (int j = t; j < N; j++) if (m.tf[j] < lvl) { go(j, tr("Tilbake i ") + progAt(m, j)); return; } break;
     case 4: {
       Document* d = cur();
       int line = ed().cur.line;
-      for (int j = t; j < N; j++) if (m.tl[j] == line && m.td[j] == d->id) { go(j, "Ved markøren"); return; }
-      dbgMsg = "Linje " + std::to_string(line + 1) + " blir ikke utført etter dette punktet.";
+      for (int j = t; j < N; j++) if (m.tl[j] == line && m.td[j] == d->id) { go(j, tr("Ved markøren")); return; }
+      dbgMsg = tr("Linje ") + std::to_string(line + 1) + tr(" blir ikke utført etter dette punktet.");
       return;
     }
     case 5: {
@@ -913,22 +914,22 @@ void App::dbgStep(int kind) {
       for (auto& d : docs) if (!d->bps.empty()) bps[d->id] = &d->bps;
       for (int j = t; j < N; j++) {
         auto b = bps.find(m.td[j]);
-        if (b != bps.end() && b->second->count(m.tl[j]) && j > t - 1) { go(j, "Stoppunkt på linje " + std::to_string(m.tl[j] + 1)); return; }
+        if (b != bps.end() && b->second->count(m.tl[j]) && j > t - 1) { go(j, tr("Stoppunkt på linje ") + std::to_string(m.tl[j] + 1)); return; }
         for (size_t i = 0; i < W.size(); i++) {
           if (!W[i].b) continue;
           double v; bool ok = evalAt(W[i], m, j + 1, v);
           bool same = ok == pok[i] && (!ok || (isNil(v) && isNil(prev[i])) || v == prev[i]);
-          if (!same) { go(j, O.watches[i] + " endret seg: " + showV(pok[i], prev[i]) + " → " + showV(ok, v)); return; }
+          if (!same) { go(j, O.watches[i] + tr(" endret seg: ") + showV(pok[i], prev[i]) + " → " + showV(ok, v)); return; }
         }
-        if (cond.b) { double v; if (evalAt(cond, m, j + 1, v) && !isNil(v) && v != 0) { go(j, "Vilkåret er sant: " + O.dbgCond); return; } }
+        if (cond.b) { double v; if (evalAt(cond, m, j + 1, v) && !isNil(v) && v != 0) { go(j, tr("Vilkåret er sant: ") + O.dbgCond); return; } }
       }
       setT(N, true);
-      dbgMsg = "Kom til slutten uten å stoppe.";
+      dbgMsg = tr("Kom til slutten uten å stoppe.");
       return;
     }
   }
   setT(N, true);
-  dbgMsg = "Kom til slutten av programmet.";
+  dbgMsg = tr("Kom til slutten av programmet.");
 }
 
 void App::debugger() {
@@ -936,8 +937,8 @@ void App::debugger() {
   ImGui::SetNextWindowSize(ImVec2(440 * scale, 600 * scale), ImGuiCond_FirstUseEver);
   ImGui::SetNextWindowPos(ImVec2(8 * scale, 150 * scale), ImGuiCond_FirstUseEver);
   if (dbgFocus) { ImGui::SetNextWindowFocus(); dbgFocus = false; }
-  if (!ImGui::Begin("Makro-feilsøker", &dbgOn, ImGuiWindowFlags_NoCollapse)) { ImGui::End(); return; }
-  if (!sim || !sim->m) { ImGui::TextDisabled("Venter på simuleringen …"); ImGui::End(); return; }
+  if (!ImGui::Begin(tr("Makro-feilsøker"), &dbgOn, ImGuiWindowFlags_NoCollapse)) { ImGui::End(); return; }
+  if (!sim || !sim->m) { ImGui::TextDisabled("%s", tr("Venter på simuleringen …")); ImGui::End(); return; }
   auto& m = *sim->m;
   int N = (int)m.tl.size();
   // knapper
@@ -950,25 +951,25 @@ void App::debugger() {
     if (c) dbgStep(kind);
     ImGui::SameLine();
   };
-  ib(IC_SKIP_BACK, "Til start", 6);
-  ib(IC_STEP_BACK, "Én blokk tilbake (Shift+F10)", 3);
-  ib(IC_ARROW_DOWN_TO_DOT, "Steg inn: neste blokk, også inn i underprogram (F11)", 0);
-  ib(IC_REDO_DOT, "Steg over: neste blokk på samme nivå (F10)", 1);
-  ib(IC_ARROW_UP_FROM_DOT, "Steg ut: tilbake til programmet som kalte (Shift+F11)", 2);
-  ib(IC_TEXT_CURSOR_INPUT, "Kjør til linjen ved markøren", 4);
-  ib(IC_FAST_FORWARD, "Fortsett til stoppunkt, endret overvåket verdi eller sant vilkår (F5)", 5);
+  ib(IC_SKIP_BACK, tr("Til start"), 6);
+  ib(IC_STEP_BACK, tr("Én blokk tilbake (Shift+F10)"), 3);
+  ib(IC_ARROW_DOWN_TO_DOT, tr("Steg inn: neste blokk, også inn i underprogram (F11)"), 0);
+  ib(IC_REDO_DOT, tr("Steg over: neste blokk på samme nivå (F10)"), 1);
+  ib(IC_ARROW_UP_FROM_DOT, tr("Steg ut: tilbake til programmet som kalte (Shift+F11)"), 2);
+  ib(IC_TEXT_CURSOR_INPUT, tr("Kjør til linjen ved markøren"), 4);
+  ib(IC_FAST_FORWARD, tr("Fortsett til stoppunkt, endret overvåket verdi eller sant vilkår (F5)"), 5);
   ImGui::PopFont();
   ImGui::NewLine();
   // posisjon og kallstakk
   int t = tpos;
-  if (t <= 0) ImGui::TextDisabled("Ved start. Trykk F11 for første blokk.");
+  if (t <= 0) ImGui::TextDisabled("%s", tr("Ved start. Trykk F11 for første blokk."));
   else {
     int b = t - 1;
     std::string pn = progAt(m, b);
     ImGui::PushFont(fUiB, 0);
-    ImGui::Text("Linje %d  ·  %s", m.tl[b] + 1, pn.c_str());
+    ImGui::Text(tr("Linje %d  ·  %s"), m.tl[b] + 1, pn.c_str());
     ImGui::PopFont();
-    ImGui::TextDisabled("Blokk %s av %s, nivå %d%s", thousands(t).c_str(), thousands(N).c_str(), m.tf[b], t >= N ? " (ferdig)" : "");
+    ImGui::TextDisabled(tr("Blokk %s av %s, nivå %d%s"), thousands(t).c_str(), thousands(N).c_str(), m.tf[b], t >= N ? tr(" (ferdig)") : "");
     // tekst på linjen
     for (auto& d : docs) if (d->id == m.td[b] && m.tl[b] < (int)d->text.lines.size()) {
       ImGui::PushFont(fMono, 0);
@@ -980,12 +981,12 @@ void App::debugger() {
       ImGui::PopFont();
     }
     if (m.tf[b] > 0) {
-      ImGui::TextDisabled("Kallstakk");
+      ImGui::TextDisabled("%s", tr("Kallstakk"));
       int lv = m.tf[b];
       for (int j = b - 1; j >= 0 && lv > 0; j--) {
         if (m.tf[j] < lv) {
           lv = m.tf[j];
-          std::string s = "  " + progAt(m, j) + ", linje " + std::to_string(m.tl[j] + 1);
+          std::string s = "  " + progAt(m, j) + tr(", linje ") + std::to_string(m.tl[j] + 1);
           ImGui::PushID(j);
           if (ImGui::Selectable(s.c_str())) { for (auto& d : docs) if (d->id == m.td[j]) gotoLine(m.tl[j], d.get()); }
           ImGui::PopID();
@@ -996,13 +997,13 @@ void App::debugger() {
   if (!dbgMsg.empty()) { ImGui::PushStyleColor(ImGuiCol_Text, TH.acc); ImGui::TextWrapped("%s", dbgMsg.c_str()); ImGui::PopStyleColor(); }
   ImGui::Separator();
   // overvåking
-  ImGui::PushFont(fUiB, 0); ImGui::TextUnformatted("Overvåk"); ImGui::PopFont();
-  ImGui::SameLine(); ImGui::TextDisabled("(variabel eller uttrykk, f.eks. #100 eller #1*2+#2)");
+  ImGui::PushFont(fUiB, 0); ImGui::TextUnformatted(tr("Overvåk")); ImGui::PopFont();
+  ImGui::SameLine(); ImGui::TextDisabled("%s", tr("(variabel eller uttrykk, f.eks. #100 eller #1*2+#2)"));
   int del = -1;
   if (ImGui::BeginTable("w", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH)) {
-    ImGui::TableSetupColumn("Uttrykk", ImGuiTableColumnFlags_WidthStretch);
-    ImGui::TableSetupColumn("Verdi", ImGuiTableColumnFlags_WidthFixed, 100 * scale);
-    ImGui::TableSetupColumn("Før", ImGuiTableColumnFlags_WidthFixed, 80 * scale);
+    ImGui::TableSetupColumn(tr("Uttrykk"), ImGuiTableColumnFlags_WidthStretch);
+    ImGui::TableSetupColumn(tr("Verdi"), ImGuiTableColumnFlags_WidthFixed, 100 * scale);
+    ImGui::TableSetupColumn(tr("Før"), ImGuiTableColumnFlags_WidthFixed, 80 * scale);
     ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 26 * scale);
     ImGui::TableHeadersRow();
     for (size_t i = 0; i < O.watches.size(); i++) {
@@ -1030,11 +1031,11 @@ void App::debugger() {
   ImGui::SetNextItemWidth(-70 * scale);
   bool add = ImGui::InputTextWithHint("##wn", "#100", &watchNew, ImGuiInputTextFlags_EnterReturnsTrue);
   ImGui::SameLine();
-  if ((ImGui::Button("Legg til") || add) && !trim(watchNew).empty()) { O.watches.push_back(trim(watchNew)); watchNew.clear(); saveSettings(); }
-  ImGui::TextDisabled("Fortsett (F5) stopper når en overvåket verdi endrer seg.");
+  if ((ImGui::Button(tr("Legg til")) || add) && !trim(watchNew).empty()) { O.watches.push_back(trim(watchNew)); watchNew.clear(); saveSettings(); }
+  ImGui::TextDisabled("%s", tr("Fortsett (F5) stopper når en overvåket verdi endrer seg."));
   ImGui::Separator();
   // vilkår
-  if (ImGui::Checkbox("Stopp når", &O.dbgCondOn)) saveSettings();
+  if (ImGui::Checkbox(tr("Stopp når"), &O.dbgCondOn)) saveSettings();
   ImGui::SameLine();
   ImGui::SetNextItemWidth(-1);
   if (ImGui::InputTextWithHint("##cond", "#1 GT 10 AND #100 EQ 0", &O.dbgCond)) {}
@@ -1042,17 +1043,17 @@ void App::debugger() {
   if (O.dbgCondOn && !trim(O.dbgCond).empty()) { Expr c = compile(O.dbgCond); if (!c.b) ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(TH.err), "%s", c.err.c_str()); }
   ImGui::Separator();
   // kalkulator
-  ImGui::PushFont(fUiB, 0); ImGui::TextUnformatted("Regn ut"); ImGui::PopFont();
+  ImGui::PushFont(fUiB, 0); ImGui::TextUnformatted(tr("Regn ut")); ImGui::PopFont();
   ImGui::SetNextItemWidth(-70 * scale);
   bool go = ImGui::InputTextWithHint("##calc", "SQRT[#1*#1+#2*#2]", &calcQ, ImGuiInputTextFlags_EnterReturnsTrue);
   ImGui::SameLine();
   if (ImGui::Button("=") || go) {
     Expr x = compile(calcQ);
     double v;
-    calcR = !x.b ? x.err : evalAt(x, m, t, v) ? (isNil(v) ? "tom (#0)" : fmt(v, 6)) : "kan ikke regnes ut";
+    calcR = !x.b ? x.err : evalAt(x, m, t, v) ? (isNil(v) ? tr("tom (#0)") : fmt(v, 6)) : tr("kan ikke regnes ut");
   }
   if (!calcR.empty()) { ImGui::PushFont(fMono, 0); ImGui::TextUnformatted(("= " + calcR).c_str()); ImGui::PopFont(); }
-  ImGui::TextDisabled("Verdiene gjelder etter linjen over. Lokale #1–#33 hører til programmet\nsom kjører.");
+  ImGui::TextDisabled("%s", tr("Verdiene gjelder etter linjen over. Lokale #1–#33 hører til programmet\nsom kjører."));
   ImGui::End();
 }
 
@@ -1068,7 +1069,7 @@ void App::insertSnippet(const std::string& text) {
   if (emptyLine) { e.selectRange({line, 0}, {line, (int)d->text.lines[line].size()}); e.insert(t); }
   else { e.setCursor({line, 0}); e.insert(t + "\n"); }
   changed(d);
-  msg("Satt inn kodesnutt");
+  msg(tr("Satt inn kodesnutt"));
 }
 void App::snipMenu() {
   if (!O.snippets.is_array() || O.snippets.empty()) O.snippets = defaultSnippets();
@@ -1079,14 +1080,14 @@ void App::snipMenu() {
     std::string sc = s.value("ctl", "");
     if (!sc.empty() && sc != c) continue;
     any = true;
-    std::string nm = s.value("name", "?");
-    if (ImGui::MenuItem(nm.c_str(), sc.empty() ? "alle" : nullptr)) insertSnippet(s.value("text", ""));
+    std::string nm = tr(s.value("name", "?"));
+    if (ImGui::MenuItem(nm.c_str(), sc.empty() ? tr("alle") : nullptr)) insertSnippet(s.value("text", ""));
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) { ImGui::BeginTooltip(); ImGui::PushFont(fMono, 0); ImGui::TextUnformatted(s.value("text", "").c_str()); ImGui::PopFont(); ImGui::EndTooltip(); }
   }
-  if (!any) ImGui::TextDisabled("Ingen snutter for denne maskinen");
+  if (!any) ImGui::TextDisabled("%s", tr("Ingen snutter for denne maskinen"));
   ImGui::Separator();
-  if (ImGui::MenuItem("Lagre merket kode som snutt …", nullptr, false, ed().hasSel())) openDlg("snip", {{"new", ed().selText()}});
-  if (ImGui::MenuItem("Rediger snutter …")) openDlg("snip");
+  if (ImGui::MenuItem(tr("Lagre merket kode som snutt …"), nullptr, false, ed().hasSel())) openDlg("snip", {{"new", ed().selText()}});
+  if (ImGui::MenuItem(tr("Rediger snutter …"))) openDlg("snip");
 }
 void App::snipDlg() {
   bool open = dlgState.value("_o", true);
@@ -1098,9 +1099,9 @@ void App::snipDlg() {
     if (sel >= 0 && sel < (int)O.snippets.size()) { nm = O.snippets[sel].value("name", ""); ctl = O.snippets[sel].value("ctl", ""); txt = O.snippets[sel].value("text", ""); }
   };
   if (open) {
-    ImGui::OpenPopup("Kodesnutter");
+    ImGui::OpenPopup(tr("Kodesnutter"));
     if (dlgState.contains("new")) {
-      O.snippets.push_back({{"name", "Ny snutt"}, {"ctl", cur() ? cur()->ctl : ""}, {"text", dlgState["new"].get<std::string>()}});
+      O.snippets.push_back({{"name", tr("Ny snutt")}, {"ctl", cur() ? cur()->ctl : ""}, {"text", dlgState["new"].get<std::string>()}});
       sel = (int)O.snippets.size() - 1; saveSettings();
     }
     sel = std::max(0, std::min(sel, (int)O.snippets.size() - 1));
@@ -1108,13 +1109,13 @@ void App::snipDlg() {
   }
   ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
   ImGui::SetNextWindowSize(ImVec2(780 * scale, 520 * scale), ImGuiCond_Appearing);
-  if (!ImGui::BeginPopupModal("Kodesnutter", nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
+  if (!ImGui::BeginPopupModal(tr("Kodesnutter"), nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
   float H = ImGui::GetContentRegionAvail().y - 44 * scale;
   ImGui::BeginChild("l", ImVec2(250 * scale, H), ImGuiChildFlags_Borders);
-  static const std::vector<std::array<std::string, 2>> CN = [] { std::vector<std::array<std::string, 2>> v{{"", "Alle maskiner"}}; for (auto& m : machines()) v.push_back({m.id, m.name}); return v; }();
+  const std::vector<std::array<std::string, 2>> CN = [] { std::vector<std::array<std::string, 2>> v{{"", tr("Alle maskiner")}}; for (auto& m : machines()) v.push_back({m.id, tr(m.name)}); return v; }();
   for (int i = 0; i < (int)O.snippets.size(); i++) {
     std::string c = O.snippets[i].value("ctl", "");
-    std::string lb = O.snippets[i].value("name", "?");
+    std::string lb = tr(O.snippets[i].value("name", "?"));
     for (auto& x : CN) if (c == x[0] && !c.empty()) lb += std::string("  ·  ") + x[1];
     ImGui::PushID(i);
     if (ImGui::Selectable(lb.c_str(), sel == i)) { sel = i; loadSel(); }
@@ -1125,13 +1126,13 @@ void App::snipDlg() {
   ImGui::BeginChild("r", ImVec2(0, H));
   bool ch = false;
   if (sel >= 0 && sel < (int)O.snippets.size()) {
-    ImGui::TextDisabled("Navn"); ImGui::SetNextItemWidth(-1); ch |= ImGui::InputText("##nm", &nm);
-    ImGui::TextDisabled("Maskin");
-    std::string cl = "Alle maskiner";
+    ImGui::TextDisabled("%s", tr("Navn")); ImGui::SetNextItemWidth(-1); ch |= ImGui::InputText("##nm", &nm);
+    ImGui::TextDisabled("%s", tr("Maskin"));
+    std::string cl = tr("Alle maskiner");
     for (auto& x : CN) if (ctl == x[0]) cl = x[1];
     ImGui::SetNextItemWidth(-1);
     if (ImGui::BeginCombo("##c", cl.c_str())) { for (auto& x : CN) if (ImGui::Selectable(x[1].c_str(), ctl == x[0])) { ctl = x[0]; ch = true; } ImGui::EndCombo(); }
-    ImGui::TextDisabled("Kode");
+    ImGui::TextDisabled("%s", tr("Kode"));
     ImGui::PushFont(fMono, 0);
     ch |= ImGui::InputTextMultiline("##t", &txt, ImVec2(-1, ImGui::GetContentRegionAvail().y), ImGuiInputTextFlags_AllowTabInput);
     ImGui::PopFont();
@@ -1139,15 +1140,15 @@ void App::snipDlg() {
     if (ImGui::IsItemDeactivatedAfterEdit()) saveSettings();
   }
   ImGui::EndChild();
-  if (ImGui::Button("Ny")) { O.snippets.push_back({{"name", "Ny snutt"}, {"ctl", cur() ? cur()->ctl : ""}, {"text", ""}}); sel = (int)O.snippets.size() - 1; loadSel(); saveSettings(); }
+  if (ImGui::Button(tr("Ny"))) { O.snippets.push_back({{"name", tr("Ny snutt")}, {"ctl", cur() ? cur()->ctl : ""}, {"text", ""}}); sel = (int)O.snippets.size() - 1; loadSel(); saveSettings(); }
   ImGui::SameLine();
-  if (ImGui::Button("Slett") && sel >= 0 && sel < (int)O.snippets.size()) { O.snippets.erase(O.snippets.begin() + sel); sel = std::max(0, sel - 1); loadSel(); saveSettings(); }
+  if (ImGui::Button(tr("Slett")) && sel >= 0 && sel < (int)O.snippets.size()) { O.snippets.erase(O.snippets.begin() + sel); sel = std::max(0, sel - 1); loadSel(); saveSettings(); }
   ImGui::SameLine();
-  if (ImGui::Button("Sett inn") && sel >= 0 && sel < (int)O.snippets.size()) { saveSettings(); ImGui::CloseCurrentPopup(); dlg.clear(); insertSnippet(txt); ImGui::EndPopup(); return; }
+  if (ImGui::Button(tr("Sett inn")) && sel >= 0 && sel < (int)O.snippets.size()) { saveSettings(); ImGui::CloseCurrentPopup(); dlg.clear(); insertSnippet(txt); ImGui::EndPopup(); return; }
   ImGui::SameLine();
-  if (ImGui::Button("Gjenopprett standard")) { O.snippets = defaultSnippets(); sel = 0; loadSel(); saveSettings(); }
+  if (ImGui::Button(tr("Gjenopprett standard"))) { O.snippets = defaultSnippets(); sel = 0; loadSel(); saveSettings(); }
   ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - 70 * scale);
-  if (ImGui::Button("Lukk", ImVec2(70 * scale, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) { saveSettings(); ImGui::CloseCurrentPopup(); dlg.clear(); }
+  if (ImGui::Button(tr("Lukk"), ImVec2(70 * scale, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) { saveSettings(); ImGui::CloseCurrentPopup(); dlg.clear(); }
   ImGui::EndPopup();
 }
 
@@ -1193,15 +1194,15 @@ void App::histDlg() {
   bool open = dlgState.value("_o", true);
   dlgState["_o"] = false;
   Document* d = cur();
-  if (open) ImGui::OpenPopup("Historikk");
+  if (open) ImGui::OpenPopup(tr("Historikk"));
   ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
   ImGui::SetNextWindowSize(ImVec2(720 * scale, 520 * scale), ImGuiCond_Appearing);
-  if (!ImGui::BeginPopupModal("Historikk", nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
+  if (!ImGui::BeginPopupModal(tr("Historikk"), nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
   auto close = [&] { ImGui::CloseCurrentPopup(); dlg.clear(); };
   std::string dir = histDir(d);
   ImGui::PushTextWrapPos(0);
-  if (dir.empty()) ImGui::TextUnformatted("Programmet er ikke lagret ennå. Historikken starter første gang du lagrer.");
-  else ImGui::TextUnformatted(("Hver lagring av " + d->name + " tas vare på (de siste " + std::to_string(O.histKeep) + "). Er filen endret utenfor editoren, tas den versjonen også vare på før lagring.").c_str());
+  if (dir.empty()) ImGui::TextUnformatted(tr("Programmet er ikke lagret ennå. Historikken starter første gang du lagrer."));
+  else ImGui::TextUnformatted((tr("Hver lagring av ") + d->name + tr(" tas vare på (de siste ") + std::to_string(O.histKeep) + tr("). Er filen endret utenfor editoren, tas den versjonen også vare på før lagring.")).c_str());
   ImGui::PopTextWrapPos();
   static std::string cacheDir; static long long cacheVer = -1; static size_t cacheN = 0;
   struct V { fs::path p; std::string when; int lines = 0; long long bytes = 0; int ch = 0; bool orig = false; };
@@ -1229,9 +1230,9 @@ void App::histDlg() {
   int act2 = -1, what = 0;
   if (ImGui::BeginTable("h", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerH, ImVec2(0, ImGui::GetContentRegionAvail().y - 44 * scale))) {
     ImGui::TableSetupScrollFreeze(0, 1);
-    ImGui::TableSetupColumn("Lagret", ImGuiTableColumnFlags_WidthStretch);
-    ImGui::TableSetupColumn("Linjer", ImGuiTableColumnFlags_WidthFixed, 70 * scale);
-    ImGui::TableSetupColumn("Ulikt nå", ImGuiTableColumnFlags_WidthFixed, 90 * scale);
+    ImGui::TableSetupColumn(tr("Lagret"), ImGuiTableColumnFlags_WidthStretch);
+    ImGui::TableSetupColumn(tr("Linjer"), ImGuiTableColumnFlags_WidthFixed, 70 * scale);
+    ImGui::TableSetupColumn(tr("Ulikt nå"), ImGuiTableColumnFlags_WidthFixed, 90 * scale);
     ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 110 * scale);
     ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 110 * scale);
     ImGui::TableHeadersRow();
@@ -1239,16 +1240,16 @@ void App::histDlg() {
       auto& r = rows[i];
       ImGui::TableNextRow();
       ImGui::PushID(i);
-      ImGui::TableNextColumn(); ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted((r.when + (r.orig ? "  (filen før lagring)" : "")).c_str());
+      ImGui::TableNextColumn(); ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted((r.when + (r.orig ? tr("  (filen før lagring)") : "")).c_str());
       ImGui::TableNextColumn(); ImGui::Text("%s", thousands(r.lines).c_str());
-      ImGui::TableNextColumn(); if (r.ch) ImGui::Text("%d %s", r.ch, r.ch == 1 ? "linje" : "linjer"); else ImGui::TextDisabled("lik");
-      ImGui::TableNextColumn(); if (ImGui::Button("Sammenlign", ImVec2(-1, 0))) { act2 = i; what = 1; }
-      ImGui::TableNextColumn(); if (ImGui::Button("Gjenopprett", ImVec2(-1, 0))) { act2 = i; what = 2; }
+      ImGui::TableNextColumn(); if (r.ch) ImGui::Text("%d %s", r.ch, r.ch == 1 ? tr("linje") : tr("linjer")); else ImGui::TextDisabled("%s", tr("lik"));
+      ImGui::TableNextColumn(); if (ImGui::Button(tr("Sammenlign"), ImVec2(-1, 0))) { act2 = i; what = 1; }
+      ImGui::TableNextColumn(); if (ImGui::Button(tr("Gjenopprett"), ImVec2(-1, 0))) { act2 = i; what = 2; }
       ImGui::PopID();
     }
     ImGui::EndTable();
   }
-  if (rows.empty() && !dir.empty()) ImGui::TextDisabled("Ingen lagrede versjoner ennå.");
+  if (rows.empty() && !dir.empty()) ImGui::TextDisabled("%s", tr("Ingen lagrede versjoner ennå."));
   if (act2 >= 0) {
     std::string t;
     if (files::read(p8(rows[act2].p), t)) {
@@ -1268,20 +1269,20 @@ void App::histDlg() {
         auto ls = splitLines(t);
         d->text.replaceAll(ls, ed().cur);
         changed(d);
-        msg("Gjenopprettet versjonen fra " + rows[act2].when + ". Angre med Ctrl+Z.");
+        msg(tr("Gjenopprettet versjonen fra ") + rows[act2].when + tr(". Angre med Ctrl+Z."));
         close();
       }
     }
   }
-  if (!dir.empty() && ImGui::Button("Åpne mappen")) { std::error_code ec; fs::create_directories(u8p(dir), ec); openExternal(dir); }
+  if (!dir.empty() && ImGui::Button(tr("Åpne mappen"))) { std::error_code ec; fs::create_directories(u8p(dir), ec); openExternal(dir); }
   ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - 70 * scale);
-  if (ImGui::Button("Lukk", ImVec2(70 * scale, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) close();
+  if (ImGui::Button(tr("Lukk"), ImVec2(70 * scale, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) close();
   ImGui::EndPopup();
 }
 
 /* ---------- Jobbinfo ---------- */
 namespace {
-const char* JF[8][2] = {{"kunde", "Kunde"}, {"tegning", "Tegningsnummer"}, {"rev", "Revisjon"}, {"ordre", "Ordre / jobb"}, {"antall", "Antall"}, {"materiale", "Materiale"}, {"programmerer", "Programmerer"}, {"merknad", "Merknad"}};
+const char* JF[8][2] = {{"kunde", N_("Kunde")}, {"tegning", N_("Tegningsnummer")}, {"rev", N_("Revisjon")}, {"ordre", N_("Ordre / jobb")}, {"antall", N_("Antall")}, {"materiale", N_("Materiale")}, {"programmerer", N_("Programmerer")}, {"merknad", N_("Merknad")}};
 }
 void App::loadJobs() {
   if (jobsLoaded) return;
@@ -1299,25 +1300,25 @@ void App::jobDlg() {
   Document* d = cur();
   static json J;
   if (open) {
-    ImGui::OpenPopup("Jobbinfo");
+    ImGui::OpenPopup(tr("Jobbinfo"));
     J = jobs.contains(jobKey(d)) && jobs[jobKey(d)].is_object() ? jobs[jobKey(d)] : json::object();
   }
   ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
   ImGui::SetNextWindowSize(ImVec2(560 * scale, 0), ImGuiCond_Appearing);
-  if (!ImGui::BeginPopupModal("Jobbinfo", nullptr, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize)) return;
+  if (!ImGui::BeginPopupModal(tr("Jobbinfo"), nullptr, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize)) return;
   ImGui::TextDisabled("%s", d->name.c_str());
-  ImGui::TextDisabled("Vises på oppsettarket. Lagres i innstillingene, ikke i NC-filen.");
+  ImGui::TextDisabled("%s", tr("Vises på oppsettarket. Lagres i innstillingene, ikke i NC-filen."));
   ImGui::Spacing();
   for (auto& f : JF) {
     std::string v = J.contains(f[0]) && J[f[0]].is_string() ? J[f[0]].get<std::string>() : "";
     ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted(f[1]);
+    ImGui::TextUnformatted(tr(f[1]));
     ImGui::SameLine(150 * scale);
     ImGui::SetNextItemWidth(380 * scale);
     bool c = std::strcmp(f[0], "merknad") == 0 ? ImGui::InputTextMultiline((std::string("##") + f[0]).c_str(), &v, ImVec2(380 * scale, 70 * scale)) : ImGui::InputText((std::string("##") + f[0]).c_str(), &v);
     if (c) J[f[0]] = v;
   }
-  if (ImGui::Button("Hent fra programmet")) {
+  if (ImGui::Button(tr("Hent fra programmet"))) {
     // tittel (kommentar på O-linjen) som tegningsnummer, og REV
     if (sim && sim->ana && sim->ana->ix && !sim->ana->ix->progs.empty()) {
       std::string t = trim(sim->ana->ix->progs[0].title);
@@ -1329,17 +1330,17 @@ void App::jobDlg() {
       if (!t.empty()) J["tegning"] = t;
     }
   }
-  if (ImGui::IsItemHovered()) ImGui::SetTooltip("Tegningsnummer og revisjon fra kommentaren på O-linjen");
+  if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Tegningsnummer og revisjon fra kommentaren på O-linjen"));
   ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - 160 * scale);
-  if (ImGui::Button("Avbryt", ImVec2(75 * scale, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) { ImGui::CloseCurrentPopup(); dlg.clear(); }
+  if (ImGui::Button(tr("Avbryt"), ImVec2(75 * scale, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape)) { ImGui::CloseCurrentPopup(); dlg.clear(); }
   ImGui::SameLine();
-  if (ImGui::Button("Lagre", ImVec2(75 * scale, 0))) {
+  if (ImGui::Button(tr("Lagre"), ImVec2(75 * scale, 0))) {
     json clean = json::object();
     for (auto& [k, v] : J.items()) if (v.is_string() && !trim(v.get<std::string>()).empty()) clean[k] = v;
     if (clean.empty()) jobs.erase(jobKey(d)); else jobs[jobKey(d)] = clean;
     saveJobs();
     ImGui::CloseCurrentPopup(); dlg.clear();
-    msg("Jobbinfo lagret");
+    msg(tr("Jobbinfo lagret"));
   }
   ImGui::EndPopup();
 }

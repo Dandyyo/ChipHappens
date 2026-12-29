@@ -11,3 +11,5 @@ extern const unsigned char font_icons[];
 extern const unsigned int font_icons_len;
 extern const unsigned char data_json[];
 extern const unsigned int data_json_len;
+extern const unsigned char en_json[];
+extern const unsigned int en_json_len;

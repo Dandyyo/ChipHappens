@@ -3,6 +3,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include "../engine/i18n.h"
 
 namespace calc {
 constexpr double PI = 3.14159265358979323846, RAD = PI / 180;
@@ -35,7 +36,7 @@ inline double mrr(double ap, double ae, double vf) { return ap * ae * vf / 1000;
 
 struct Mat { const char* name; double kc1, mc; };  // skjærekraft ved 1 mm spon og hvor mye den synker
 inline const Mat* mats(int& n) {
-  static const Mat M[] = {{"Stål (ISO P)", 1700, 0.25}, {"Rustfritt (ISO M)", 2000, 0.21}, {"Støpejern (ISO K)", 1100, 0.28}, {"Aluminium (ISO N)", 700, 0.25}, {"Titan (ISO S)", 1400, 0.23}, {"Nikkellegering (ISO S)", 2700, 0.25}};
+  static const Mat M[] = {{N_("Stål (ISO P)"), 1700, 0.25}, {N_("Rustfritt (ISO M)"), 2000, 0.21}, {N_("Støpejern (ISO K)"), 1100, 0.28}, {N_("Aluminium (ISO N)"), 700, 0.25}, {N_("Titan (ISO S)"), 1400, 0.23}, {N_("Nikkellegering (ISO S)"), 2700, 0.25}};
   n = 6;
   return M;
 }

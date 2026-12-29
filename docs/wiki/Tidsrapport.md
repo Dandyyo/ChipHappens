@@ -1,5 +1,7 @@
 # Tidsrapport
 
+**Norsk** · [English](Time-report.md)
+
 **Verktøy og tid → Tidsrapport**
 
 ![Tidsrapport](bilder/tid.png)

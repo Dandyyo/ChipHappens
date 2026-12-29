@@ -1,5 +1,7 @@
 # Makro-feilsøker
 
+**Norsk** · [English](Macro-debugger.md)
+
 **Hjem → Makro-feilsøker** eller <kbd>F11</kbd>
 
 Går gjennom programmet blokk for blokk, inn og ut av underprogrammer, og viser verdiene underveis.

@@ -3,6 +3,7 @@
 
 #include "app.h"
 #include "theme.h"
+#include "../engine/i18n.h"
 
 using namespace nc;
 
@@ -12,7 +13,7 @@ void App::loadUpdate() {
   cutL = cutLoads(*sim->m, *solidRun);
   loadPeaksUpdate();
 }
-static const char* VN[LOAD_N] = {"Sponlykkelse hex", "Spontverrsnitt", "Avvirkning", "Sidesteg ae", "Skjæredybde ap"};
+static const char* VN[LOAD_N] = {N_("Sponlykkelse hex"), N_("Spontverrsnitt"), N_("Avvirkning"), N_("Sidesteg ae"), N_("Skjæredybde ap")};
 static const char* VU[LOAD_N] = {"mm", "mm²", "cm³/min", "mm", "mm"};
 // små tall trenger flere desimaler for å si noe
 static std::string num(double v, int d) { while (d < 5 && v > 0 && v * std::pow(10.0, d) < 10) d++; return fmt(v, d); }
@@ -26,7 +27,7 @@ void App::loadPeaksUpdate() {
     if (loadProbs.size() >= 200) break;
     const Step& s = sim->m->steps[(size_t)p.step];
     Prob q; q.doc = s.doc; q.line = s.line; q.sev = "advarsel"; q.run = true;
-    q.msg = "Topp i belastningen på T" + fmt(s.T) + ": " + VN[O.loadVal] + " " + num(p.val, dec(O.loadVal)) + " " + VU[O.loadVal] + ", vanlig " + num(p.usual, dec(O.loadVal));
+    q.msg = tr("Topp i belastningen på T") + fmt(s.T) + ": " + tr(VN[O.loadVal]) + " " + num(p.val, dec(O.loadVal)) + " " + VU[O.loadVal] + tr(", vanlig ") + num(p.usual, dec(O.loadVal));
     loadProbs.push_back(q);
   }
 }
@@ -35,15 +36,16 @@ void App::loadWindow() {
   if (!loadWin) return;
   ImGui::SetNextWindowSize(ImVec2(820 * scale, 520 * scale), ImGuiCond_FirstUseEver);
   ImGui::SetNextWindowPos(ImVec2(120 * scale, 180 * scale), ImGuiCond_FirstUseEver);
-  if (!ImGui::Begin("Belastning på verktøyet", &loadWin, ImGuiWindowFlags_NoCollapse)) { ImGui::End(); return; }
+  if (!ImGui::Begin(tr("Belastning på verktøyet"), &loadWin, ImGuiWindowFlags_NoCollapse)) { ImGui::End(); return; }
   if (!sim || !sim->m || cutL.size() != sim->m->steps.size() || !solidFresh()) {
-    ImGui::TextWrapped("%s", solidPending ? "Regner ut emnet …" : "Belastningen regnes ut fra det solide emnet. Slå på «Solid emne» og legg inn emnet.");
+    ImGui::TextWrapped("%s", solidPending ? tr("Regner ut emnet …") : tr("Belastningen regnes ut fra det solide emnet. Slå på «Solid emne» og legg inn emnet."));
     ImGui::End(); return;
   }
   const auto& S = sim->m->steps;
   bool ch = false;
   ImGui::SetNextItemWidth(170 * scale);
-  if (ImGui::Combo("##v", &O.loadVal, VN, LOAD_N)) ch = true;
+  const char* vn[LOAD_N]; for (int k = 0; k < LOAD_N; k++) vn[k] = tr(VN[k]);
+  if (ImGui::Combo("##v", &O.loadVal, vn, LOAD_N)) ch = true;
   ImGui::SameLine();
   // verktøy: hele programmet, eller bare ett
   std::vector<int> used; std::set<std::string> seen;
@@ -51,19 +53,19 @@ void App::loadWindow() {
   ImGui::SetNextItemWidth(260 * scale);
   auto tn = [&](int i) { return tnames[(size_t)i] + "  " + toolKindName(tdefs[(size_t)i].kind) + "  " + toolSummary(tdefs[(size_t)i]); };
   if (!loadTool.empty() && !seen.count(loadTool)) loadTool.clear();
-  std::string cn = "Alle verktøy";
+  std::string cn = tr("Alle verktøy");
   for (int i : used) if (toolKey(tnames[(size_t)i], ttexts[(size_t)i]) == loadTool) cn = tn(i);
   if (ImGui::BeginCombo("##t", cn.c_str())) {
-    if (ImGui::Selectable("Alle verktøy", loadTool.empty())) loadTool.clear();
+    if (ImGui::Selectable(tr("Alle verktøy"), loadTool.empty())) loadTool.clear();
     for (int i : used) { ImGui::PushID(i); const std::string k = toolKey(tnames[(size_t)i], ttexts[(size_t)i]); if (ImGui::Selectable(tn(i).c_str(), k == loadTool)) loadTool = k; ImGui::PopID(); }
     ImGui::EndCombo();
   }
   ImGui::SameLine(); ImGui::SetNextItemWidth(130 * scale);
   float pc = (float)(O.loadF * 100);
-  if (ImGui::SliderFloat("##f", &pc, 110, 400, "topp over %.0f %%", ImGuiSliderFlags_AlwaysClamp)) { O.loadF = std::round(pc / 5) * 5 / 100; ch = true; }
-  if (ImGui::IsItemHovered()) ImGui::SetTooltip("Prosent av det vanlige nivået for samme verktøy: medianen over tiden det skjærer");
+  if (ImGui::SliderFloat("##f", &pc, 110, 400, tr("topp over %.0f %%"), ImGuiSliderFlags_AlwaysClamp)) { O.loadF = std::round(pc / 5) * 5 / 100; ch = true; }
+  if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Prosent av det vanlige nivået for samme verktøy: medianen over tiden det skjærer"));
   ImGui::SameLine();
-  if (ImGui::Checkbox("Varsle i Kontroll", &O.ckLoad)) ch = true;
+  if (ImGui::Checkbox(tr("Varsle i Kontroll"), &O.ckLoad)) ch = true;
   if (ch) { loadPeaksUpdate(); saveSettings(); }
   // stegene som vises, i tid
   auto mine = [&](int i) { const int k = S[(size_t)i].ti; return loadTool.empty() || (k >= 0 && k < (int)tnames.size() && toolKey(tnames[(size_t)k], ttexts[(size_t)k]) == loadTool); };
@@ -105,8 +107,8 @@ void App::loadWindow() {
     const int x = (int)(ImGui::GetMousePos().x - o.x - lx);
     if (x >= 0 && x < px && st[(size_t)x] >= 0) {
       const int i = st[(size_t)x]; const CutLoad& c = cutL[(size_t)i]; const Step& s = S[(size_t)i];
-      if (c.in) ImGui::SetTooltip("Linje %d, T%s\nhex %s mm, %s %s mm\nap %s, ae %s mm\nSpontverrsnitt %s mm²\n%s cm³/min", s.line + 1, fmt(s.T).c_str(), fmt(c.hex, 4).c_str(), s.mill || tdefs[(size_t)s.ti].round() ? "fz" : "f", fmt(c.fz, 4).c_str(), fmt(c.ap, 2).c_str(), fmt(c.ae, 2).c_str(), fmt(c.a, 3).c_str(), fmt(c.q, 1).c_str());
-      else ImGui::SetTooltip("Linje %d, T%s\nIkke i inngrep", s.line + 1, fmt(s.T).c_str());
+      if (c.in) ImGui::SetTooltip(tr("Linje %d, T%s\nhex %s mm, %s %s mm\nap %s, ae %s mm\nSpontverrsnitt %s mm²\n%s cm³/min"), s.line + 1, fmt(s.T).c_str(), fmt(c.hex, 4).c_str(), s.mill || tdefs[(size_t)s.ti].round() ? "fz" : "f", fmt(c.fz, 4).c_str(), fmt(c.ap, 2).c_str(), fmt(c.ae, 2).c_str(), fmt(c.a, 3).c_str(), fmt(c.q, 1).c_str());
+      else ImGui::SetTooltip(tr("Linje %d, T%s\nIkke i inngrep"), s.line + 1, fmt(s.T).c_str());
       if (clk) go(i);
     }
   }
@@ -116,11 +118,11 @@ void App::loadWindow() {
   std::sort(R.begin(), R.end(), [](auto* a, auto* b) { return a->val / a->usual > b->val / b->usual; });
   bool est = false;
   for (int i : used) if ((loadTool.empty() || toolKey(tnames[(size_t)i], ttexts[(size_t)i]) == loadTool) && tdefs[(size_t)i].round()) { bool e; toolTeeth(tdefs[(size_t)i], e); est |= e; }
-  ImGui::Text("%d %s. Den svarte linjen er det vanlige nivået for verktøyet.", (int)R.size(), R.size() == 1 ? "topp" : "topper");
-  if (est && O.loadVal < LOAD_Q) { ImGui::PushTextWrapPos(0); ImGui::TextDisabled("Antall skjær er anslått på noen verktøy. Sammenligningen holder, men verdiene i mm gjelder først når antallet er oppgitt under Verktøy."); ImGui::PopTextWrapPos(); }
+  ImGui::Text(tr("%d %s. Den svarte linjen er det vanlige nivået for verktøyet."), (int)R.size(), R.size() == 1 ? tr("topp") : tr("topper"));
+  if (est && O.loadVal < LOAD_Q) { ImGui::PushTextWrapPos(0); ImGui::TextDisabled("%s", tr("Antall skjær er anslått på noen verktøy. Sammenligningen holder, men verdiene i mm gjelder først når antallet er oppgitt under Verktøy.")); ImGui::PopTextWrapPos(); }
   if (ImGui::BeginTable("t", 6, ImGuiTableFlags_ScrollY | ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH, ImVec2(0, ImGui::GetContentRegionAvail().y))) {
     ImGui::TableSetupScrollFreeze(0, 1);
-    for (const char* h : {"Linje", "Verktøy", "Verdi", "Vanlig", "Av vanlig", "ap x ae"}) ImGui::TableSetupColumn(h);
+    for (const char* h : {tr("Linje"), tr("Verktøy"), tr("Verdi"), tr("Vanlig"), tr("Av vanlig"), tr("ap x ae")}) ImGui::TableSetupColumn(h);
     ImGui::TableHeadersRow();
     ImGuiListClipper cl; cl.Begin((int)R.size());
     while (cl.Step()) for (int q = cl.DisplayStart; q < cl.DisplayEnd; q++) {

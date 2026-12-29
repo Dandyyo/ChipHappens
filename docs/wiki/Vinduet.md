@@ -1,5 +1,7 @@
 # Vinduet
 
+**Norsk** · [English](The-window.md)
+
 ![Vinduet med fanen Plott åpen](bilder/plottband.png)
 
 | Del | Innhold |

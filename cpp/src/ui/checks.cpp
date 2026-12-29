@@ -1,5 +1,6 @@
 // Kontroller som trenger verktøymålene: se checks.h
 #include "checks.h"
+#include "../engine/i18n.h"
 
 #include <cmath>
 #include <map>
@@ -32,19 +33,19 @@ std::vector<Prob> spinDirProbs(const Machine& m, const std::vector<ToolDef>& def
     if (s.ti == lastTi && s.dir == lastDir && s.mill == lastMill) continue;  // én melding per verktøy og retning
     lastTi = s.ti; lastDir = s.dir; lastMill = s.mill;
     const ToolDef& d = defs[(size_t)s.ti];
-    const std::string M = s.dir == 3 ? "med klokken (M3)" : "mot klokken (M4)";
+    const std::string M = s.dir == 3 ? tr("med klokken (M3)") : tr("mot klokken (M4)");
     if (d.rot) {
-      if (d.rot != s.dir) add(s, "T" + fmt(s.T) + " går " + M + ", men du har satt at verktøyet skal gå " + (d.rot == 3 ? "med klokken" : "mot klokken"), "feil");
+      if (d.rot != s.dir) add(s, "T" + fmt(s.T) + tr(" går ") + M + tr(", men du har satt at verktøyet skal gå ") + (d.rot == 3 ? tr("med klokken") : tr("mot klokken")), "feil");
       continue;
     }
     if (d.round()) {
       if (!m.md->millKnown && s.mill) continue;
       const bool left = s.ti < (int)texts.size() && leftHand(texts[(size_t)s.ti]);
-      if ((s.dir == 4) != left) add(s, "T" + fmt(s.T) + " (" + toolKindName(d.kind) + ") går " + M + ". " + (left ? "Et venstreskjærende verktøy skal gå mot klokken." : "Et høyreskjærende verktøy skal gå med klokken. Er det venstreskjærende, skriv LH i kommentaren."), "advarsel");
+      if ((s.dir == 4) != left) add(s, "T" + fmt(s.T) + " (" + toolKindName(d.kind) + tr(") går ") + M + ". " + (left ? tr("Et venstreskjærende verktøy skal gå mot klokken.") : tr("Et høyreskjærende verktøy skal gå med klokken. Er det venstreskjærende, skriv LH i kommentaren.")), "advarsel");
     } else if (d.turning()) {
       auto& c = cnt[key(s)];
       const int mine = c[s.dir == 4], other = c[s.dir != 4];
-      if (other > 0 && mine < other) add(s, "T" + fmt(s.T) + " går " + M + " her, men motsatt vei ellers i programmet", "advarsel");
+      if (other > 0 && mine < other) add(s, "T" + fmt(s.T) + tr(" går ") + M + tr(" her, men motsatt vei ellers i programmet"), "advarsel");
     }
   }
   return r;

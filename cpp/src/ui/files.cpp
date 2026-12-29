@@ -1,4 +1,5 @@
 #include "files.h"
+#include "../engine/i18n.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -56,7 +57,7 @@ bool writeAtomic(const std::string& path, const std::string& data, std::string* 
 #endif
   std::string tmp = to + ".tmp-nc";
   FILE* f = fop(tmp, "wb");
-  if (!f) { if (err) *err = "Kan ikke skrive til " + path; return false; }
+  if (!f) { if (err) *err = tr("Kan ikke skrive til ") + path; return false; }
   bool ok = std::fwrite(data.data(), 1, data.size(), f) == data.size();
   ok = std::fflush(f) == 0 && ok;
 #ifdef _WIN32
@@ -66,15 +67,15 @@ bool writeAtomic(const std::string& path, const std::string& data, std::string* 
   if (sync) (void)!::fsync(::fileno(f));  // noen nettverksmapper har ikke fsync
 #endif
   ok = std::fclose(f) == 0 && ok;
-  if (!ok) { if (err) *err = "Disken er full eller skrivebeskyttet"; del(tmp); return false; }
+  if (!ok) { if (err) *err = tr("Disken er full eller skrivebeskyttet"); del(tmp); return false; }
 #ifdef _WIN32
   if (!MoveFileExW(W(tmp).c_str(), W(path).c_str(), MOVEFILE_REPLACE_EXISTING | (sync ? MOVEFILE_WRITE_THROUGH : 0))) {
-    if (err) *err = "Kan ikke erstatte " + path + " (er filen åpen i et annet program?)";
+    if (err) *err = tr("Kan ikke erstatte ") + path + tr(" (er filen åpen i et annet program?)");
     del(tmp);
     return false;
   }
 #else
-  if (std::rename(tmp.c_str(), to.c_str()) != 0) { if (err) *err = "Kan ikke erstatte " + path; del(tmp); return false; }
+  if (std::rename(tmp.c_str(), to.c_str()) != 0) { if (err) *err = tr("Kan ikke erstatte ") + path; del(tmp); return false; }
 #endif
   return true;
 }

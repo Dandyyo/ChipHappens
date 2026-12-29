@@ -1,5 +1,7 @@
 # Innstillinger
 
+**Norsk** · [English](Settings.md)
+
 **Vis → Innstillinger**
 
 ![Innstillinger](bilder/innst.png)
@@ -8,6 +10,7 @@
 
 | Innstilling | Betydning |
 |---|---|
+| Språk / Language | Norsk eller engelsk. Hele programmet bytter når du trykker **Lagre**. NC-programmene dine endres ikke. |
 | Maskin når programmet ikke avslører den | Brukes når maskinen ikke kan finnes ut fra koden |
 | Tall uten desimalpunkt | Om `X100` er 100 mm eller 0,100 mm. Velg det samme som på maskinen. Påvirker plottet, ikke koden. |
 | Hopp over blokker med / | Om linjer med blokkhopp skal kjøres i simuleringen |

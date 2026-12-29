@@ -9,6 +9,7 @@
 #include <stdexcept>
 #include <thread>
 #include <vector>
+#include "../engine/i18n.h"
 
 namespace bg {
 // Bare for testene: arbeid med dette navnet feiler som om minnet var slutt («tråd» er hjelpetrådene i each)
@@ -22,10 +23,10 @@ inline void wake() noexcept { if (auto f = wakeFn.load()) f(); }
 // Tekst til brukeren for unntaket som behandles nå (kalles i en catch). Faste tekster, så den aldri trenger minne selv
 inline const char* reason(const char* name) {
   try { throw; }
-  catch (const std::bad_alloc&) { return "ikke nok minne"; }
-  catch (const std::length_error&) { return "ikke nok minne"; }
-  catch (const std::exception& e) { std::fprintf(stderr, "%s: %s\n", name, e.what()); return "uventet feil"; }
-  catch (...) { return "uventet feil"; }
+  catch (const std::bad_alloc&) { return tr("ikke nok minne"); }
+  catch (const std::length_error&) { return tr("ikke nok minne"); }
+  catch (const std::exception& e) { std::fprintf(stderr, "%s: %s\n", name, e.what()); return tr("uventet feil"); }
+  catch (...) { return tr("uventet feil"); }
 }
 
 // Kjør work i en egen tråd. Går det galt, kalles failed(tekst) i stedet, også når tråden ikke kan startes
@@ -44,7 +45,7 @@ template <class F> void each(unsigned nt, F&& run) {
   std::exception_ptr err;
   std::mutex mu;
   auto safe = [&](unsigned id) {
-    try { if (id) check("tråd"); run(id); } catch (...) { std::lock_guard<std::mutex> g(mu); if (!err) err = std::current_exception(); }
+    try { if (id) check(tr("tråd")); run(id); } catch (...) { std::lock_guard<std::mutex> g(mu); if (!err) err = std::current_exception(); }
   };
   std::vector<std::thread> th;
   unsigned k = 1;

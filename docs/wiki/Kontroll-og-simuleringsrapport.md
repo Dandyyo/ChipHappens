@@ -1,5 +1,7 @@
 # Kontroll og simuleringsrapport
 
+**Norsk** · [English](Checks-and-simulation-report.md)
+
 ## Kontroll
 
 Fanen **Kontroll** i sidepanelet oppdateres mens du skriver. Klikk på et funn for å gå til linjen. Antallet står også i statuslinjen.

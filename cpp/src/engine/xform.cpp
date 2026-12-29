@@ -8,6 +8,7 @@
 
 #include "index.h"
 #include "parse.h"
+#include "i18n.h"
 
 namespace nc {
 namespace {
@@ -109,16 +110,16 @@ void Job::block(const Block& b, bool edit) {
       else if (drillG(g)) t.cyc = g;
   }
   if (b.hasM(98) || b.hasM(198) || b.hasM(97) || b.hasM(99)) macro = true;
-  if (flow) { if (edit && x.kind < Xform::SWAP && !b.st.words.empty()) { bool c = false; for (auto& w : b.st.words) if (std::strchr("XYZUVW", w.L)) c = true; if (c) why = "står sammen med IF, WHILE eller GOTO"; } t.lost(); return; }
+  if (flow) { if (edit && x.kind < Xform::SWAP && !b.st.words.empty()) { bool c = false; for (auto& w : b.st.words) if (std::strchr("XYZUVW", w.L)) c = true; if (c) why = tr("står sammen med IF, WHILE eller GOTO"); } t.lost(); return; }
   if (reset) t.lost();
-  if (macro) { bool c = false; for (auto& w : b.st.words) if (std::strchr("XYZUVW", w.L)) c = true; if (edit && x.kind < Xform::SWAP) why = c ? "makrokall med koordinater" : "underprogram- eller makrokall"; t.lost(); return; }
-  if (cycle) { if (edit && x.kind != Xform::MOVE && x.kind < Xform::SWAP) why = "dreiesyklus: U, W, R og kuttdybde må endres for hånd"; return; }
-  if (dwell) { if (edit && reset && x.kind < Xform::SWAP && (find(b, 'X') || find(b, 'Y') || find(b, 'Z'))) why = "nullpunkt eller koordinatsystem er ikke endret"; return; }
+  if (macro) { bool c = false; for (auto& w : b.st.words) if (std::strchr("XYZUVW", w.L)) c = true; if (edit && x.kind < Xform::SWAP) why = c ? tr("makrokall med koordinater") : tr("underprogram- eller makrokall"); t.lost(); return; }
+  if (cycle) { if (edit && x.kind != Xform::MOVE && x.kind < Xform::SWAP) why = tr("dreiesyklus: U, W, R og kuttdybde må endres for hånd"); return; }
+  if (dwell) { if (edit && reset && x.kind < Xform::SWAP && (find(b, 'X') || find(b, 'Y') || find(b, 'Z'))) why = tr("nullpunkt eller koordinatsystem er ikke endret"); return; }
   if (ref) {
     for (int i = 0; i < 3; i++) if (find(b, AXES[i]) || (t.la && find(b, "UVW"[i]))) t.p[(size_t)i] = NIL;
     if (find(b, 'B')) t.p[4] = NIL;
     if (find(b, 'C')) t.p[5] = NIL;
-    if (edit && (x.kind == Xform::TO_INC || x.kind == Xform::TO_ABS) && !t.la && (find(b, 'X') || find(b, 'Y') || find(b, 'Z')) && !b.hasG(530)) why = "G28/G30/G31 betyr noe annet i G91";
+    if (edit && (x.kind == Xform::TO_INC || x.kind == Xform::TO_ABS) && !t.la && (find(b, 'X') || find(b, 'Y') || find(b, 'Z')) && !b.hasG(530)) why = tr("G28/G30/G31 betyr noe annet i G91");
     return;
   }
   // ny posisjon
@@ -133,8 +134,8 @@ void Job::block(const Block& b, bool edit) {
     } else if (t.la && i < 3) if (auto q = find(b, "UVW"[i])) { any = true; p1[(size_t)i] = p0[(size_t)i] + val(*q); }
   }
   if (edit && x.kind != Xform::SWAP && x.kind != Xform::REMOVE && (any || find(b, 'I') || find(b, 'J') || find(b, 'K') || find(b, 'R') || t.mot == 2 || t.mot == 3)) {
-    if (t.polar) why = "polare koordinater (G16)";
-    else if (t.g12 && x.kind <= Xform::SCALE) why = "polar interpolasjon (G12.1)";
+    if (t.polar) why = tr("polare koordinater (G16)");
+    else if (t.g12 && x.kind <= Xform::SCALE) why = tr("polar interpolasjon (G12.1)");
     else geometry(b, t.cyc ? 0 : t.mot, t.abs, p0, p1);
   }
   if (arcG) preArc = false;
@@ -171,7 +172,7 @@ void Job::geometry(const Block& b, int mot, bool abs, const std::array<double, 6
     }
     case Xform::MIRROR: {
       const int i = x.axis; const double c = x.c[(size_t)i];
-      if (t.cyc && i == da) { why = "borsyklus: dybden kan ikke speiles langs boreaksen"; return; }
+      if (t.cyc && i == da) { why = tr("borsyklus: dybden kan ikke speiles langs boreaksen"); return; }
       if (W[i]) { double q = A ? 2 * c : 0; coord(*W[i], [&](double v) { return q - v; }, [&](const std::string& r) { return n_(q) + "-[" + r + "]"; }); }
       if (U[i]) coord(*U[i], [&](double v) { return -v; }, [&](const std::string& r) { return "0-[" + r + "]"; });
       if (I[i]) coord(*I[i], [&](double v) { return -v; }, [&](const std::string& r) { return "0-[" + r + "]"; });
@@ -180,7 +181,7 @@ void Job::geometry(const Block& b, int mot, bool abs, const std::array<double, 6
     case Xform::SCALE: {
       const double ka = x.k[(size_t)ax[0]], kb = x.k[(size_t)ax[1]];
       const Word* cC = find(b, 'C', true); const Word* cR = find(b, 'R', true);
-      if ((arc || cC || cR) && std::fabs(ka - kb) > 1e-9) { why = "bue eller hjørne med ulik faktor på aksene i planet"; return; }
+      if ((arc || cC || cR) && std::fabs(ka - kb) > 1e-9) { why = tr("bue eller hjørne med ulik faktor på aksene i planet"); return; }
       for (int i = 0; i < 3; i++) {
         const double k = x.k[(size_t)i], c = x.c[(size_t)i];
         if (k == 1) continue;
@@ -201,9 +202,9 @@ void Job::geometry(const Block& b, int mot, bool abs, const std::array<double, 6
       const int pl = x.plane ? x.plane : t.plane;
       const auto q = t.ax(pl); const size_t a = (size_t)q[0], c = (size_t)q[1];
       if (!W[a] && !W[c] && !U[a] && !U[c] && !I[a] && !I[c]) return;
-      if (t.cyc && (q[0] == da || q[1] == da)) { why = "borsyklus: boreaksen ligger i planet som roteres"; return; }
-      if (arc && pl != t.plane) { why = "buen ligger i et annet plan"; return; }
-      for (const Word* w : {W[a], W[c], U[a], U[c], I[a], I[c]}) if (w && !w->hasStatic()) { why = "koordinat med variabel eller uttrykk"; return; }
+      if (t.cyc && (q[0] == da || q[1] == da)) { why = tr("borsyklus: boreaksen ligger i planet som roteres"); return; }
+      if (arc && pl != t.plane) { why = tr("buen ligger i et annet plan"); return; }
+      for (const Word* w : {W[a], W[c], U[a], U[c], I[a], I[c]}) if (w && !w->hasStatic()) { why = tr("koordinat med variabel eller uttrykk"); return; }
       const double cs = std::cos(x.ang * D2R), sn = std::sin(x.ang * D2R), sa = t.xs(q[0]), sb = t.xs(q[1]);
       auto two = [&](const Word* wa, const Word* wb, char La, char Lb, double va, double vb) {
         if (wa) { put(*wa, va); }
@@ -214,13 +215,13 @@ void Job::geometry(const Block& b, int mot, bool abs, const std::array<double, 6
       };
       if (W[a] || W[c] || U[a] || U[c]) {
         const bool inc = !A || U[a] || U[c];
-        if (inc && (W[a] || W[c]) && t.la) { why = "blander absolutte og inkrementelle koordinater"; return; }
+        if (inc && (W[a] || W[c]) && t.la) { why = tr("blander absolutte og inkrementelle koordinater"); return; }
         if (inc) {
           const Word *wa = A ? U[a] : W[a], *wb = A ? U[c] : W[c];
           double da_ = wa ? val(*wa) / sa : 0, db = wb ? val(*wb) / sb : 0;
           two(wa, wb, A ? "UVW"[a] : AXES[a], A ? "UVW"[c] : AXES[c], (da_ * cs - db * sn) * sa, (da_ * sn + db * cs) * sb);
         } else {
-          if (isNil(p1[a]) || isNil(p1[c])) { why = std::string("posisjonen i ") + AXES[isNil(p1[a]) ? a : c] + " er ikke kjent her. Ta med begge aksene i blokken."; return; }
+          if (isNil(p1[a]) || isNil(p1[c])) { why = std::string(tr("posisjonen i ")) + AXES[isNil(p1[a]) ? a : c] + tr(" er ikke kjent her. Ta med begge aksene i blokken."); return; }
           double u = (p1[a] - x.c[a]) / sa, v = (p1[c] - x.c[c]) / sb;
           two(W[a], W[c], AXES[a], AXES[c], x.c[a] + (u * cs - v * sn) * sa, x.c[c] + (u * sn + v * cs) * sb);
         }
@@ -244,10 +245,10 @@ void Job::geometry(const Block& b, int mot, bool abs, const std::array<double, 6
       const size_t a = (size_t)ax[0], c = (size_t)ax[1];
       const bool ijk = I[a] || I[c];
       if (x.kind == Xform::TO_R ? !ijk : (ijk || !Rw)) return;
-      for (const Word* w : {I[a], I[c], Rw}) if (w && !w->hasStatic()) { why = "bue med variabel eller uttrykk"; return; }
+      for (const Word* w : {I[a], I[c], Rw}) if (w && !w->hasStatic()) { why = tr("bue med variabel eller uttrykk"); return; }
       const double sa = t.xs((int)a), sb = t.xs((int)c), dx = (p1[a] - p0[a]) / sa, dy = (p1[c] - p0[c]) / sb, D = std::hypot(dx, dy);
-      if (isNil(D)) { why = "startpunktet for buen er ikke kjent"; return; }
-      if (D < 1e-6) { why = "hel sirkel kan ikke skrives med R"; return; }
+      if (isNil(D)) { why = tr("startpunktet for buen er ikke kjent"); return; }
+      if (D < 1e-6) { why = tr("hel sirkel kan ikke skrives med R"); return; }
       if (x.kind == Xform::TO_R) {
         const double ci = I[a] ? val(*I[a]) : 0, cj = I[c] ? val(*I[c]) : 0, r = std::hypot(ci, cj);
         double w = std::atan2(dy - cj, dx - ci) - std::atan2(-cj, -ci);
@@ -261,7 +262,7 @@ void Job::geometry(const Block& b, int mot, bool abs, const std::array<double, 6
       } else {
         const double r = val(*Rw);
         double h = r * r - D * D / 4;
-        if (h < -0.05 * std::fabs(r)) { why = "radien er mindre enn halve avstanden mellom punktene"; return; }
+        if (h < -0.05 * std::fabs(r)) { why = tr("radien er mindre enn halve avstanden mellom punktene"); return; }
         h = std::sqrt(std::max(0.0, h)) * (((r < 0) != (mot == 2)) ? -1 : 1);
         put(*Rw, std::string(1, "IJK"[a]) + num(dx / 2 - dy / D * h, dp()) + (spaced() ? " " : "") + "IJK"[c] + num(dy / 2 + dx / D * h, dp()));
         R.n++;
@@ -270,13 +271,13 @@ void Job::geometry(const Block& b, int mot, bool abs, const std::array<double, 6
     }
     case Xform::TO_INC: case Xform::TO_ABS: {
       const bool inc = x.kind == Xform::TO_INC;
-      if (t.cyc && !t.la) { why = "borsyklus: R og dybde regnes annerledes i G91"; return; }
+      if (t.cyc && !t.la) { why = tr("borsyklus: R og dybde regnes annerledes i G91"); return; }
       for (int i = 0; i < 6; i++) {
         const Word* w = i < 3 ? (t.la && !inc ? U[i] : W[i]) : t.la ? nullptr : find(b, AXES[i]);
         if (!w || (!t.la && abs != inc)) continue;
         const double v = inc ? p1[(size_t)i] - p0[(size_t)i] : p1[(size_t)i];
-        if (!w->hasStatic()) { why = "koordinat med variabel eller uttrykk"; return; }
-        if (isNil(v)) { why = std::string("posisjonen i ") + AXES[i] + " er ikke kjent her"; return; }
+        if (!w->hasStatic()) { why = tr("koordinat med variabel eller uttrykk"); return; }
+        if (isNil(v)) { why = std::string(tr("posisjonen i ")) + AXES[i] + tr(" er ikke kjent her"); return; }
         double q = v;
         if (i == 5 && inc) { q = std::fmod(std::fmod(v, 360) + 540, 360) - 180; if (q == -180) q = 180; }  // korteste vei rundt
         put(*w, std::string(1, t.la ? (inc ? "UVW"[i] : AXES[i]) : AXES[i]) + num(q, dp()));
@@ -342,7 +343,7 @@ XformRes xform(const std::vector<std::string>& ls, int from, int to, const Xform
     if (now != (want == 90)) J.R.lines.insert(J.R.lines.begin() + to, now ? "G90" : "G91");
   }
   if (x.kind == Xform::MIRROR) {
-    if (J.R.n) J.R.notes.push_back("G2/G3 og G41/G42 er byttet der speilingen snur retningen. C-akse og gjenger er ikke endret.");
+    if (J.R.n) J.R.notes.push_back(tr("G2/G3 og G41/G42 er byttet der speilingen snur retningen. C-akse og gjenger er ikke endret."));
   }
   return std::move(J.R);
 }

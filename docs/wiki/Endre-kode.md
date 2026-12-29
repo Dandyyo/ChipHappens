@@ -1,5 +1,7 @@
 # Endre kode
 
+**Norsk** · [English](Editing-code.md)
+
 Funksjonene ligger under **NC-funksjoner**. Alt kan angres med <kbd>Ctrl</kbd>+<kbd>Z</kbd>.
 
 ## Omnummerere

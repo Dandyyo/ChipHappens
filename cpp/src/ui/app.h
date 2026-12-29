@@ -165,7 +165,7 @@ struct App {
   void waitCheck();
   void syncWait(const std::string& m, int line);
   // innstillinger og økt
-  void loadSettings(); void saveSettings(); void loadSession(); void saveSession();
+  void loadSettings(); void setLang(const std::string& l); void saveSettings(); void loadSession(); void saveSession();
   void msg(const std::string& t, double sec = 5);
   void applyTheme();
   void setSplit(bool on);

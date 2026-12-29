@@ -1,4 +1,5 @@
 #include "index.h"
+#include "i18n.h"
 
 #include <algorithm>
 #include <mutex>
@@ -57,29 +58,29 @@ static IndexP index0(const Doc& doc) {
       if (b.hasG(100)) for (auto& w : b.st.words) if (w.L == 'L' && !w.comma && w.hasStatic() && w.v >= 50) par = true;
       if (b.n >= 0) pr.labels[b.n].push_back(i);
       if (b.doN >= 0) {
-        if (b.doN < 1 || b.doN > dmax) ix.probs.push_back({0, i, "feil", "DO" + std::to_string(b.doN) + ": bare DO1–DO" + std::to_string(dmax) + " er lov"});
-        for (auto& s : st) if (s.d == b.doN) { ix.probs.push_back({0, i, "feil", "DO" + std::to_string(b.doN) + " er nøstet i en annen DO" + std::to_string(b.doN)}); break; }
+        if (b.doN < 1 || b.doN > dmax) ix.probs.push_back({0, i, "feil", "DO" + std::to_string(b.doN) + tr(": bare DO1–DO") + std::to_string(dmax) + tr(" er lov")});
+        for (auto& s : st) if (s.d == b.doN) { ix.probs.push_back({0, i, "feil", "DO" + std::to_string(b.doN) + tr(" er nøstet i en annen DO") + std::to_string(b.doN)}); break; }
         st.push_back({b.doN, i});
       }
       if (b.then && !b.ifb) inl = i;
       else if (inl >= 0 && (b.elseIn || b.endif)) { if (b.elseIn) pr.loops[i] = inl; else inl = -9; continue; }
       else if (!b.empty) inl = -9;
-      if (b.ifb) { fs.push_back({i}); if (!maz) ix.probs.push_back({0, i, "feil", "THEN mangler en setning (IF/ELSE/ENDIF finnes bare på Mazak)"}); }
+      if (b.ifb) { fs.push_back({i}); if (!maz) ix.probs.push_back({0, i, "feil", tr("THEN mangler en setning (IF/ELSE/ENDIF finnes bare på Mazak)")}); }
       if (b.isElse || b.endif) {
-        if (fs.empty()) ix.probs.push_back({0, i, "feil", std::string(b.isElse ? "ELSE" : "ENDIF") + " uten IF"});
+        if (fs.empty()) ix.probs.push_back({0, i, "feil", std::string(b.isElse ? "ELSE" : "ENDIF") + tr(" uten IF")});
         else if (b.isElse) { fs.back().e = i; pr.loops[fs.back().i] = i; }
         else { F t = fs.back(); fs.pop_back(); if (t.e < 0) pr.loops[t.i] = i; else pr.loops[t.e] = i; }
       }
       if (b.endN >= 0) {
         if (st.empty() || st.back().d != b.endN) {
-          std::string m = "END" + std::to_string(b.endN) + " passer ikke med " + (st.empty() ? std::string("noen DO") : "DO" + std::to_string(st.back().d) + " på linje " + std::to_string(st.back().i + 1));
+          std::string m = "END" + std::to_string(b.endN) + tr(" passer ikke med ") + (st.empty() ? std::string(tr("noen DO")) : "DO" + std::to_string(st.back().d) + tr(" på linje ") + std::to_string(st.back().i + 1));
           if (!st.empty()) st.pop_back();
           ix.probs.push_back({0, i, "feil", m});
         } else { D t = st.back(); st.pop_back(); pr.loops[i] = t.i; pr.loops[t.i] = i; }
       }
     }
-    for (auto& t : fs) ix.probs.push_back({0, t.i, "feil", "IF … THEN mangler ENDIF"});
-    for (auto& t : st) ix.probs.push_back({0, t.i, "feil", "DO" + std::to_string(t.d) + " mangler END" + std::to_string(t.d)});
+    for (auto& t : fs) ix.probs.push_back({0, t.i, "feil", tr("IF … THEN mangler ENDIF")});
+    for (auto& t : st) ix.probs.push_back({0, t.i, "feil", "DO" + std::to_string(t.d) + tr(" mangler END") + std::to_string(t.d)});
   }
   return ixp;
 }
@@ -114,7 +115,7 @@ const Prog* progOf(const Index& ix, int line) {
   return nullptr;
 }
 std::string progName(const ProgId& o, const Index& ix) {
-  if (!o.has) return ix.docName.empty() ? "hovedprogram" : ix.docName;
+  if (!o.has) return ix.docName.empty() ? tr("hovedprogram") : ix.docName;
   if (o.str) return "<" + o.s + ">";
   return "O" + pad4(o.n);
 }

@@ -1,5 +1,7 @@
 # Oppsettark
 
+**Norsk** · [English](Setup-sheet.md)
+
 **Verktøy og tid → Oppsettark**
 
 ![Verktøylisten til oppsettarket](bilder/ark.png)

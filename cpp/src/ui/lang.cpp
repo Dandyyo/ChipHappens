@@ -1,5 +1,6 @@
 #include "lang.h"
 #include <map>
+#include "../engine/i18n.h"
 #include "../engine/machines.h"
 using json = nlohmann::json;
 namespace lang {
@@ -15,6 +16,15 @@ static std::string cls(const std::string& t) {
 bool fits(const std::string& t, const std::string& c) {
   const std::string k = cls(t);
   return k.empty() || k == c || k == (nc::machineDef(c).sysA ? "d" : "f");
+}
+void english(const char* text) {
+  const json t = json::parse(text);
+  for (auto& [n, e] : t.items()) i18n::add(n, e.get_ref<const std::string&>());
+  for (int i = 1; i < 7; i++) {  // G54–G59 lages i init()
+    const std::string k = std::to_string(i), v = std::to_string(5201 + i * 20);
+    i18n::add("Nullpunkt " + k, "Work offset " + k);
+    i18n::add("Forskyvning i #" + v + " og videre.", "Offsets in #" + v + " and up.");
+  }
 }
 void init(const json& data) {
   ADR = data["adr"];
@@ -39,8 +49,8 @@ void init(const json& data) {
   for (int i = 54; i < 60; i++) R["G" + std::to_string(i) + ":"] = json{"G" + std::to_string(i), "Nullpunkt " + std::to_string(i - 53), "Forskyvning i #" + std::to_string(5221 + (i - 54) * 20) + " og videre.", ""};
 }
 std::optional<json> code(const std::string& c, const std::string& ctl) {
-  for (const std::string& x : {ctl, std::string(nc::machineDef(ctl).sysA ? "d" : "f"), std::string()}) { auto r = R.find(c + ":" + x); if (r != R.end()) return r->second; }
+  for (const std::string& x : {ctl, std::string(nc::machineDef(ctl).sysA ? "d" : "f"), std::string()}) { auto r = R.find(c + ":" + x); if (r != R.end()) { json e = r->second; for (int i : {1, 2}) e[i] = tr(e[i].get<std::string>()); return e; } }
   return std::nullopt;
 }
-std::string adr(char L) { std::string k(1, L); return ADR.contains(k) ? ADR[k].get<std::string>() : ""; }
+std::string adr(char L) { std::string k(1, L); return ADR.contains(k) ? tr(ADR[k].get<std::string>()) : ""; }
 }

@@ -1,5 +1,7 @@
 # Belastning
 
+**Norsk** · [English](Tool-load.md)
+
 **Verktøy og tid → Belastning**
 
 Viser hvor hardt verktøyet jobber gjennom programmet, og hvor det er topper. Matingen i programmet endres ikke.

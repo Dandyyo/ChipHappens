@@ -1,5 +1,7 @@
 # Sammenligne programmer
 
+**Norsk** · [English](Comparing-programs.md)
+
 ![To revisjoner side om side](../bilder/sammenlign.png)
 
 1. Åpne begge programmene.

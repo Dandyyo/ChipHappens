@@ -1,52 +1,54 @@
-# ChipHappens – bruksanvisning
+# ChipHappens – user manual
 
-ChipHappens er en editor og simulator for NC-programmer til Mazak Integrex (SmoothAi), DMG Mori NTX, Fanuc dreiebenk med C/Y og Mazak QuickTurn. Her står hver funksjon, hvor du finner den, og hvordan du bruker den. Wikien gjelder versjon 2.8.
+**English** · [Norsk](Forsiden.md)
 
-**Ny her?** Begynn med [Kom i gang](Kom-i-gang.md).
+ChipHappens is an editor and simulator for NC programs for Mazak Integrex (SmoothAi), DMG Mori NTX, Fanuc lathes with C/Y and Mazak QuickTurn. Here you find every function, where it is, and how to use it. The wiki applies to version 2.10.
 
-![Hovedvinduet](../bilder/hovedvindu.png)
+**New here?** Start with [Getting started](Getting-started.md).
 
-## Skrive og endre programmer
+![The main window](../bilder/en/hovedvindu.png)
 
-| Funksjon | Bruk den til å |
+## Writing and changing programs
+
+| Function | Use it to |
 |---|---|
-| [Filer, historikk og jobbinfo](Filer-historikk-og-jobbinfo.md) | åpne, lagre og gå tilbake til en tidligere versjon |
-| [Finne fram i programmet](Finne-fram-i-programmet.md) | hoppe til verktøy, N-numre og bokmerker, og søke i alle åpne filer |
-| [Endre kode](Endre-kode.md) | omnummerere, endre mange verdier, flytte, speile, rotere og skalere |
-| [NC-assistent](NC-assistent.md) | få hvert ord på linjen forklart, og endre det i et skjema |
-| [Syklusveiviser](Syklusveiviser.md) | fylle ut eller endre en syklus |
-| [Kodesnutter](Kodesnutter.md) | sette inn kode du bruker ofte |
-| [Oppslag](Oppslag.md) | slå opp G- og M-koder, Macro B og variabler |
-| [Sammenligne programmer](Sammenligne-programmer.md) | se forskjellene mellom to programmer |
+| [Files, history and job info](Files-history-and-job-info.md) | open, save and go back to an earlier version |
+| [Finding your way in the program](Finding-your-way.md) | jump to tools, N numbers and bookmarks, and search all open files |
+| [Editing code](Editing-code.md) | renumber, change many values, move, mirror, rotate and scale |
+| [NC assistant](NC-assistant.md) | have every word on the line explained, and change it in a form |
+| [Cycle wizard](Cycle-wizard.md) | fill in or change a cycle |
+| [Code snippets](Code-snippets.md) | insert code you use often |
+| [Reference](Reference.md) | look up G and M codes, Macro B and variables |
+| [Comparing programs](Comparing-programs.md) | see the differences between two programs |
 
-## Simulere og kontrollere
+## Simulating and checking
 
-| Funksjon | Bruk den til å |
+| Function | Use it to |
 |---|---|
-| [Plott og avspilling](Plott-og-avspilling.md) | se banen, spille av og stoppe der du vil |
-| [Emne og solid simulering](Emne-og-solid-simulering.md) | se materialet bli tatt bort |
-| [Verktøy i simuleringen](Verktøy-i-simuleringen.md) | rette verktøymål og bytte fra katalogen |
-| [Kjoks og bakker](Kjoks-og-bakker.md) | kontrollere at verktøyet går klar av oppspenningen |
-| [Måling](Måling.md) | måle avstand, diameter, vinkel og dybde |
-| [Sammenligne med CAD-modell](Sammenligne-med-CAD-modell.md) | se avviket fra en STEP- eller STL-fil |
-| [Kontroll og simuleringsrapport](Kontroll-og-simuleringsrapport.md) | finne feil før programmet går i maskinen |
-| [Endegrenser](Endegrenser.md) | få feil når en akse går for langt |
-| [Belastning](Belastning.md) | finne topper i sponlykkelse og avvirkning |
-| [Makro-feilsøker](Makro-feilsøker.md) | gå gjennom Macro B linje for linje |
+| [Plot and playback](Plot-and-playback.md) | see the toolpath, play it and stop where you want |
+| [Stock and solid simulation](Stock-and-solid-simulation.md) | see the material being removed |
+| [Tools in the simulation](Tools-in-the-simulation.md) | correct tool dimensions and replace tools from the catalog |
+| [Chuck and jaws](Chuck-and-jaws.md) | check that the tool clears the clamping |
+| [Measuring](Measuring.md) | measure distance, diameter, angle and depth |
+| [Comparing with a CAD model](Comparing-with-a-CAD-model.md) | see the deviation from a STEP or STL file |
+| [Checks and simulation report](Checks-and-simulation-report.md) | find errors before the program goes into the machine |
+| [Axis limits](Axis-limits.md) | get an error when an axis goes too far |
+| [Tool load](Tool-load.md) | find peaks in chip thickness and removal rate |
+| [Macro debugger](Macro-debugger.md) | go through Macro B line by line |
 
-## Regne, planlegge og sende
+## Calculating, planning and sending
 
-| Funksjon | Bruk den til å |
+| Function | Use it to |
 |---|---|
-| [Kalkulator](Kalkulator.md) | regne ut turtall, mating, sponlykkelse og Ra |
-| [Tidsrapport](Tidsrapport.md) | se tid per verktøy, og kalibrere mot maskinen |
-| [To kanaler](To-kanaler.md) | se venting og flaskehals med to revolvere |
-| [Oppsettark](Oppsettark.md) | skrive ut verktøyliste, nullpunkter og tider |
-| [Overføring til maskin](Overføring-til-maskin.md) | sende til nettverksmappe eller minnepinne |
+| [Calculator](Calculator.md) | calculate spindle speed, feed, chip thickness and Ra |
+| [Time report](Time-report.md) | see the time per tool, and calibrate against the machine |
+| [Two channels](Two-channels.md) | see waiting and bottlenecks with two turrets |
+| [Setup sheet](Setup-sheet.md) | print tool list, work offsets and times |
+| [Transfer to machine](Transfer-to-machine.md) | send to a network folder or USB drive |
 
-## Annet
+## Other
 
-[Vinduet](Vinduet.md) · [Innstillinger](Innstillinger.md) · [Hurtigtaster](Hurtigtaster.md) · [Begrensninger](Begrensninger.md)
+[The window](The-window.md) · [Settings](Settings.md) · [Keyboard shortcuts](Keyboard-shortcuts.md) · [Limitations](Limitations.md)
 
 > [!WARNING]
-> Simuleringen erstatter ikke innkjøring på maskinen. Kontroller emne, nullpunkt og verktøy før du kjører.
+> The simulation does not replace a prove-out on the machine. Check stock, work offsets and tools before you run.
