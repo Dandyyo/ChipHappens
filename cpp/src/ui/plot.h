@@ -61,6 +61,7 @@ class Plot {
   const char* meshErr = nullptr;        // hvorfor nettet av emnet ikke kunne lages
   DevStats dev;                         // avviket for nettet som vises
   bool devBusy() const;
+  bool busy() const;  // regnes det på visningen av emnet?
   bool copyMesh(SolidMesh& o) const;    // emnet slik det vises nå
   int solidPos = -1;                    // posisjonen nettet gjelder for
   std::optional<PlotLim> lim;

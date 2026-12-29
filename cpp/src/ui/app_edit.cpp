@@ -125,7 +125,7 @@ void App::xformDlg() {
   }
   ImGui::Separator();
   const std::string ctl = cur()->ctl;
-  const bool la = ctl != "maz";
+  const bool la = machineDef(ctl).sysA;
   auto nf = [&](const char* id, double& v) { ImGui::SetNextItemWidth(120 * scale); ImGui::InputDouble(id, &v, 0, 0, "%.4f"); };
   switch (kind) {
     case Xform::MOVE:

@@ -207,13 +207,17 @@ void App::frameUI() {
   if (!testScript.empty()) runTest();
 }
 
+bool App::idle() {
+  return !pending && !worker.joinable() && changedAt < 0 && !solidPending && !loadJob && !fitJob && !grvJob && !(loadFit && matActive() && cur() && loadFit == cur()->id) && !(O.matSim && O.plot && plot.busy());
+}
+
 /* ---------- Testmodus: skriptede steg med skjermbilder ---------- */
 static std::vector<std::pair<std::string, ImVec4>> gPending;  // skjermbilder som skal tas etter tegning
 static ImGuiKey pendingUp = ImGuiKey_None;
 void App::runTest() {
   // skript: én handling per linje, utført med noen bilders mellomrom
   static std::vector<std::string> steps;
-  static int si = 0, wait = 0;
+  static int si = 0, wait = 0, calm = 0; static double t0 = 0;
   if (steps.empty()) {
     std::string t;
     if (!files::read(testScript, t)) { std::fprintf(stderr, "finner ikke testskript\n"); quit = true; return; }
@@ -266,6 +270,14 @@ void App::runTest() {
     else if (cmd == "pane") act = std::atoi(arg.c_str());
     else if (cmd == "plot") O.plot = arg == "1";
     else if (cmd == "side") O.side = arg == "1";
+    // vent N bilder. «ro» venter til alt i bakgrunnen er ferdig, og er det som skal brukes før en kontroll eller et bilde
+    else if (cmd == "ro") {
+      if (!calm) t0 = ImGui::GetTime();
+      calm = idle() ? calm + 1 : 1;
+      if (ImGui::GetTime() - t0 > 300) { std::fprintf(stderr, "AVVIK ble ikke ferdig på 300 s\n"); calm = 5; }
+      if (calm < 5) { si--; if (!idle()) std::this_thread::sleep_for(std::chrono::milliseconds(5)); return; }
+      calm = 0; continue;
+    }
     else if (cmd == "wait") { wait = std::atoi(arg.c_str()); return; }
     else if (cmd == "time") { if (sim) std::fprintf(stderr, "TID %s %.4f\n", cur()->name.c_str(), sim->m->time); }
     else if (cmd == "probs") { int f = 0; for (auto& p : allProbs()) if (p.sev == "feil") f++; std::fprintf(stderr, "FEIL %d\n", f); }
@@ -329,6 +341,7 @@ void App::runTest() {
     else if (cmd == "posmarks") { posMarksUpdate(); int e = 0; for (auto& q : posMarks) e += q.sev == 0; std::fprintf(stderr, "feilmerker: %zu, %d feil\n", posMarks.size(), e); }
     else if (cmd == "probhas") { bool f = false; for (auto& p : allProbs()) f = f || p.msg.find(arg) != std::string::npos; std::fprintf(stderr, "%s kontroll: %s\n", f ? "OK" : "AVVIK", arg.c_str()); }
     else if (cmd == "quit") { quit = true; return; }
+    else std::fprintf(stderr, "AVVIK ukjent kommando i testskriptet: %s\n", cmd.c_str());
     wait = 3;
     return;
   }
@@ -376,6 +389,7 @@ int main(int argc, char** argv) {
 #else
   for (int i = 1; i < argc; i++) args.push_back(argv[i]);
 #endif
+  bg::wakeFn = [] { glfwPostEmptyEvent(); };
   glfwSetErrorCallback([](int c, const char* d) { std::fprintf(stderr, "GLFW %d: %s\n", c, d); });
   if (!glfwInit()) return 1;
   glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
@@ -461,6 +475,7 @@ int main(int argc, char** argv) {
   app.O.winMax = glfwGetWindowAttrib(win, GLFW_MAXIMIZED);
   if (!app.O.winMax) { glfwGetWindowSize(win, &app.O.winW, &app.O.winH); glfwGetWindowPos(win, &app.O.winX, &app.O.winY); }
   app.shutdown();
+  bg::wakeFn = nullptr;
   ImGui_ImplOpenGL3_Shutdown();
   ImGui_ImplGlfw_Shutdown();
   ImGui::DestroyContext();

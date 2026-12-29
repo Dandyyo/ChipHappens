@@ -48,7 +48,7 @@ struct Job {
   int seenMode = 0;       // G90/G91 som er skrevet i utvalget
   bool preArc = false;    // G2/G3 gjaldt da utvalget startet, og er ikke skrevet på nytt
 
-  explicit Job(const Xform& q) : x(q) { t.la = q.ctl != "maz"; t.maz = !t.la; }
+  explicit Job(const Xform& q) : x(q) { t.la = machineDef(q.ctl).sysA; t.maz = !t.la; }
   double val(const Word& w) const {
     if (!w.hasStatic()) return NIL;
     if (w.dec || x.calc || w.comma) return w.v;

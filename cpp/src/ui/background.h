@@ -15,6 +15,10 @@ namespace bg {
 inline std::atomic<const char*> failIn{nullptr};
 inline void check(const char* name) { const char* f = failIn.load(std::memory_order_relaxed); if (f && !std::strcmp(f, name)) throw std::bad_alloc(); }
 
+// Kalles når noe er ferdig i bakgrunnen, så vinduet tegnes med en gang i stedet for ved neste runde. Settes i main.cpp
+inline std::atomic<void (*)()> wakeFn{nullptr};
+inline void wake() noexcept { if (auto f = wakeFn.load()) f(); }
+
 // Tekst til brukeren for unntaket som behandles nå (kalles i en catch). Faste tekster, så den aldri trenger minne selv
 inline const char* reason(const char* name) {
   try { throw; }
@@ -29,6 +33,7 @@ template <class W, class E> void start(const char* name, W work, E failed) {
   try {
     std::thread([name, work, failed]() mutable {
       try { check(name); work(); } catch (...) { failed(reason(name)); }
+      wake();
     }).detach();
   } catch (...) { failed(reason(name)); }
 }

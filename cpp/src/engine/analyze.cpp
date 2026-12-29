@@ -23,8 +23,9 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs) {
   for (auto& p : ix.probs) { Prob q = p; q.doc = doc.id; A.probs.push_back(q); }
   auto add = [&](const std::string& k, int line, const std::string& title, const std::string& sub = "") { Item it; it.k = k; it.line = line; it.title = title; it.sub = sub; A.items.push_back(it); return &A.items.back(); };
   auto prob = [&](int line, const char* sev, const std::string& msg, int s = -1, int e = -1) { A.probs.push_back({doc.id, line, sev, msg, s, e}); };
-  std::string ctl = ctlOf(doc);
-  auto isG361 = [&](const Block& b) { return ctl == "ntx" && (b.hasG(3610) || b.hasG(3620)); };
+  const std::string ctl = ctlOf(doc);
+  const MachineDef& md = machineDef(ctl);
+  auto isG361 = [&](const Block& b) { return md.g361 && (b.hasG(3610) || b.hasG(3620)); };
   bool atc = false;
   for (auto& b : ix.bl) if (isG361(*b) || b->hasM(6)) { atc = true; break; }
   auto cmt = [&](int i) -> std::string {
@@ -91,7 +92,7 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs) {
     for (auto& x : b.st.words) if (x.L == 'T' && !x.comma) Tw.push_back(&x);
     bool g43n = false;
     for (int g : b.G) if (g >= 430 && g < 440) g43n = true;
-    const Word* T = tc || (ctl == "ntx" && g43n) ? nullptr : (Tw.empty() ? nullptr : Tw[0]);
+    const Word* T = tc || (md.g361 && g43n) ? nullptr : (Tw.empty() ? nullptr : Tw[0]);
     if (hasNext && b.hasM(6)) { if (!T) lastT = nextT; hasNext = false; }
     if (T) { lastT = tx(T); tSince = true; }
     bool g6566 = b.hasG(650) || b.hasG(660);
@@ -106,7 +107,7 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs) {
           for (auto& x : q.st.words) if (x.L == 'T' && !x.comma) hasT = true;
           if (q.hasM(6) || isG361(q) || (!atc && hasT)) break;
         }
-        if (!S && !((doc.lathe && q.hasG(500)) || (isMaz(ctl) && q.hasG(920)))) S = q.word('S');
+        if (!S && !((doc.lathe && q.hasG(500)) || (md.mazatrol && q.hasG(920)))) S = q.word('S');
         if (!F) F = q.word('F');
         if (S && F) break;
       }
@@ -114,7 +115,7 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs) {
       const Word *bw = w('B'), *dw = w('D');
       std::string ex = tc ? "B" + (bw ? tx(bw) : std::string("-90")) + (dw && dw->hasStatic() && dw->v ? ", dreieverktøy " + jsNum(dw->v) : std::string(", roterende")) : "";
       std::string nm;
-      if (doc.lathe && !(ctl == "ntx" && atc) && T && T->hasStatic() && T->v >= 100 && !T->dec) nm = "T" + pad4(dll(T->v));
+      if (doc.lathe && !(md.g361 && atc) && T && T->hasStatic() && T->v >= 100 && !T->dec) nm = "T" + pad4(dll(T->v));
       else nm = "T" + lastT;
       if (tc && !tSince) prob(i, "advarsel", "G361 uten T siden forrige skifte: samme verktøy blir stående");
       tSince = false;
@@ -130,14 +131,14 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs) {
       it->tn = doc.lathe && lt >= 100 ? std::floor(lt / 100) : lt;
     }
     for (double m : b.M) if (isWait(m, ctl)) add("wait", i, "M" + jsNum(m), "Ventekode");
-    if (ctl == "qt") for (double m : b.M) for (auto& t : doc.tail) if (t.first == m) add("tail", i, "M" + jsNum(m) + (t.second ? " bakdokke frem" : " bakdokke tilbake"), trim(text));
-    if (ctl == "maz" && b.st.words.size() == 1 && b.st.words[0].L == 'P' && !b.st.words[0].comma && b.G.empty()) add("wait", i, "P" + tx(&b.st.words[0]), "Ventekode");
+    if (md.tail) for (double m : b.M) for (auto& t : doc.tail) if (t.first == m) add("tail", i, "M" + jsNum(m) + (t.second ? " bakdokke frem" : " bakdokke tilbake"), trim(text));
+    if (md.g109 && b.st.words.size() == 1 && b.st.words[0].L == 'P' && !b.st.words[0].comma && b.G.empty()) add("wait", i, "P" + tx(&b.st.words[0]), "Ventekode");
     if (b.hasG(1090)) { auto l = w('L'); add("wait", i, "G109 L" + tx(l), l && l->hasStatic() && l->v == 2 ? "Nedre revolver" : "Øvre verktøyspindel"); }
-    if (isMT(ctl)) {
+    if (md.mt) {
       if (b.hasG(109) && b.st.words.size() > 2) prob(i, "advarsel", "G10.9 må stå alene i blokken");
       for (int g : b.G) if (g >= 681 && g <= 683) add("wcs", i, "G" + jsNum(g / 10.0), trim(text));
     }
-    if (ctl == "ntx") {
+    if (md.g361) {
       if (b.hasG(430)) for (auto& x : b.st.words) if (!x.comma && !hasLetter("GHETBKDN", x.L)) { prob(i, "advarsel", "G43 H må stå alene i blokken på NTX (alarm PS0127)"); break; }
       if (tc) for (auto& x : b.st.words) if (x.L != 'G' && !x.comma && x.hasStatic() && x.v && !x.dec) prob(i, "advarsel", "G361: " + std::string(1, x.L) + jsNum(x.v) + " mangler desimalpunkt");
     }
@@ -191,12 +192,12 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs) {
       if (b.st.go.f < 0 && pr && !pr->labels.count(dll(b.st.go.v))) prob(i, "feil", "GOTO " + jsNum(b.st.go.v) + ": N" + jsNum(b.st.go.v) + " finnes ikke i programmet");
     }
     if (b.whileE >= 0) add("jump", i, "DO" + std::to_string(b.doN), trim(text));
-    bool cy = !isMT(ctl);
+    bool cy = !md.mt;
     if (cy) for (int g : b.G) for (int x : {40, 100, 109, 1090, 3610, 3620, 2700, 2710, 2720, 2730, 2740, 2750, 2760, 430, 434, 681, 682, 920, 650, 660, 700, 710, 720, 730, 740, 750, 760}) if (g == x) cy = false;
     if (cy) for (auto& x : b.st.words) {
       if (x.comma || !x.hasStatic() || x.dec || x.v == 0 || !hasLetter("XYZUVWIJKR", x.L)) continue;
       if (x.L == 'K' && cycK(b)) continue;
-      if (x.L == 'R' && isMaz(ctl) && !b.M.empty()) continue;
+      if (x.L == 'R' && md.mazatrol && !b.M.empty()) continue;
       prob(i, "advarsel", std::string(1, x.L) + jsNum(x.v) + " mangler desimalpunkt – kan bli " + jsNum(x.v / 1000) + " på maskinen", x.s, x.e);
     }
     {  // O brukt for 0: (?<![A-Z])[GMTNXYZ]O(?=[\d.\s]|$)
@@ -227,7 +228,7 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs) {
   }
   std::vector<int> pc;
   for (int i = 0; i < (int)doc.lines.size(); i++) { auto& t = doc.lines[i]; size_t k = 0; while (k < t.size() && (t[k] == ' ' || t[k] == '\t')) k++; if (k < t.size() && t[k] == '%') pc.push_back(i); }
-  if (!isMaz(ctl) && pc.size() == 1) prob(0, "info", "Bare ett %-tegn – filer til styringen har normalt % først og sist");
+  if (!md.mazatrol && pc.size() == 1) prob(0, "info", "Bare ett %-tegn – filer til styringen har normalt % først og sist");
   if (pc.size() >= 2) {
     int e = pc[1];
     for (int j = e + 1; j < (int)doc.lines.size(); j++) {

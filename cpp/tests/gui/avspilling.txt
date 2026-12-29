@@ -1,33 +1,33 @@
 open @INTEGREX@
-wait 12
+ro
 guess
 matsim 1
 view 3D
-wait 25
+ro
 pos 1400
-wait 80
+ro
 plotshot @UT@/t0.png
 pos 1410
-wait 20
+ro
 pos 1500
-wait 20
+ro
 plotshot @UT@/t1.png
 pos 50000
-wait 80
+ro
 plotshot @UT@/t2.png
 pos 1500
-wait 80
+ro
 plotshot @UT@/t3.png
 pos 40700
-wait 80
+ro
 view 4
-wait 20
+ro
 plotshot @UT@/t4.png
 view 3D
 scol 1
-wait 10
+ro
 scol 0
 pos 200
-wait 80
+ro
 plotshot @UT@/t5.png
 quit

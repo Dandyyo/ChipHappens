@@ -247,6 +247,7 @@ struct App {
   struct FitJob { const char* fail = nullptr; std::atomic<float> prog{0}; std::atomic<bool> done{false}; ModelRef r; double score = 0; int doc = 0; };
   struct GrvJob { const char* fail = nullptr; std::atomic<bool> done{false}; const void* sim = nullptr; std::map<std::string, ToolDef> res; std::string txt; int bad = 0; };
   struct LoadJob { const char* fail = nullptr;  /* satt når arbeidet stoppet */ std::atomic<bool> done{false}; std::string path, err; std::shared_ptr<StlModel> m; };
+  bool idle();  // ingenting regnes i bakgrunnen (testene venter på dette)
   std::shared_ptr<LoadJob> loadJob; int loadFit = 0;  // modellen leses i bakgrunnen. loadFit: dokumentet som skal tilpasses etterpå
   std::shared_ptr<GrvJob> grvJob;  // stikkstål fra modellen
   std::shared_ptr<FitJob> fitJob; double fitScore = -1;

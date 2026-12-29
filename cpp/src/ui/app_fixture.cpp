@@ -21,8 +21,7 @@ void App::fixUpdate() {
   for (int i : solidRun->fixEst) add(i, "info", " kan gå inn i kjoksen eller bakkene. Holderen eller platestillingen er anslått, så oppgi målene under Verktøy for en sikker kontroll");
 }
 
-// Standard for maskinen: Integrex i-450H S har 12 tommer hovedkjoks og 10 tommer på andre spindel
-static Chuck chuckFor(int k) { Chuck c; c.setSize(k ? 10 : 12); c.setJaw(0); return c; }
+static Chuck chuckFor(const std::string& ctl, int k) { Chuck c; c.setSize(machineDef(ctl).chuck[k]); c.setJaw(0); return c; }
 void App::chuckToggle() {
   Document* d = cur();
   if (!d->stock) { chuckWin = true; msg("Legg inn emnet først (Plott → Emne)."); return; }
@@ -32,7 +31,7 @@ void App::chuckToggle() {
   else {
     bool has2 = false;
     if (sim && sim->m) for (auto& q : sim->m->steps) if (q.sp == 2) { has2 = true; break; }
-    for (int k = 0; k < (has2 && s.sub ? 2 : 1); k++) { if (!s.chSet) s.ch[k] = chuckFor(k); s.ch[k].on = true; }
+    for (int k = 0; k < (has2 && s.sub ? 2 : 1); k++) { if (!s.chSet) s.ch[k] = chuckFor(d->ctl, k); s.ch[k].on = true; }
     s.chSet = true; chuckWin = true;
   }
   saveSession(); cutUpdate();
@@ -46,7 +45,7 @@ void App::chuckWindow() {
   Document* d = cur();
   if (!d->stock) { ImGui::TextWrapped("Legg inn emnet først."); if (ImGui::Button("Emne …")) openDlg("stock"); ImGui::End(); return; }
   Stock& st = *d->stock;
-  if (!st.chSet) { for (int k = 0; k < 2; k++) st.ch[k] = chuckFor(k); st.chSet = true; }
+  if (!st.chSet) { for (int k = 0; k < 2; k++) st.ch[k] = chuckFor(d->ctl, k); st.chSet = true; }
   bool ch = false;
   static int tab = 0;
   ImGui::RadioButton("Hovedspindel", &tab, 0); ImGui::SameLine(); ImGui::RadioButton("Andre spindel", &tab, 1);

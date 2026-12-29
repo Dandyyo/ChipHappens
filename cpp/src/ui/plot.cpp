@@ -530,6 +530,13 @@ void Plot::pushJob() {
 void Plot::setSolidCol(int c) { if (c == solidCol) return; solidCol = c; pushJob(); }
 void Plot::setModel(std::shared_ptr<const StlModel> s, const ModelRef& r) { model = std::move(s); modelRef = r; if (solidCol == 2) pushJob(); }
 bool Plot::devBusy() const { return job && !meshErr && (job->busy || meshCol != solidCol); }
+bool Plot::busy() const {
+  if (!job || !m) return false;
+  std::lock_guard<std::mutex> g(job->mu);
+  if (job->fail) return false;
+  const int w = pos > 0 ? std::min(pos, (int)m->steps.size()) : (int)m->steps.size();
+  return job->ready || job->busy || job->have != w || job->haveGen != job->gen;
+}
 bool Plot::copyMesh(SolidMesh& o) const {
   if (!solid || !m) return false;
   Solid e = solidAt(*solid, *m, pos > 0 ? pos : (int)m->steps.size());
@@ -617,11 +624,13 @@ void Plot::setSolid(std::shared_ptr<SolidRun> r) {
       for (auto& p : parts) j->out[p.first] = std::move(p.second);
       j->r = (float)cur.rmax; j->z0 = (float)cur.zlo; j->z1 = (float)cur.zhi;
       j->outPos = want; j->outCol = col == 2 && !cmp ? 0 : col; j->dev = dv; j->ready = true; j->fail = nullptr;
+      bg::wake();
       } catch (...) {  // begynn på nytt ved neste stilling; det som var halvferdig, brukes ikke
         const char* why = bg::reason("visning");
         cur = Solid{}; at = -1; ms = SolidMesher{}; whole = true; placed = StlModel{}; pm.reset();
         std::lock_guard<std::mutex> g(j->mu);
         j->out.clear(); j->ready = false; j->fail = why;
+        bg::wake();
       }
     }
   }, [j](const char* why) { std::lock_guard<std::mutex> g(j->mu); j->fail = why; j->busy = false; });

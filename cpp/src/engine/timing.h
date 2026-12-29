@@ -23,7 +23,11 @@ struct TimeCfg {
   double bIndex = 0.8;      // s, klemming/løsning ved B-indeksering
   double extCall = 15;      // s, kall til program som ikke er åpnet (f.eks. probing)
   double factor = 100;      // %, korreksjon på hele tiden (kalibrering)
+  void fix();               // hold verdiene innenfor det modellen tåler (0 i ilgang ville gitt uendelig tid)
 };
+// Alle feltene i TimeCfg. Innstillingene, dialogen og nccli --set følger denne listen
+struct TimeField { const char* key; double TimeCfg::*p; const char* label; const char* fmt; double lo, hi; };
+extern const std::vector<TimeField> TIME_FIELDS;
 
 enum TimeKind : unsigned char { TK_TOOL, TK_SPINDLE, TK_DWELL, TK_MODE, TK_MCODE, TK_BINDEX, TK_CALL, TK_N };
 extern const char* const TIME_KIND_NAMES[TK_N];

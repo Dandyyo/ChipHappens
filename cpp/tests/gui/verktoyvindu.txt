@@ -1,28 +1,28 @@
 open @EKS@/eksempel-ntx.nc
-wait 10
+ro
 guess
 matsim 1
 toolwin
 toolset PINNEFRES D16 R1
-wait 30
+ro
 toolset CNMG 120408
 pos 10
-wait 20
+ro
 section 0
 view 4
 open @EKS@/eksempel-aksel.nc
-wait 10
+ro
 guess
 matsim 1
 comp 1
 toolwin T0303
 toolset MGMN 300
-wait 40
+ro
 toolcat lolli
 wait 6
 matsim 0
 pos 5
-wait 10
+ro
 matsim 1
 dlg stock
 wait 4

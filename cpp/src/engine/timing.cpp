@@ -29,17 +29,19 @@ double axisTime(double d, double vmax, double a) { return trap(std::fabs(d), 0, 
 }  // namespace
 
 Timeline timeline(const Machine* a, int ha, const Machine* b, int hb);
-TimeCfg timeDefaults(const std::string& ctl) {
-  TimeCfg c;
-  if (ctl == "ntx") {  // DMG Mori NTX 1000/2000: anslag
-    c.rapX = 50000; c.rapY = 40000; c.rapZ = 50000; c.rapB = 10800; c.rapC = 36000; c.toolChange = 6; c.turret = 1;
-  } else if (ctl == "qt") {  // Mazak QuickTurn 250MY: anslag
-    c.rapX = 30000; c.rapY = 10000; c.rapZ = 33000; c.rapC = 36000; c.turret = 0.6; c.toolChange = 0.6; c.spAccTurn = 1500; c.spAccMill = 6000;
-  } else if (ctl == "fl") {  // Fanuc dreiebenk med C og Y: anslag
-    c.rapX = 24000; c.rapY = 10000; c.rapZ = 30000; c.rapC = 36000; c.turret = 1.0; c.toolChange = 1.0; c.spAccTurn = 1000; c.spAccMill = 5000;
-  }
-  return c;
-}
+TimeCfg timeDefaults(const std::string& ctl) { return machineDef(ctl).time; }
+const std::vector<TimeField> TIME_FIELDS = {
+    {"rapX", &TimeCfg::rapX, "Ilgang X (mm/min)", "%.0f", 1, 1e6}, {"rapY", &TimeCfg::rapY, "Ilgang Y (mm/min)", "%.0f", 1, 1e6}, {"rapZ", &TimeCfg::rapZ, "Ilgang Z (mm/min)", "%.0f", 1, 1e6},
+    {"rapB", &TimeCfg::rapB, "Ilgang B (grader/min)", "%.0f", 1, 1e6}, {"rapC", &TimeCfg::rapC, "Ilgang C (grader/min)", "%.0f", 1, 1e6},
+    {"accRap", &TimeCfg::accRap, "Akselerasjon ilgang (m/s²)", "%.2f", 0.01, 100}, {"accFeed", &TimeCfg::accFeed, "Akselerasjon mating (m/s²)", "%.2f", 0.01, 100},
+    {"jdev", &TimeCfg::jdev, "Avvik i hjørner (mm)", "%.3f", 0, 10}, {"minBlock", &TimeCfg::minBlock, "Behandlingstid per blokk (ms)", "%.2f", 0, 1000},
+    {"rotFeed", &TimeCfg::rotFeed, "Største fart B/C under mating (grader/min)", "%.0f", 1, 1e6},
+    {"toolChange", &TimeCfg::toolChange, "Verktøyskifte M6 / G361 (s)", "%.1f", 0, 600}, {"turret", &TimeCfg::turret, "Revolverindeksering (s)", "%.2f", 0, 600},
+    {"spAccMill", &TimeCfg::spAccMill, "Fresespindel opp i fart (o/min per s)", "%.0f", 0, 1e6}, {"spAccTurn", &TimeCfg::spAccTurn, "Dreiespindel opp i fart (o/min per s)", "%.0f", 0, 1e6},
+    {"modeChange", &TimeCfg::modeChange, "Modusbytte M200/M202 (s)", "%.2f", 0, 600}, {"mCode", &TimeCfg::mCode, "Andre M-funksjoner (s)", "%.2f", 0, 600},
+    {"bIndex", &TimeCfg::bIndex, "B-indeksering (s)", "%.2f", 0, 600}, {"extCall", &TimeCfg::extCall, "Program som ikke er åpnet (s)", "%.1f", 0, 36000},
+    {"factor", &TimeCfg::factor, "Korreksjon på hele tiden (%)", "%.1f", 10, 500}};
+void TimeCfg::fix() { for (auto& f : TIME_FIELDS) { double& v = this->*f.p; v = v >= f.lo ? std::min(v, f.hi) : f.lo; } }
 
 void Machine::finish() {
   const TimeCfg& c = opt.tm;

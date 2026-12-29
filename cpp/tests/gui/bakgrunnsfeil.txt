@@ -1,5 +1,5 @@
 open @EKS@/eksempel-integrex.eia
-wait 10
+ro
 guess
 matsim 0
 wait 5
@@ -15,15 +15,15 @@ bgcheck
 stl @UT@/bg.stl
 bgfail visning
 pos 40
-wait 60
+ro
 bgcheck Visning av emnet: ikke nok minne
 bgfail
 pos 60
-wait 60
+ro
 bgcheck
 bgfail tråd
 pos 0
-wait 60
+ro
 matsim 0
 wait 5
 matsim 1
@@ -51,12 +51,12 @@ bgfail nett
 matsim 0
 wait 5
 matsim 1
-wait 20
+ro
 bgcheck Visning av emnet: ikke nok minne
 bgfail
 matsim 0
 wait 5
 matsim 1
-wait 20
+ro
 bgcheck
 quit

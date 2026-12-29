@@ -1058,18 +1058,11 @@ void App::debugger() {
 
 /* ---------- Kodesnutter ---------- */
 json App::defaultSnippets() const {
-  return json::array({
-      {{"name", "Sikker start"}, {"ctl", "maz"}, {"text", "G21G90G40G80G49\nG69G18\nG0G53X0.Y0.\nG53Z0."}},
-      {{"name", "Dreieverktøy"}, {"ctl", "maz"}, {"text", "( OPERASJON: DREIING )\nG90G40G80\nT001.01M6\nG0B0.\nG54\nM202\nG97S500M203\nG18\nG0X100.Z5."}},
-      {{"name", "Freseverktøy"}, {"ctl", "maz"}, {"text", "( OPERASJON: FRESING )\nG90G40G80\nT001.01M6\nG54\nM200\nG97S3000M3\nG17\nG0X0.Y0.Z50."}},
-      {{"name", "Parker og avslutt"}, {"ctl", "maz"}, {"text", "M5\nM205\nG0G53X0.Y0.\nG53Z0.\nM30"}},
-      {{"name", "Sikker start"}, {"ctl", "ntx"}, {"text", "G21 G90 G40 G80 G49\nG18\nG53 X0. Y0.\nG53 Z0."}},
-      {{"name", "Parker og avslutt"}, {"ctl", "ntx"}, {"text", "M5\nG53 X0. Y0.\nG53 Z0.\nM30"}},
-      {{"name", "Sikker start"}, {"ctl", "fl"}, {"text", "G21 G40 G80 G97 G99\nG28 U0.\nG28 W0."}},
-      {{"name", "Programslutt"}, {"ctl", "fl"}, {"text", "M5\nM9\nG28 U0.\nG28 W0.\nM30"}},
-      {{"name", "Operasjonskommentar"}, {"ctl", ""}, {"text", "( ------------------------------ )\n( OPERASJON: )\n( ------------------------------ )"}},
-      {{"name", "Valgfri stopp"}, {"ctl", ""}, {"text", "M1"}},
-  });
+  json r = json::array();
+  for (auto& m : machines()) for (auto& [n, t] : m.snippets) r.push_back({{"name", n}, {"ctl", m.id}, {"text", t}});
+  r.push_back({{"name", "Operasjonskommentar"}, {"ctl", ""}, {"text", "( ------------------------------ )\n( OPERASJON: )\n( ------------------------------ )"}});
+  r.push_back({{"name", "Valgfri stopp"}, {"ctl", ""}, {"text", "M1"}});
+  return r;
 }
 void App::insertSnippet(const std::string& text) {
   Document* d = cur();
@@ -1125,7 +1118,7 @@ void App::snipDlg() {
   if (!ImGui::BeginPopupModal("Kodesnutter", nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
   float H = ImGui::GetContentRegionAvail().y - 44 * scale;
   ImGui::BeginChild("l", ImVec2(250 * scale, H), ImGuiChildFlags_Borders);
-  static const char* CN[5][2] = {{"", "Alle maskiner"}, {"maz", "Mazak Integrex"}, {"ntx", "DMG Mori NTX"}, {"fl", "Fanuc dreiebenk"}, {"qt", "Mazak QuickTurn"}};
+  static const std::vector<std::array<std::string, 2>> CN = [] { std::vector<std::array<std::string, 2>> v{{"", "Alle maskiner"}}; for (auto& m : machines()) v.push_back({m.id, m.name}); return v; }();
   for (int i = 0; i < (int)O.snippets.size(); i++) {
     std::string c = O.snippets[i].value("ctl", "");
     std::string lb = O.snippets[i].value("name", "?");
@@ -1144,7 +1137,7 @@ void App::snipDlg() {
     std::string cl = "Alle maskiner";
     for (auto& x : CN) if (ctl == x[0]) cl = x[1];
     ImGui::SetNextItemWidth(-1);
-    if (ImGui::BeginCombo("##c", cl.c_str())) { for (auto& x : CN) if (ImGui::Selectable(x[1], ctl == x[0])) { ctl = x[0]; ch = true; } ImGui::EndCombo(); }
+    if (ImGui::BeginCombo("##c", cl.c_str())) { for (auto& x : CN) if (ImGui::Selectable(x[1].c_str(), ctl == x[0])) { ctl = x[0]; ch = true; } ImGui::EndCombo(); }
     ImGui::TextDisabled("Kode");
     ImGui::PushFont(fMono, 0);
     ch |= ImGui::InputTextMultiline("##t", &txt, ImVec2(-1, ImGui::GetContentRegionAvail().y), ImGuiInputTextFlags_AllowTabInput);

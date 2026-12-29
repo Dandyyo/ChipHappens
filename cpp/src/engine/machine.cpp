@@ -43,7 +43,7 @@ Machine::Machine(const std::vector<const Doc*>& docs, int main, const Opt& o) : 
   for (auto& a : all) if (a->docId == main) ix = a.get();
   if (!ix) { done = true; return; }
   ctl = ix->ctl;
-  maz = isMaz(ctl); itx = ctl == "maz";
+  md = &machineDef(ctl); maz = md->mazatrol;
   {  // bakdokke: M21=frem
     static const std::regex re("M\\s*(\\d+)\\s*=\\s*(\\w+)", std::regex::icase);
     for (std::sregex_iterator it(opt.tail.begin(), opt.tail.end(), re), e; it != e; ++it) {
@@ -51,7 +51,7 @@ Machine::Machine(const std::vector<const Doc*>& docs, int main, const Opt& o) : 
       tail[(int)toLL((*it)[1].str())] = startsWith(w, "frem") || startsWith(w, "fram") || startsWith(w, "inn") || startsWith(w, "på") || startsWith(w, "on");
     }
   }
-  mt = isMT(ctl); tl_ = ctl != "mill"; lathe = tl_ && ctl != "maz"; dia = tl_;
+  mt = md->mt; tl_ = ctl != "mill"; lathe = tl_ && md->sysA; dia = tl_;
   for (auto& b : ix->bl) if (b->hasG(3610) || b->hasG(3620) || b->hasM(6)) { atc = true; break; }
   hm = tl_ ? V3{opt.home[0] ? opt.home[0] : 100, opt.home[1], opt.home[2]} : opt.home;
   mp = hm;
@@ -276,7 +276,7 @@ void Machine::emit(int t, const std::vector<Pt>& list, bool ref, int ln) {
   if (mt) s.hasV = vec(eA, s.v);
   if (s.hasV && !(rot && rot->twp && rot->al)) {
     double b1 = tilt(), b0 = b1;
-    if ((m.len == 434 || m.len == 435) && t > 0 && !isNil(lastRot[1])) b0 = ctl == "ntx" ? 90 + lastRot[1] : lastRot[1];
+    if ((m.len == 434 || m.len == 435) && t > 0 && !isNil(lastRot[1])) b0 = md->b0 + lastRot[1];
     double r1 = tcpFix() ? ang() : eA, r0 = tcpFix() ? r1 : sA;
     if (std::fabs(b1 - b0) > 1e-4 || std::fabs(r1 - r0) > 1e-4) {
       double o = std::floor(r0 / 360) * 360;  // små tall gir full nøyaktighet i float
@@ -293,7 +293,7 @@ void Machine::emit(int t, const std::vector<Pt>& list, bool ref, int ln) {
   lastRot = abc;
   s.tcp = m.len == 434 || m.len == 435;
   s.mill = cm || spinMode == 0;
-  s.dir = spinDir[(size_t)std::max(0, std::min(2, itx ? spinMode : ctl != "ntx" && cm ? 0 : 1))];
+  s.dir = spinDir[(size_t)std::max(0, std::min(2, md->ownSpin() ? spinMode : md->millKnown && cm ? 0 : 1))];
   s.comp = (uint8_t)m.comp; s.plane = (uint8_t)m.plane;
   if (t > 0 && !ref && len > 1e-6 && opt.spinCheck && !opt.legacyTime && !spinRun[0] && !spinRun[1] && !spinRun[2] && !(m.mot == 33 || t == 4))
     warn("Matebevegelse mens ingen spindel går", "advarsel");
@@ -404,9 +404,9 @@ void Machine::warnAt(int ln, int doc, const std::string& msg, const std::string&
 void Machine::checkSpeed(double rpm) {
   const Mod& m = mod;
   const int ln = sLine >= 0 ? sLine : line, dc = sLine >= 0 ? sDoc : top().ix->docId;
-  const int k = std::max(0, std::min(2, cm && !itx ? 0 : spinMode));
+  const int k = std::max(0, std::min(2, cm && !md->ownSpin() ? 0 : spinMode));
   if (m.css == 96) {
-    if (opt.ck.css && !m.smax && k != 0) warnAt(ln, dc, std::string("G96 uten turtallsgrense: sett ") + (itx ? "G92 S…" : "G50 S…") + " først, ellers øker turtallet fritt mot senter", "advarsel");
+    if (opt.ck.css && !m.smax && k != 0) warnAt(ln, dc, std::string("G96 uten turtallsgrense: sett ") + (md->g92S ? "G92 S…" : "G50 S…") + " først, ellers øker turtallet fritt mot senter", "advarsel");
   }
   const double mx = opt.ck.smax[k];
   if (mx > 0 && rpm > mx + 0.5 && (m.css != 96 || m.smax)) {
@@ -491,7 +491,7 @@ void Machine::corner(const V3& next) {
   emit(t, l, false, c.line);
   steps.back().corner = true;
 }
-double Machine::tilt() const { return isNil(abc[1]) ? NIL : (ctl == "ntx" ? 90 + abc[1] : abc[1]); }
+double Machine::tilt() const { return isNil(abc[1]) ? NIL : md->b0 + abc[1]; }
 bool Machine::vec(double a, V3& out) const {
   if (rot && rot->twp && rot->al) { out = {rot->m[0][2], rot->m[1][2], rot->m[2][2]}; return true; }
   double b = tilt();
@@ -747,16 +747,16 @@ void Machine::words(const Block& blk, const std::vector<Word>& ws) {
     call(linksM[x], &loc, 2);
     return;
   }
-  bool g43 = hasG(430) || hasG(440) || hasG(434) || hasG(431) || hasG(435), tc = hasG(3610) || hasG(3620), ntx = ctl == "ntx";
+  bool g43 = hasG(430) || hasG(440) || hasG(434) || hasG(431) || hasG(435), tc = hasG(3610) || hasG(3620), g361 = md->g361;
   double S0 = m.S;
-  if (H('S') && !(lathe && hasG(500)) && !(itx && hasG(920))) { m.S = Wv('S'); sLine = line; sDoc = top().ix->docId; }
+  if (H('S') && !(lathe && hasG(500)) && !(md->g92S && hasG(920))) { m.S = Wv('S'); sLine = line; sDoc = top().ix->docId; }
   if (H('F')) m.F = Wv('F');
   if (H('D') && !tc) m.D = Wv('D');
   if (H('H')) m.H = Wv('H');
   bool m6 = hasM(6);
-  if (!Ts.empty() && !tc && !(ntx && g43)) {
+  if (!Ts.empty() && !tc && !(g361 && g43)) {
     double T = Ts[0];
-    bool split = lathe && T >= 100 && std::fmod(T, 1) == 0 && !(ntx && atc);
+    bool split = lathe && T >= 100 && std::fmod(T, 1) == 0 && !(g361 && atc);
     if (atc || !lathe) pend = split ? std::floor(T / 100) : T;
     else if (split) {
       double t = std::floor(T / 100);
@@ -765,20 +765,14 @@ void Machine::words(const Block& blk, const std::vector<Word>& ws) {
     } else { pend = T; m.T = T; mkTool(T, line, 0); }
   }
   for (int x : M) {
-    if ((x == 303 && ntx) || (x == 901 && itx)) sp = 1;
-    if ((x == 304 && ntx) || (x == 902 && itx)) sp = 2;
+    if (x && x == md->sub1) sp = 1;
+    if (x && x == md->sub2) sp = 2;
     if (tail.count(x)) tin = tail[x];
-    if (itx && (x == 901 || x == 902)) { ci = x == 902 ? 3 : 2; cl = ang(); }
-    bool reset = false;
-    if (tl_) {
-      if (!itx && (x == 3 || x == 4 || (x == 202 && ctl == "qt"))) reset = true;
-      if (ntx && (x == 46 || x == 246 || x == 203 || x == 204)) reset = true;
-      if (itx && (x == 202 || x == 302 || x == 203 || x == 204 || x == 303 || x == 304)) reset = true;
-    }
-    if (reset) cm = false;
+    if (md->uIsC && x && (x == md->sub1 || x == md->sub2)) { ci = x == md->sub2 ? 3 : 2; cl = ang(); }
+    if (md->offC(x)) cm = false;
   }
   if (m6 || tc) {
-    if (tc && ctl != "ntx") warn("G361/G362 hører til NTX. Velg maskintype NTX nederst.", "advarsel");
+    if (tc && !g361) warn("G361/G362 hører til NTX. Velg maskintype NTX nederst.", "advarsel");
     const Word* tv = nullptr;
     for (auto& w : ws) if (w.L == 'T' && !w.comma && w.dyn) { tv = &w; break; }
     if (Ts.empty() && tv) { warn("Verktøynummeret er en variabel uten verdi. Sett startverdi under Makro.", "info", false); pend = 0; }
@@ -790,18 +784,12 @@ void Machine::words(const Block& blk, const std::vector<Word>& ws) {
   }
   for (int x : M) m.M = x;
   for (int x : M) if (isWait(x, ctl)) waitMarks.push_back({(int)steps.size(), head, "M" + std::to_string(x), line, top().ix->docId});
-  if (itx && ws.size() == 1 && ws[0].L == 'P' && !ws[0].comma && H('P') && Wv('P')) waitMarks.push_back({(int)steps.size(), head, "P" + jsNum(Wv('P')), line, top().ix->docId});
+  if (md->g109 && ws.size() == 1 && ws[0].L == 'P' && !ws[0].comma && H('P') && Wv('P')) waitMarks.push_back({(int)steps.size(), head, "P" + jsNum(Wv('P')), line, top().ix->docId});
   // hvilken spindel som går (for kontroll og materialfjerning)
   for (int x : M) {
-    bool mill = itx ? (x == 3 || x == 4) : ctl == "ntx" ? false : (x == 3 || x == 4) && cm;
-    bool turn1 = itx ? (x == 203 || x == 204) : (x == 3 || x == 4) && !cm;
-    bool turn2 = (x == 303 || x == 304) && itx;
-    if (ctl == "ntx" && (x == 3 || x == 4)) turn1 = true;
-    if (mill || turn1 || turn2) spinDir[mill ? 0 : turn1 ? 1 : 2] = (uint8_t)(x % 100);
-    if (mill) { spinMode = 0; spinRun[0] = true; }
-    else if (turn1) { spinMode = 1; spinRun[1] = true; }
-    else if (turn2) { spinMode = 2; spinRun[2] = true; }
-    else if (x == 5) { if (itx) spinRun[0] = false; else { spinRun[0] = spinRun[1] = false; } }
+    const int k = md->spinOf(x, cm);
+    if (k >= 0) { spinDir[(size_t)k] = (uint8_t)(x % 100); spinMode = k; spinRun[(size_t)k] = true; }
+    else if (x == 5) { spinRun[0] = false; if (!md->m5mill) spinRun[1] = false; }
     else if (x == 205) spinRun[1] = false;
     else if (x == 305) spinRun[2] = false;
     else if (x == 30 || x == 2) spinRun = {false, false, false};
@@ -820,15 +808,10 @@ void Machine::words(const Block& blk, const std::vector<Word>& ws) {
       return m.smax ? std::min(r, m.smax) : std::min(r, 4000.0);
     };
     for (int x : M) {
-      bool mill = itx ? (x == 3 || x == 4) : ctl == "ntx" ? false : (x == 3 || x == 4) && cm;
-      bool turn1 = itx ? (x == 203 || x == 204) : (x == 3 || x == 4) && !cm;
-      bool turn2 = (x == 303 || x == 304) && itx;
-      if (ctl == "ntx" && (x == 3 || x == 4)) turn1 = true;
-      if (mill) { spin = 0; target = m.S; }
-      else if (turn1) { spin = 1; target = rpmNow(m.S); }
-      else if (turn2) { spin = 2; target = rpmNow(m.S); }
+      const int on = md->spinOf(x, cm);
+      if (on >= 0) { spin = on; target = on == 0 ? m.S : rpmNow(m.S); }
       else if (x == 5 || x == 205 || x == 305) {
-        int k = x == 5 ? (itx ? 0 : 1) : x == 205 ? 1 : 2;
+        int k = x == 5 ? (md->m5mill ? 0 : 1) : x == 205 ? 1 : 2;
         double acc = k == 0 ? c.spAccMill : c.spAccTurn;
         if (acc > 0 && tstate.rpm[k] > 0) event(TK_SPINDLE, tstate.rpm[k] / acc * 0.6);
         tstate.rpm[k] = 0;
@@ -949,13 +932,13 @@ bool Machine::gcodes(const std::vector<int>& G, double* W, bool* has, bool* dec)
         if (la) { if (H('S')) m.smax = Wv('S'); if (H('X') || H('Z')) one = 920; }
         else { scl.reset(); sync(); }
         break;
-      case 920: if (la) m.mot = 292; else { one = 920; if (itx && H('S')) m.smax = Wv('S'); } break;
+      case 920: if (la) m.mot = 292; else { one = 920; if (md->g92S && H('S')) m.smax = Wv('S'); } break;
       case 921: sh = {0, 0, 0}; sync(); break;
       case 730: case 740: case 760: case 810: case 820: case 830: case 840: case 850: case 860: case 870: case 880: case 890: case 842: case 843:
         if (la && g < 800) { one = g; break; }
         needCyc(); cyc->g = g; break;
       case 750: case 770: case 780: case 790:
-        if (ctl == "maz") { needCyc(); cyc->g = g; } else one = g;
+        if (md->g75bore) { needCyc(); cyc->g = g; } else one = g;
         break;
       case 40: case 100: case 280: case 300: case 310: case 510: case 511: case 520: case 530: case 680: case 710: case 720: one = g; break;
       case 1360: case 1370: case 1400: one = AV; break;
@@ -966,7 +949,7 @@ bool Machine::gcodes(const std::vector<int>& G, double* W, bool* has, bool* dec)
         else {
           V3 n{rot->m[0][2], rot->m[1][2], rot->m[2][2]};
           double th = std::acos(std::max(-1.0, std::min(1.0, n[2]))) * R2D;
-          abc[1] = ctl == "ntx" ? th - 90 : th;
+          abc[1] = th - md->b0;
           if (th > 1e-6) abc[2] = std::atan2(n[1], n[0]) * R2D;
           cl = abc[2]; rot->al = true;
         }
@@ -985,7 +968,7 @@ bool Machine::gcodes(const std::vector<int>& G, double* W, bool* has, bool* dec)
     if (la && H('H') && !noB && !hasG(490)) c = abc[2] + Wv('H');
     double u = NIL;
     bool lcyc = !opt.legacyTime && one >= 700 && one <= 760;  // U er kuttdybde/tillegg i G270–G276, ikke C2-aksen
-    if (ctl == "maz" && H('U') && !lcyc) u = m.abs == 91 ? abc[3] + Wv('U') : Wv('U');
+    if (md->uIsC && H('U') && !lcyc) u = m.abs == 91 ? abc[3] + Wv('U') : Wv('U');
     if (!isNil(c) || !isNil(u)) {
       if (isNil(c)) ci = 3; else if (isNil(u)) ci = 2; else ci = sp == 2 ? 3 : 2;
       if (!cm) { cm = true; cl = ang(); }
@@ -1197,14 +1180,14 @@ bool Machine::drill(double* W, bool* has, bool* dec, std::array<int, 3>*) {
   auto H = [&](char L) { return has[Li(L)]; };
   auto Wv = [&](char L) { return W[Li(L)]; };
   Cyc& c = *cyc;
-  bool ntx = ctl == "ntx", la = lathe || c.g >= 2830;
+  bool la = lathe || c.g >= 2830;
   int g0 = c.g >= 2830 ? c.g - 2000 : c.g;  // ×10
   int gi = g0 / 10;
   bool inc = mod.abs == 91 && !la;
   int d = la ? (gi >= 87 ? 0 : 2) : axes()[2];
   char dk = "XYZ"[d];
   int frac = g0 % 10;
-  int pk = ntx ? (frac > 5 ? 2 : frac > 4 ? 1 : 0) : g0 == 730 ? 1 : (g0 == 830 || (la && g0 == 870)) ? 2 : 0;
+  int pk = md->peckFrac ? (frac > 5 ? 2 : frac > 4 ? 1 : 0) : g0 == 730 ? 1 : (g0 == 830 || (la && g0 == 870)) ? 2 : 0;
   if (isNil(c.init)) c.init = p[d];
   const char* keys = la ? "XYZUVWRCABH" : "XYZUVWRCAB";
   bool anyK = false;
@@ -1242,7 +1225,7 @@ bool Machine::drill(double* W, bool* has, bool* dec, std::array<int, 3>*) {
         if (H('C')) cc = m.abs == 91 && !la ? abc[2] + Wv('C') : Wv('C');
         if (la && H('H')) cc = abc[2] + Wv('H');
         double u = NIL;
-        if (ctl == "maz" && H('U')) u = m.abs == 91 ? abc[3] + Wv('U') : Wv('U');
+        if (md->uIsC && H('U')) u = m.abs == 91 ? abc[3] + Wv('U') : Wv('U');
         if (!isNil(cc) || !isNil(u)) {
           if (isNil(cc)) ci = 3; else if (isNil(u)) ci = 2; else ci = sp == 2 ? 3 : 2;
           if (!cm) { cm = true; cl = ang(); }

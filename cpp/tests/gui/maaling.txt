@@ -1,59 +1,59 @@
 open tests/gui/maal.nc
-wait 12
+ro
 stock 100 60 0
 matsim 1
 view 4
-wait 250
+ro
 click 3D 0 0
-wait 20
+ro
 click YZ 40 -10
-wait 60
+ro
 lineis 13
 click YZ 45 -25
-wait 60
+ro
 lineis 10
 click YZ 50 -45
-wait 60
+ro
 lineis -1
 view XY
-wait 8
+ro
 click XY -3 21
-wait 60
+ro
 lineis 23
 view 4
-wait 8
+ro
 meas 2
 click XY 30 10
-wait 8
+ro
 measis Flaten er plan
 click YZ 25 -3
-wait 8
+ro
 measis Diameter 10
 shot @UT@/c1.png
 click YZ 40 -10
-wait 8
+ro
 measis Diameter 80
 view XY
-wait 8
+ro
 meas 4
 click XY 10 -10
 wait 6
 click XY -3 21
-wait 8
+ro
 measis Dybde 6
 view 4
-wait 8
+ro
 meas 3
 click YZ 40 -10
-wait 8
+ro
 click YZ 42 -20
-wait 8
+ro
 measis 90
 meas 1
 click YZ 40.1 0.1
-wait 8
+ro
 click YZ 45.1 -30.1
-wait 8
+ro
 shot @UT@/c2.png
 measis 30.222
 quit

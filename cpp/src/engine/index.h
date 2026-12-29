@@ -8,14 +8,12 @@
 #include <unordered_set>
 #include <vector>
 
+#include "machines.h"
 #include "parse.h"
 
 namespace nc {
 
-// Maskiner: maz = Mazak Integrex, ntx = DMG Mori NTX, fl = Fanuc dreiebenk C/Y, qt = Mazak QuickTurn C/Y/bakdokke
-// mill/lathe brukes bare av testene (gammel oppførsel)
-inline bool isMaz(const std::string& c) { return c == "maz" || c == "qt"; }
-inline bool isMT(const std::string& c) { return c == "maz" || c == "ntx"; }
+inline bool isMT(const std::string& c) { return machineDef(c).mt; }
 std::string normCtl(const std::string& c);
 
 struct Doc {

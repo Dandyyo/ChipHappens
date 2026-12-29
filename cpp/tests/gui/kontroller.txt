@@ -1,7 +1,7 @@
 open tests/gui/kontroller.nc
-wait 12
+ro
 lim - - - - -100 - -30 120 0 180
-wait 20
+ro
 probhas B 150 er utenfor
 probhas Z -120 er utenfor
 probhas C 200
@@ -10,7 +10,7 @@ probhas fresespindelen
 probhas høyreskjærende
 stock 100 40 0
 matsim 1
-wait 10
+ro
 mark 5
 mark 20
 hopmark 1
@@ -19,12 +19,12 @@ tab prob
 ribbon home
 posmarks
 view 4
-wait 20
+ro
 shot @UT@/a1.png
 sel 13 17
 ribbon nc
 dlg xform
-wait 10
+ro
 shot @UT@/a2.png
 close
 wait 5
