@@ -230,6 +230,8 @@ void App::runTest() {
     else if (cmd == "view") { O.view[cur()->vk()] = arg; plot.layout(arg); plot.refresh(); }
     else if (cmd == "goto") gotoLine(std::atoi(arg.c_str()) - 1);
     else if (cmd == "tab") O.tab = arg;
+    else if (cmd == "refopen") { if (!refOpen.erase(arg)) refOpen.insert(arg); }
+    else if (cmd == "refq") rq = arg;
     else if (cmd == "theme") { O.theme = arg; applyTheme(); }
     else if (cmd == "pos") setT(std::atoi(arg.c_str()), true);
     else if (cmd == "find") { findOpen(); findQ = arg; findGo(1); }
