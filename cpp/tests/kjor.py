@@ -24,6 +24,8 @@ CAD = next((f'{PRIV}/{n}' for n in ('Test.STEP', 'Test.stl') if os.path.exists(f
 N = os.environ.get('N', '12')
 CPU = os.cpu_count() or 2
 GUI_OK = all(shutil.which(x) for x in ('xvfb-run', 'xauth'))
+WINE = next((x for x in ('/usr/lib/wine/wine64', shutil.which('wine64') or '', shutil.which('wine') or '') if x and os.path.exists(x)), None)
+WIN_OK = GUI_OK and WINE and shutil.which('x86_64-w64-mingw32-g++-posix')
 
 
 class Hopp(Exception):
@@ -126,21 +128,28 @@ def lagmappe(n):
     d = f'{UT}/{n}'; shutil.rmtree(d, ignore_errors=True); os.makedirs(d); return d
 
 
-def gui(skript):
+def gui(skript, win=False):
+    """Skript i vinduet: Linux med ASan, eller det ferdige Windows-programmet i Wine."""
     n = os.path.basename(skript)[:-4]
+    logg = ("win-" if win else "gui-") + n
 
     def f():
         s = open(skript).read()
         if not GUI_OK: raise Hopp('mangler xvfb')
         if '@INTEGREX@' in s and not os.path.exists(EIA): raise Hopp('mangler privat program')
-        d = lagmappe('gui-' + n)
+        if win and not WIN_OK: raise Hopp('mangler MinGW eller Wine')
+        d = lagmappe(logg)
         for a, b in {'@INTEGREX@': EIA, '@EKS@': EKS, '@UT@': d, '@STEP@': 'tests/step', '@FUZZ@': f'{UT}/inn'}.items(): s = s.replace(a, b)
         # «=== ny start» deler skriptet i flere kjøringer av programmet med samme innstillinger
         for i, del_ in enumerate(s.split('=== ny start\n')):
             open(f'{d}/{i}.txt', 'w').write(del_)
-            k, u = kjor(['xvfb-run', '-a', '-s', '-screen 0 1600x1000x24', 'build-san/chiphappens', '--test', f'{d}/{i}.txt'], f'gui-{n}-{i}', 1200, XDG_CONFIG_HOME=f'{d}/cfg', ASAN_OPTIONS='detect_leaks=0')
+            x = ['xvfb-run', '-a', '-s', '-screen 0 1600x1000x24 +extension GLX']
+            if win:  # rent miljø: Wine stopper ved start med enkelte variabler satt
+                x = ['env', '-i', 'PATH=/usr/bin:/bin', f'HOME={d}', f'WINEPREFIX={d}/wine', 'USER=test', 'LANG=C.UTF-8', 'WINEDEBUG=-all', 'WINEDLLOVERRIDES=mscoree,mshtml='] + x + [WINE, 'build-win/chiphappens.exe']
+            else: x += ['build-san/chiphappens']
+            k, u = kjor(x + ['--test', f'{d}/{i}.txt'], f'{logg}-{i}', 1200, XDG_CONFIG_HOME=f'{d}/cfg', ASAN_OPTIONS='detect_leaks=0')
             feil = re.findall(r'^.*(?:ERROR: Addr|runtime error|^AVVIK|terminate called|finner ikke|Assertion).*$', u, re.M)
-            if k or feil: return False, f'kode {k}, se {UT}/gui-{n}-{i}.log\n' + '\n'.join(feil[:12] or [u[-1500:]])
+            if k or feil: return False, f'kode {k}, se {UT}/{logg}-{i}.log\n' + '\n'.join(feil[:12] or [u[-1500:]])
         return True, ''
     return f
 
@@ -163,6 +172,7 @@ def alle():
           ('fuzz', 'step-tomme-san', enkel('step', 'tests/step/fasit.txt', san=True, TOM=4))]
     T += [('fuzz', f'fuzz-{i:02d}', fuzz(f'{UT}/inn/f{i:02d}.nc')) for i in range(int(N))]
     T += [('gui', 'gui-' + f[:-4], gui('tests/gui/' + f)) for f in sorted(os.listdir('tests/gui')) if f.endswith('.txt')]
+    T += [('windows', 'win-' + n, gui(f'tests/gui/{n}.txt', True)) for n in ('okt', 'verktoyvindu', 'cad-avvik', 'maaling')]
     return T
 
 
@@ -203,6 +213,9 @@ def main():
         bygg('build-san', [], '-DCMAKE_BUILD_TYPE=None', '-DNC_SAN=ON')
         shutil.rmtree(f'{UT}/inn', ignore_errors=True)
         subprocess.run([sys.executable, 'tests/lag_fuzz.py', EKS, f'{UT}/inn', str(max(12, int(N)))], check=True)
+    if 'windows' in g and WIN_OK:
+        r = subprocess.run(['./build-windows.sh'], capture_output=True, text=True)
+        if r.returncode: print((r.stdout + r.stderr)[-4000:]); print('FEIL: Windows-versjonen ble ikke bygget'); sys.exit(1)
     V.sort(key=lambda x: -gammel.get(x[1], {}).get('s', 30))  # de lengste først
     feil, hopp, t0 = [], 0, time.time()
 

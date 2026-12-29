@@ -11,7 +11,7 @@ Funksjonene ligger under **NC-funksjoner**. Alt kan angres med <kbd>Ctrl</kbd>+<
 
 `GOTO`, `M99 P` og P/Q i G70–G73 rettes automatisk. Beregnede hopp, som `GOTO#1`, må du kontrollere selv.
 
-**Fjern N** tar bort alle N-numre. Den gjør ingenting når programmet bruker N-numre i GOTO eller G70–G73.
+**Fjern N** tar bort alle N-numre. Den gjør ingenting når programmet viser til N-numre i GOTO, M98 H, M99 P eller G70–G73.
 
 ## Endre mange verdier
 
