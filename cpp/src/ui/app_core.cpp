@@ -436,20 +436,24 @@ void App::play() {
   if (tpos >= (int)sim->m->tl.size()) setT(0);
   playing = true; playAcc = 0;
 }
-std::vector<nc::Prob> App::allProbs() {
-  std::vector<nc::Prob> r;
+const std::vector<nc::Prob>& App::allProbs() {
+  std::vector<nc::Prob>& r = probs;
+  if (sim && probFrame == frame && probGen == sim->gen) return r;  // brukes flere steder i hvert bilde
+  r.clear();
   if (!sim) return r;
+  probFrame = frame; probGen = sim->gen;
   std::set<std::pair<int, int>> k;
   for (auto& p : sim->ana->probs) { r.push_back(p); k.insert({p.doc, p.line}); }
   for (auto p : sim->m->probs) {
-    static const std::regex re("^(Linjen kan ikke|GOTO|Finner ikke program|M98)");
-    if (std::regex_search(p.msg, re) && k.count({p.doc, p.line})) continue;
+    bool twice = false;  // meldinger analysen også gir
+    for (const char* t : {"Linjen kan ikke", "GOTO", "Finner ikke program", "M98"}) twice = twice || startsWith(p.msg, t);
+    if (twice && k.count({p.doc, p.line})) continue;
     p.run = true;
     r.push_back(p);
   }
   for (auto& p : toolProbs) r.push_back(p);
-  if (solidSim == sim.get()) for (auto& p : fixProbs) r.push_back(p);
-  if (solidSim == sim.get()) for (auto& p : loadProbs) r.push_back(p);
+  if (solidFresh()) for (auto& p : fixProbs) r.push_back(p);
+  if (solidFresh()) for (auto& p : loadProbs) r.push_back(p);
   auto o = [](const std::string& s) { return s == "feil" ? 0 : s == "advarsel" ? 1 : 2; };
   std::stable_sort(r.begin(), r.end(), [&](auto& a, auto& b) { return o(a.sev) != o(b.sev) ? o(a.sev) < o(b.sev) : a.line < b.line; });
   return r;
@@ -599,11 +603,13 @@ bool findAll(const std::vector<std::string>& L, const std::string& q, bool cs, b
     if (!re) { std::string x; for (char c : pat) { if (std::strchr(".^$|()[]{}*+?\\", c)) x += '\\'; x += c; } pat = x; }
     r = std::regex(pat, cs ? std::regex::ECMAScript : std::regex::ECMAScript | std::regex::icase);
   } catch (...) { err = "Ugyldig uttrykk"; return false; }
+  try {
   for (int l = 0; l < (int)L.size(); l++)
     for (std::sregex_iterator it(L[l].begin(), L[l].end(), r), e; it != e; ++it) {
       if (!it->length(0)) break;
       out.push_back({l, (int)it->position(0), (int)it->length(0)});
     }
+  } catch (const std::regex_error&) { err = "Uttrykket er for tungt å søke med"; out.clear(); return false; }
   return true;
 }
 void App::findGo(int k) {

@@ -366,8 +366,6 @@ void Plot::fit() {
 }
 
 void Plot::ensureFbo(View& v) {
-  static int texW = 0;
-  (void)texW;
   // en tekstur per visning, gjenskapes ved ny størrelse
   GLint cur = 0;
   glGetIntegerv(GL_FRAMEBUFFER_BINDING, &cur);
@@ -548,7 +546,7 @@ void Plot::setSolid(std::shared_ptr<SolidRun> r) {
   if (job) { { std::lock_guard<std::mutex> g(job->mu); job->quit = true; job->stop = true; } job->cv.notify_all(); job.reset(); }
   solid = std::move(r); meshErr = nullptr;
   if (col == 4) colorsDirty = true;
-  fKey = (const void*)1;
+  fKey = (const void*)1; toolKeyGl.clear();
   if (!solid) { sCount = 0; for (auto& b : sBlk) b.n = 0; solidPos = -1; dev = DevStats{}; }  // ellers vises det gamle nettet til det nye er klart
   for (auto& v : vs) v.dirty = true;
   if (!solid || !m || !sProg) return;

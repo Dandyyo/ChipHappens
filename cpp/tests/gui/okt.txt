@@ -1,0 +1,32 @@
+open @EKS@/eksempel-aksel.nc
+ro
+dest Maskin /tmp
+watch #100
+saveas @UT@/okt.nc
+dirtyis 0
+goto 2
+type (ULAGRET)
+dirtyis 1
+ro
+listis 1 1 2
+quit
+=== ny start
+ro
+dirtyis 1
+probs
+listis 1 1 2
+undo
+saveas @UT@/okt.nc
+dirtyis 0
+quit
+=== ny start
+ro
+dirtyis 0
+listis 1 1 2
+rmfile @UT@/okt.nc
+quit
+=== ny start
+wait 5
+msgis okt.nc
+listis 1 1 2
+quit

@@ -167,7 +167,7 @@ void App::editors(float w, float h) {
   }
   int n = O.split ? 2 : 1;
   float pw = (w - (n - 1) * 6 * scale) / n;
-  auto probs = sim ? allProbs() : std::vector<Prob>{};
+  auto& probs = allProbs();
   for (int i = 0; i < n; i++) {
     if (i) ImGui::SameLine(0, 6 * scale);
     Pane& P = panes[i];
@@ -594,7 +594,7 @@ void App::refTab() {
 }
 
 void App::probTab() {
-  auto p = allProbs();
+  auto& p = allProbs();
   if (p.empty()) { ImGui::PushTextWrapPos(0); ImGui::TextDisabled("Ingen feil funnet. Kontrollen dekker syntaks, hopp, løkker, buer og makrokall, men erstatter ikke innkjøring på maskinen."); ImGui::PopTextWrapPos(); return; }
   ImGuiListClipper clip;
   clip.Begin((int)std::min<size_t>(p.size(), 2000));

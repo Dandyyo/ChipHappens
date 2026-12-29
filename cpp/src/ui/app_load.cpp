@@ -36,7 +36,7 @@ void App::loadWindow() {
   ImGui::SetNextWindowSize(ImVec2(820 * scale, 520 * scale), ImGuiCond_FirstUseEver);
   ImGui::SetNextWindowPos(ImVec2(120 * scale, 180 * scale), ImGuiCond_FirstUseEver);
   if (!ImGui::Begin("Belastning på verktøyet", &loadWin, ImGuiWindowFlags_NoCollapse)) { ImGui::End(); return; }
-  if (!sim || !sim->m || cutL.size() != sim->m->steps.size() || solidSim != sim.get()) {
+  if (!sim || !sim->m || cutL.size() != sim->m->steps.size() || !solidFresh()) {
     ImGui::TextWrapped("%s", solidPending ? "Regner ut emnet …" : "Belastningen regnes ut fra det solide emnet. Slå på «Solid emne» og legg inn emnet.");
     ImGui::End(); return;
   }

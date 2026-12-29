@@ -70,7 +70,7 @@ void App::chuckWindow() {
     ch |= r;
     return r;
   };
-  const FixGeo* g = solidRun && solidSim == sim.get() && solidRun->fix[tab].on ? &solidRun->fix[tab] : nullptr;
+  const FixGeo* g = solidRun && solidFresh() && solidRun->fix[tab].on ? &solidRun->fix[tab] : nullptr;
   const double L = tab && solidRun && solidRun->xf.on ? solidRun->xf.L : 0;
   label("Kjoks", nullptr);
   static const int SZ[5] = {8, 10, 12, 15, 0};

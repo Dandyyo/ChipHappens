@@ -83,8 +83,8 @@ void App::searchWindow() {
 void App::posMarksUpdate() {
   if (!sim || !sim->m) { posMarks.clear(); posKey.clear(); return; }
   auto& m = *sim->m;
-  auto P = allProbs();
-  std::string key = std::to_string((uintptr_t)sim.get()) + ":" + std::to_string(P.size()) + ":" + std::to_string(matHits.size()) + ":" + std::to_string(bodyHits.size()) + ":" + std::to_string(toolProbs.size()) + ":" + std::to_string((uintptr_t)solidRun.get());
+  auto& P = allProbs();
+  std::string key = std::to_string(sim->gen) + ":" + std::to_string(P.size()) + ":" + std::to_string(matHits.size()) + ":" + std::to_string(bodyHits.size()) + ":" + std::to_string(toolProbs.size()) + ":" + std::to_string((uintptr_t)solidRun.get());
   if (key == posKey) return;
   posKey = key;
   posMarks.clear();
@@ -96,7 +96,7 @@ void App::posMarksUpdate() {
   auto add = [&](int step, int sev, const char* t) { int k = std::min((int)m.tl.size(), at(step) + 1); if (posMarks.empty() || posMarks.back().t != k || posMarks.back().msg != t) posMarks.push_back({k, sev, t}); };
   for (int s : matHits) add(s, 0, "Ilgang gjennom materialet");
   for (int s : bodyHits) add(s, 0, "Hals eller holder i materialet");
-  if (solidRun && solidSim == sim.get()) for (int s : solidRun->fixHits) add(s, 0, "Verktøyet går inn i kjoks eller bakker");
+  if (solidRun && solidFresh()) for (int s : solidRun->fixHits) add(s, 0, "Verktøyet går inn i kjoks eller bakker");
   int prev = 0;
   for (int i = 0; i < (int)m.steps.size(); i++) { int l = m.steps[(size_t)i].lim; if (l && !prev) add(i, 0, "Utenfor endebegrensningen"); prev = l; }
   std::stable_sort(posMarks.begin(), posMarks.end(), [](const PosMark& a, const PosMark& b) { return a.t < b.t; });

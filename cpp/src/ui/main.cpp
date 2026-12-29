@@ -49,6 +49,7 @@ void App::applyTheme() {
   ImGui::GetStyle().FontSizeBase = 15;
   ImGui::GetStyle().FontScaleMain = scale;
   plot.refresh();
+  if (cmp.on) doDiff();  // fargene på endrede tegn
 }
 
 void App::init(const std::vector<std::string>& args) {
@@ -283,6 +284,13 @@ void App::runTest() {
     else if (cmd == "saveas") { cur()->path = arg; cur()->name = files::baseName(arg); cur()->mtime = -1; save(cur()); }
     else if (cmd == "line") { auto k = arg.find(' '); int l = std::atoi(arg.substr(0, k).c_str()) - 1; std::string want = k == std::string::npos ? "" : arg.substr(k + 1); std::string got = l >= 0 && l < (int)cur()->text.lines.size() ? cur()->text.lines[l] : "<mangler>"; std::fprintf(stderr, "%s linje %d: «%s»\n", got == want ? "OK" : "AVVIK", l + 1, got.c_str()); }
     else if (cmd == "dirty") std::fprintf(stderr, "ENDRET %d\n", (int)cur()->text.dirty());
+    else if (cmd == "dirtyis") std::fprintf(stderr, "%s ulagret er %d\n", (int)cur()->text.dirty() == std::atoi(arg.c_str()) ? "OK" : "AVVIK", (int)cur()->text.dirty());
+    else if (cmd == "listis") {  // antall overvåkninger, maskinmapper og sist brukte
+      const std::string got = std::to_string(O.watches.size()) + " " + std::to_string(O.dests.size()) + " " + std::to_string(O.recent.size());
+      std::fprintf(stderr, "%s lister: %s\n", got == arg ? "OK" : "AVVIK", got.c_str());
+    }
+    else if (cmd == "msgis") std::fprintf(stderr, "%s melding: %s\n", msgText.find(arg) != std::string::npos ? "OK" : "AVVIK", msgText.c_str());
+    else if (cmd == "rmfile") std::remove(arg.c_str());
     else if (cmd == "key") { ed().focused = true; ImGuiKey k = arg == "enter" ? ImGuiKey_Enter : arg == "bs" ? ImGuiKey_Backspace : arg == "del" ? ImGuiKey_Delete : arg == "home" ? ImGuiKey_Home : arg == "end" ? ImGuiKey_End : ImGuiKey_None; ImGui::GetIO().AddKeyEvent(k, true); pendingUp = k; }
     else if (cmd == "ribbon") { O.ribbon = arg; O.ribbonMin = false; }
     else if (cmd == "dest") { auto k = arg.find(' '); Dest d; d.name = arg.substr(0, k); d.dir = arg.substr(k + 1); d.nameMode = 1; d.ext = ".EIA"; O.dests.push_back(d); }

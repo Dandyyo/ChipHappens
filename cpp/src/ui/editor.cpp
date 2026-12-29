@@ -345,14 +345,14 @@ void EditorView::draw(const char* label, ImVec2 size) {
     if (d.curDiff) dl->AddRect(ImVec2(a.x + 1, a.y), ImVec2(b.x - 2, b.y), TH.acc, 0, 0, 1.5f);
     const std::string& s = doc->lines[l];
     // søketreff
-    if (reOk) {
+    if (reOk) try {
       for (std::sregex_iterator it(s.begin(), s.end(), reC), e; it != e; ++it) {
         if (it->length(0) == 0) break;
         int c0 = cellOf(s, (int)it->position(0)), c1 = cellOf(s, (int)(it->position(0) + it->length(0)));
         bool curHit = hasSel() && sa.line == l && sb.line == l && sa.col == (int)it->position(0) && sb.col == (int)(it->position(0) + it->length(0));
         dl->AddRectFilled(ImVec2(org.x + c0 * charW, y + 1), ImVec2(org.x + c1 * charW, y + lh - 1), curHit ? TH.findCur : TH.find, 2);
       }
-    }
+    } catch (const std::regex_error&) { reOk = false; }
     for (auto& c : chars) if (c.line == l) {
       int c0 = cellOf(s, c.c0), c1 = cellOf(s, c.c1);
       dl->AddRectFilled(ImVec2(org.x + c0 * charW, y + 1), ImVec2(org.x + std::max(c1, c0 + 1) * charW, y + lh - 1), c.col, 2);

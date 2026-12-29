@@ -97,7 +97,7 @@ void App::cutUpdate() {
     }
     return;
   }
-  json k = {(uintptr_t)sim.get(), O.matSim, O.showComp, toolsRev, O.solidFine};
+  json k = {sim->gen, O.matSim, O.showComp, toolsRev, O.solidFine};
   if (d->stock) { auto& s = *d->stock; k.push_back({s.on, s.cyl, s.d, s.id, s.l, s.z, s.x0, s.x1, s.y0, s.y1, s.z0, s.z1, s.sub, s.subL, s.subC, s.subMir});
     for (auto& c : s.ch) if (c.on) k.push_back({c.od, c.h, c.bore, c.jl, c.jw, c.jh, c.n, c.ang, c.grip, std::isnan(c.z) ? 1e99 : c.z, std::isnan(c.d) ? 1e99 : c.d}); else k.push_back(0); }
   std::string key = k.dump();
@@ -117,7 +117,7 @@ void App::cutUpdate() {
   solidPending.reset();
   // ved endring av verktøy vises det gamle emnet til det nye er klart
   bool want = O.matSim && d->stock && d->stock->on;
-  if (!want || !solidRun || solidSim != sim.get()) { solidRun.reset(); fixProbs.clear(); cutL.clear(); loadPk.clear(); loadProbs.clear(); matHits.clear(); bodyHits.clear(); loads.clear(); matMs = 0; plot.setSolid(nullptr); }
+  if (!want || !solidRun || !solidFresh()) { solidRun.reset(); fixProbs.clear(); cutL.clear(); loadPk.clear(); loadProbs.clear(); matHits.clear(); bodyHits.clear(); loads.clear(); matMs = 0; plot.setSolid(nullptr); }
   for (auto& v : plot.vs) v.dirty = true;
   if (!O.matSim || !d->stock || !d->stock->on) return;
   auto run = std::make_shared<SolidRun>();
@@ -132,7 +132,7 @@ void App::cutUpdate() {
     else run->start.initBox(st.x0, st.x1, st.y0, st.y1, st.z0, st.z1, O.solidFine);
   } catch (const std::exception&) { solidFail(bg::reason("emne")); return; }
   if (!run->start.ok) { solidRun.reset(); matHits.clear(); bodyHits.clear(); plot.setSolid(nullptr); return; }
-  solidPending = run; solidSim = sim.get();
+  solidPending = run; solidGen = sim->gen;
   auto s = sim;
   bg::start("emne", [s, run] { runSolid(*run, *s->m); }, [run](const char* why) { run->err = why; run->done = true; });
 }
@@ -224,7 +224,7 @@ void App::toolWindow() {
   if (!sel) { sel = &rows[0]; toolSel = sel->key; }
   auto shapesOf = [&](const std::string& key) {
     std::vector<const TurnShape*> v;
-    if (solidRun && solidSim == sim.get()) for (auto& s : solidRun->shapes) if (s.tool >= 0 && s.tool < (int)tdefs.size() && toolKey(tnames[s.tool], ttexts[s.tool]) == key) v.push_back(&s);
+    if (solidRun && solidFresh()) for (auto& s : solidRun->shapes) if (s.tool >= 0 && s.tool < (int)tdefs.size() && toolKey(tnames[s.tool], ttexts[s.tool]) == key) v.push_back(&s);
     return v;
   };
   bool ch = false;
@@ -432,7 +432,7 @@ void App::toolWindow() {
   }
   float reach = 0;  // høyeste materiale over spissen innenfor holderen
   int est = 0;
-  if (solidRun && solidSim == sim.get()) {
+  if (solidRun && solidFresh()) {
     for (size_t i = 0; i < solidRun->reach.size() && i < tdefs.size(); i++) if (toolKey(tnames[i], ttexts[i]) == key) reach = std::max(reach, solidRun->reach[i]);
     for (int i : solidRun->estHits) if (i < (int)m.steps.size() && m.steps[i].ti >= 0 && m.steps[i].ti < (int)tdefs.size() && toolKey(tnames[m.steps[i].ti], ttexts[m.steps[i].ti]) == key) { est = m.steps[i].line + 1; break; }
   }
@@ -593,7 +593,7 @@ void App::modelUpdate() {
     }
   }
   if (loadJob && loadJob->done) {
-    modelRaw = loadJob->m; modelErr = loadJob->fail ? std::string("Modellen kunne ikke leses: ") + loadJob->fail + "." : loadJob->err;
+    modelRaw = loadJob->m; modelRev++; modelErr = loadJob->fail ? std::string("Modellen kunne ikke leses: ") + loadJob->fail + "." : loadJob->err;
     loadJob.reset();
     if (modelRaw && modelRaw->step && d && d->model) d->model->inch = false;
     if (!modelRaw && d && loadFit == d->id) loadFit = 0;
@@ -601,10 +601,10 @@ void App::modelUpdate() {
   // nyåpnet modell: vis avviket og finn plasseringen så snart emnet er klart
   if (loadFit && modelRaw && !loadJob && d && d == cur() && loadFit == d->id) {
     if (plot.solidCol != 2) setSolidCol(2);
-    if (matActive() && !solidPending && !fitJob && solidSim == sim.get()) { loadFit = 0; startFit(); }
+    if (matActive() && !solidPending && !fitJob && solidFresh()) { loadFit = 0; startFit(); }
   }
   std::string k;
-  if (modelRaw && d && d->model) { auto& r = *d->model; k = json{(uintptr_t)modelRaw.get(), r.axis, r.c, r.x, r.y, r.z, r.inch, r.tol}.dump(); }
+  if (modelRaw && d && d->model) { auto& r = *d->model; k = json{modelRev, r.axis, r.c, r.x, r.y, r.z, r.inch, r.tol}.dump(); }
   if (k != modelKey) { modelKey = k; plot.setModel(modelRaw, d && d->model ? *d->model : ModelRef{}); }
 }
 void App::startFit() {
