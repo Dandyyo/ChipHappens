@@ -1,5 +1,7 @@
 # Finne fram i programmet
 
+**Norsk** · [English](Finding-your-way.md)
+
 ## Navigator
 
 Fanen **Navigator** i sidepanelet lister det som finnes i programmet.

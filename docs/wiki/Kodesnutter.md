@@ -1,5 +1,7 @@
 # Kodesnutter
 
+**Norsk** · [English](Code-snippets.md)
+
 En kodesnutt er kode du bruker ofte, for eksempel en sikker start eller programslutt.
 
 ## Sette inn
@@ -21,4 +23,4 @@ Gi snutten et navn og velg maskin. Endringer lagres mens du skriver.
 > [!CAUTION]
 > **Gjenopprett standard** fjerner snuttene du har laget selv.
 
-Kontroller standardsnuttene mot din egen maskin før du bruker dem.
+Kontroller standardsnuttene mot din egen maskin før du bruker dem. De følger språket i programmet til du endrer dem.

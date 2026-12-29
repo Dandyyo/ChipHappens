@@ -1,5 +1,7 @@
 # Begrensninger
 
+**Norsk** · [English](Limitations.md)
+
 Simuleringen erstatter ikke innkjøring på maskinen. Dette bør du vite:
 
 - **Verktøymål som ikke står i programmet, anslås.** Se [Verktøy i simuleringen](Verktøy-i-simuleringen.md).

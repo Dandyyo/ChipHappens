@@ -1,0 +1,59 @@
+# Tools in the simulation
+
+**English** · [Norsk](Verktøy-i-simuleringen.md)
+
+**Plot → Tools …** or **Tools and time → Tools in simulation**
+
+Tool dimensions are read from the comments at the tool change. Here you see what the program has found, and can correct it.
+
+![The tool window](bilder/en/verktoy.png)
+
+## Reading the list
+
+| Column | Meaning |
+|---|---|
+| Source | **comment**: read from the program. **program**: worked out from the moves. **chosen**: you have set it yourself. **guessed** or **unknown**: should be corrected. |
+| cm³ | How much the tool removes |
+| Air | How much of the feed time the tool runs without cutting |
+
+Double-click a row to go to the tool change.
+
+## Correcting a tool
+
+1. Select the tool in the list.
+2. Change the dimensions on the right, or press **Replace from the catalog …** and search, for example `dnmg 08` or `bull 16`. The catalog has 339 tools.
+3. The stock is recalculated right away.
+
+Dimensions you set yourself take precedence over the comment, and are remembered for the same tool name and comment.
+
+- **Use the comment** goes back to what is in the program.
+- **Apply to same** uses the dimensions for all tools with the same comment.
+- **Save to my tools …** adds the tool to the catalog.
+- **Reset all** removes your choices for all the tools in the program.
+
+## Holder and stick-out
+
+Dimensions that are not given are estimated. A collision with estimated dimensions only gives a note. Enter **Holder diameter** (or **Shank width**) and **Stick-out** when you want a proper check. For rotating tools the window shows how far the tool must stick out for the holder to clear.
+
+## Grooving tools
+
+Check **Width** and **Programmed point**, that is, which corner the zero point is set to. The program tries to find them from the rest of the machining. If you have a CAD model, you can also use **Find grooving tool dimensions from the model**.
+
+## G41/G42
+
+**The path with G41/G42** says whether the program describes the contour, or whether the path is the cutter centre and G41/G42 is only used for wear. **Automatic** decides from the lead-ins.
+
+## Comments the program understands
+
+English and Norwegian words both work, in either language.
+
+| Comment | Read as |
+|---|---|
+| `CNMG 120408` | Turning tool, 80°, nose radius 0.8 |
+| `PCLNR 2525M12` | Holder with 95° angle and 25 mm shank |
+| `A25R-SCLCR 09` | Boring bar Ø25 |
+| `MGMN 300` | Grooving tool, width 3 |
+| `D16 R1` or `END MILL D16 R1` | End mill Ø16 with corner radius 1 |
+| `DRILL D8`, `DRILL D8 CARBIDE` | Drill Ø8 with 118° or 140° point |
+| `Z4` or `4F` | Number of teeth |
+| `LH` or `LEFT` | Left-hand cutting |

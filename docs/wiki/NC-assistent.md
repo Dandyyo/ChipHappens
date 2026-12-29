@@ -1,5 +1,7 @@
 # NC-assistent
 
+**Norsk** · [English](NC-assistant.md)
+
 **Hjem → NC-assistent** eller <kbd>F2</kbd>
 
 Assistenten forklarer hvert ord på linjen der markøren står, og lar deg endre det i et skjema.

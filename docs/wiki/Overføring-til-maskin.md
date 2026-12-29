@@ -1,5 +1,7 @@
 # Overføring til maskin
 
+**Norsk** · [English](Transfer-to-machine.md)
+
 Programmet kopieres til en nettverksmappe eller en minnepinne. ChipHappens sender ikke over seriekabel (RS-232).
 
 ## Sette opp maskinene

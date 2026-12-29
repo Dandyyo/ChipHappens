@@ -1,5 +1,7 @@
 # Måling
 
+**Norsk** · [English](Measuring.md)
+
 **Plott → Mål**, eller linjalen over plottet
 
 ![Avstand mellom to hjørner](bilder/maaling.png)

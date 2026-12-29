@@ -1,5 +1,7 @@
 # Endegrenser
 
+**Norsk** · [English](Axis-limits.md)
+
 **Plott → Endegrenser**
 
 Gir feil når en akse går lenger enn du har tillatt.

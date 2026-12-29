@@ -1,5 +1,7 @@
 # To kanaler
 
+**Norsk** · [English](Two-channels.md)
+
 ## Tidslinje
 
 **Verktøy og tid → Tidslinje kanaler**

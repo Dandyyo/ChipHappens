@@ -1,5 +1,7 @@
 # Plott og avspilling
 
+**Norsk** · [English](Plot-and-playback.md)
+
 Plottet følger programmet mens du skriver. Klikk på en bane for å gå til linjen, eller flytt markøren for å se linjen i plottet.
 
 ## Se seg rundt

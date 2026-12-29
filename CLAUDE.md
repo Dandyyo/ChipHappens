@@ -3,7 +3,7 @@
 Het NC Editor til og med 2.6.2. Editor og simulator for NC-programmer til Mazak Integrex (SmoothAi), DMG Mori NTX, Fanuc dreiebenk med C/Y og Mazak QuickTurn. Brukeren er maskinist.
 
 ## Arbeidsregler
-- Svar alltid på norsk. Kommentarer i koden og tekst i grensesnittet er også på norsk.
+- Svar alltid på norsk. Kommentarer i koden er også på norsk. Grensesnittet er på norsk og engelsk: norsk står i koden, engelsk i `cpp/data/en.json`. `README.md` er på engelsk, `cpp/README.md` og utgivelsesteksten på norsk, og wikien på begge språk (bestemt av Daniel 29.12.2026).
 - Feilsøk hele programmet og prosjektet før hver bygging, ikke bare det som er endret: `tests/kjor.sh alt`.
 - Brukerens egne NC-programmer og modeller skal aldri inn i git eller i kildekodepakker. De ligger i `testdata/privat/`, som git ignorerer.
 - Bruk verktøyinformasjonen i programkommentarene. Mål brukeren har satt, går foran.
@@ -17,7 +17,7 @@ Het NC Editor til og med 2.6.2. Editor og simulator for NC-programmer til Mazak 
 - `cpp/` – programmet (C++17, Dear ImGui, GLFW, OpenGL 3.3). Alt arbeid skjer her.
 - `app/`, `test/` – JavaScript-versjonen 1.5.3. `app/engine.js` er fasit for motoren; ikke endre den.
 - `desktop/` – gammelt Electron-skall, ikke i bruk.
-- `docs/wiki/` – kilden til wikien på GitHub, én side per funksjon. Endres her, ikke på nettsiden, og legges ut med `docs/wiki/publiser.sh` etter fletting til `main`.
+- `docs/wiki/` – kilden til wikien på GitHub, én side per funksjon på hvert språk (`Måling.md` og `Measuring.md`, `Home.md` er den engelske forsiden og `Forsiden.md` den norske). Begge språkene endres samtidig. Endres her, ikke på nettsiden, og legges ut med `docs/wiki/publiser.sh` etter fletting til `main`.
 - `testdata/privat/` – `integrex-test.eia` og `Test.STEP` (eller `Test.stl`). Mangler de, hopper testene over dem.
 
 ## Kommandoer (kjøres i `cpp/`)
@@ -48,6 +48,9 @@ Kjør bare testen det gjelder underveis, og `alt` til slutt.
 - **Ny test uten vindu:** `tests/verktoy/navn.cpp` og en linje i `enkle` i `tests/kjor.py`. **Test av vinduet:** `tests/gui/navn.txt`. Kommandoer som `dirtyis`, `lineis`, `measis`, `probhas` og `msgis` skriver AVVIK når noe er feil, og da feiler testen.
 - **Ny fil i `src/ui` uten ImGui:** legg den i listen `SOLID` i `CMakeLists.txt`, så kan den prøves uten vindu.
 
+- **Ny eller endret tekst i grensesnittet:** `tr("norsk")` i koden, `N_("norsk")` i tabeller som lages før språket er valgt (og `tr()` der de vises), `trList("a\0b\0")` til `ImGui::Combo`, `trc("ord|sammenheng", "ord")` når samme ord har to betydninger. Legg engelsken i `data/en.json`, og kjør `python3 tools/embed.py` og `tests/kjor.sh sprak`, som sier fra om det som mangler. `OpenPopup` og `BeginPopup` må få samme oversatte tittel. Nøkler som lagres (`Item::sub`, `sev`), skal ikke oversettes.
+- **Nye skjermbilder:** `python3 tools/skjermbilder.py en` (eller `nb`) `[navn]`. Se på dem før de legges inn.
+
 ## Arkitektur
 - `src/engine/machines.*` – tabellen over maskiner. `mill`, `lathe` og `mazt` finnes bare i testene mot JavaScript.
 - `src/engine/` – parser, Macro B, simulering til `Step`-liste, analyse, tidsmodell. Uten avhengigheter.
@@ -62,6 +65,7 @@ Kjør bare testen det gjelder underveis, og `alt` til slutt.
 - `src/ui/fixture.*` – kjoks og bakker (`placeChuck`), treff i `Runner`. Anslåtte holdermål gir merknad (`fixEst`), ikke feil (`fixHits`).
 - `src/ui/loads.*` – belastning per steg ut fra fjernet volum og `SolidRun::cut` (så langt av steget som skar). `Prim::s0/s1/dir` sier hvor på steget en form ligger. Uten dem blir sidesteget for lite når steget starter i luft.
 - `src/ui/step.*` – STEP-leser uten bibliotek: teksten tolkes ved behov, hver kant deles i punkter én gang, og hver flate trianguleres i (u, v) med `cdt.*` (heltall, eksakt). Avvik høyst 0,005 mm. `NC_STEP_LOGG=1` skriver flater som ikke kunne leses.
+- `src/engine/i18n.*` – språket. `i18n::en` sier om engelsk er valgt, `i18n::comments` oversetter kommentarene i eksempler og snutter. `App::setLang` bytter mens programmet går.
 - `src/ui/background.h` – alle bakgrunnstråder går gjennom `bg::start`/`bg::each`/`bg::parallel`, som fanger unntak (tomt minne) i stedet for å la dem stoppe programmet. Bruk aldri `std::thread` direkte til nytt arbeid. `bgfail`/`bgcheck` i skriptet GUI prøver feilene.
 - `src/ui/settings.*` – innstillinger, emne og modell til og fra JSON. `textdoc.*` – teksten med angre og «ulagret». `files.*` – lesing og trygg lagring.
 - `src/ui/app_*.cpp` – vinduer, bånd og innstillinger.

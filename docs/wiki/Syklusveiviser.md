@@ -1,5 +1,7 @@
 # Syklusveiviser
 
+**Norsk** · [English](Cycle-wizard.md)
+
 **Hjem → Syklusveiviser** eller <kbd>F9</kbd>
 
 Veiviseren fyller ut en syklus fra et skjema, og kan også endre en syklus som allerede står i programmet.

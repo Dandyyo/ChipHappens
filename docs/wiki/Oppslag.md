@@ -1,5 +1,7 @@
 # Oppslag
 
+**Norsk** · [English](Reference.md)
+
 Fanen **Oppslag** i sidepanelet er en liste over G-koder, M-koder, Macro B og variabler, med forklaring på norsk. Den viser bare det som gjelder maskinen programmet er satt til.
 
 ![Oppslag for Integrex](bilder/oppslag.png)

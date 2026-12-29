@@ -1,5 +1,7 @@
 # Sammenligne med CAD-modell
 
+**Norsk** · [English](Comparing-with-a-CAD-model.md)
+
 **Plott → Modell …**
 
 Åpner en STEP- eller STL-fil og farger emnet etter avviket.

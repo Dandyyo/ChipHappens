@@ -237,7 +237,15 @@ void App::runTest() {
     else if (cmd == "shot") { gPending.push_back({arg, ImVec4(0, 0, 0, 0)}); wait = 1; return; }
     else if (cmd == "plotshot") { gPending.push_back({arg, ImVec4(gPlotMin.x, gPlotMin.y, gPlotMax.x, gPlotMax.y)}); wait = 1; return; }
     else if (cmd == "lang") setLang(arg);
-    else if (cmd == "dlg") { if (arg == "cycle") cycleDlg(); else openDlg(arg); wait = 4; return; }
+    // cropshot x y b h fil: et utsnitt av vinduet. winshot fil: bare dialogen eller verktøyvinduet som ligger øverst
+    else if (cmd == "cropshot") { float x = 0, y = 0, w = 0, h = 0; char f[512] = ""; if (std::sscanf(arg.c_str(), "%f %f %f %f %511s", &x, &y, &w, &h, f) == 5) gPending.push_back({f, ImVec4(x, y, x + w, y + h)}); wait = 1; return; }
+    else if (cmd == "winshot") {
+      const ImGuiWindow* t = nullptr;
+      for (const ImGuiWindow* w : ImGui::GetCurrentContext()->Windows) if (w->WasActive && !w->Hidden && w->RootWindow == w && !(w->Flags & (ImGuiWindowFlags_Tooltip | ImGuiWindowFlags_NoTitleBar))) t = w;
+      if (t) gPending.push_back({arg, ImVec4(t->Pos.x, t->Pos.y, t->Pos.x + t->Size.x, t->Pos.y + t->Size.y)}); else std::fprintf(stderr, "AVVIK ingen vindu\n");
+      wait = 1; return;
+    }
+    else if (cmd == "dlg") { if (arg == "cycle") cycleDlg(); else if (arg == "assist") openDlg(arg, {{"line", ed().cur.line}}); else openDlg(arg); wait = 4; return; }
     else if (cmd == "meas") { measMode(std::atoi(arg.c_str())); wait = 2; return; }
     else if (cmd == "click") { char ax[8] = ""; double a = 0, b = 0; if (std::sscanf(arg.c_str(), "%7s %lf %lf", ax, &a, &b) == 3) plot.clickAt(ax, a, b); wait = 3; return; }
     else if (cmd == "measis") { bool ok = !measOut.empty() && measOut[0].find(arg) != std::string::npos; std::fprintf(stderr, "%s måling: %s\n", ok ? "OK" : "AVVIK", measOut.empty() ? "ingen" : measOut[0].c_str()); }

@@ -68,6 +68,26 @@ def i_data():
     return r
 
 
+def wiki():
+    """Hver side i docs/wiki har en på det andre språket, og alle lenker og bilder finnes."""
+    d, feil, par = '../docs/wiki/', [], {}
+    for f in sorted(x for x in os.listdir(d) if x.endswith('.md')):
+        s = open(d + f, encoding='utf-8').read()
+        for l in re.findall(r'\]\(([^):\s]+)\)', s):
+            if not os.path.exists(d + l.split('#')[0]): feil.append(f'wiki {f}: finner ikke {l}')
+        if f[0] == '_':
+            feil += [f'wiki {f}: mangler {x}' for x in os.listdir(d) if x.endswith('.md') and x[0] != '_' and f'({x})' not in s and x not in s]
+            continue
+        m = re.search(r'^\*\*(Norsk|English)\*\* · \[(Norsk|English)\]\((.*?)\)$', s, re.M)
+        if not m or m[1] == m[2]: feil.append(f'wiki {f}: mangler lenke til det andre språket'); continue
+        par[f] = (m[1], m[3], len(re.findall('^#', s, re.M)), s.count('!['), len(re.findall(r'^\|', s, re.M)))
+        if (m[1] == 'English') != ('bilder/en/' in s) and '![' in s: feil.append(f'wiki {f}: bilder på feil språk')
+    for f, (l, a, *form) in par.items():
+        if a in par and (par[a][1] != f or par[a][0] == l): feil.append(f'wiki {f} og {a} viser ikke til hverandre')
+        elif a in par and l == 'English' and par[a][2:] != tuple(form): feil.append(f'wiki {f} og {a} har ulikt antall overskrifter, bilder eller tabellrader')
+    return feil
+
+
 def main():
     keys, los = i_koden()
     alle = {**i_data(), **keys}
@@ -88,6 +108,7 @@ def main():
         if k.count('\0') != e.count('\0'): feil.append(f'antall valg: {k!r}')
         if re.search('[æåÆÅ]|ø[a-z]|[a-z]ø', e) or not e: feil.append(f'norsk eller tom tekst: {k!r} / {e!r}')
         if k[0] == '(' and k.upper() == k and k in i_data() and (e[0] != '(' or e[-1] != ')' or not e.isascii()): feil.append(f'NC-kommentar: {e!r}')
+    feil += wiki()
     for x in feil[:60]: print('AVVIK', x)
     print(f'{len(alle)} tekster, {len(feil)} feil')
     return 1 if feil else 0

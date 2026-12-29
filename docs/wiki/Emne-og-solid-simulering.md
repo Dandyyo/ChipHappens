@@ -1,5 +1,7 @@
 # Emne og solid simulering
 
+**Norsk** · [English](Stock-and-solid-simulation.md)
+
 Med **Solid emne** på tas materialet bort etter hvert som verktøyene går: dreiing, fresing, boring og gjenging på samme emne, også etter at delen er flyttet til andre spindel.
 
 ## Legge inn emnet

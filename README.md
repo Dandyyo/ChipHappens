@@ -4,109 +4,111 @@
 
 # ChipHappens
 
-**Skriv, kontroller og simuler NC-programmer før de går i maskinen.**
+**Write, check and simulate NC programs before they go into the machine.**
 
-For Mazak Integrex, DMG Mori NTX, Fanuc dreiebenk og Mazak QuickTurn. Én fil uten installasjon, for Windows og Linux.
+For Mazak Integrex, DMG Mori NTX, Fanuc lathes and Mazak QuickTurn. One file, no installation, for Windows and Linux. In English and Norwegian.
 
-[Bruksanvisning](https://github.com/Dandyyo/ChipHappens/wiki) · [Funksjoner](#funksjoner) · [Maskiner](#maskiner) · [Kom i gang](#kom-i-gang) · [Hurtigtaster](#hurtigtaster) · [Nøyaktighet](#nøyaktighet) · [Utvikling](#utvikling) · [Nytt i hver versjon](cpp/README.md)
+[User manual](https://github.com/Dandyyo/ChipHappens/wiki) · [Features](#features) · [Machines](#machines) · [Getting started](#getting-started) · [Keyboard shortcuts](#keyboard-shortcuts) · [Accuracy](#accuracy) · [Development](#development) · [Release notes (Norwegian)](cpp/README.md)
+
+🇳🇴 [Norsk bruksanvisning](https://github.com/Dandyyo/ChipHappens/wiki/Forsiden)
 
 </div>
 
-![Hovedvinduet: programmet til venstre, og 3D-simulering av en pinnefres som freser en skrå flate](docs/bilder/hovedvindu.png)
+![The main window: the program on the left, and a 3D simulation of an end mill cutting a tilted face](docs/bilder/en/hovedvindu.png)
 
-ChipHappens regner ut programmet blokk for blokk, med Macro B, underprogrammer, sykluser og vippet plan. Deretter fjerner det materiale fra et solid emne mens du spiller av. Du ser hva hvert verktøy gjør, hvor lang tid det tar, og hvor noe er galt.
+ChipHappens works through the program block by block, with Macro B, subprograms, cycles and tilted planes. It then removes material from a solid workpiece while you play it. You see what each tool does, how long it takes, and where something is wrong.
 
-## Funksjoner
+## Features
 
-Hver funksjon er forklart i [bruksanvisningen](https://github.com/Dandyyo/ChipHappens/wiki), med bilder og steg for steg.
+Every function is explained in the [user manual](https://github.com/Dandyyo/ChipHappens/wiki), with pictures and step by step.
 
-### Simulering i 3D
+### 3D simulation
 
-- Dreiing, fresing, boring og gjenging på **[samme emne](https://github.com/Dandyyo/ChipHappens/wiki/Emne-og-solid-simulering)**, også når delen flyttes til spindel 2.
-- [Verktøyene](https://github.com/Dandyyo/ChipHappens/wiki/Verktøy-i-simuleringen) leses fra **kommentarene i programmet** (`CNMG 120408`, `PCLNR 2525M12`, `D16 R1`). De kan justeres eller byttes mot et av 339 i katalogen.
-- Varsler om **ilgang gjennom materialet**, og om hals, skaft og holder som treffer når målene er oppgitt.
-- [Avspillingen](https://github.com/Dandyyo/ChipHappens/wiki/Plott-og-avspilling) kan stoppe ved stoppunkt, M0/M1, verktøyskifte, endegrense, ilgang i emnet eller treff i kjoksen. Feil og advarsler er merket på avspillingslinjen.
-- Snitt, farge etter verktøy, skjærkompensert bane (G41/G42), avvirket volum og luftkutt per verktøy.
-- Klikk på en flate på emnet, og markøren går til linjen som laget den.
+- Turning, milling, drilling and threading on **[the same workpiece](https://github.com/Dandyyo/ChipHappens/wiki/Stock-and-solid-simulation)**, also when the part moves to spindle 2.
+- [Tools](https://github.com/Dandyyo/ChipHappens/wiki/Tools-in-the-simulation) are read from the **comments in the program** (`CNMG 120408`, `PCLNR 2525M12`, `D16 R1`). They can be adjusted, or replaced with one of 339 in the catalog.
+- Warnings about **rapids through the material**, and about neck, shank and holder colliding when the dimensions are given.
+- [Playback](https://github.com/Dandyyo/ChipHappens/wiki/Plot-and-playback) can stop at a breakpoint, M0/M1, tool change, axis limit, rapid through the stock or collision with the chuck. Errors and warnings are marked on the playback bar.
+- Section view, colour by tool, compensated path (G41/G42), removed volume and air cutting per tool.
+- Click a surface on the workpiece, and the cursor goes to the line that made it.
 
-<p align="center"><img src="docs/bilder/fire-visninger.png" width="620" alt="XY, 3D, ZX og YZ samtidig, med snitt og én farge per verktøy"></p>
+<p align="center"><img src="docs/bilder/en/fire-visninger.png" width="620" alt="XY, 3D, ZX and YZ at once, with a section and one colour per tool"></p>
 
-### Måling, oppspenning og belastning
+### Measuring, clamping and load
 
-- **[Måling](https://github.com/Dandyyo/ChipHappens/wiki/Måling)** av avstand, diameter, vinkel og dybde på emnet og i banen. Pekeren fester seg til hjørner og kanter.
-- **[Kjoks og bakker](https://github.com/Dandyyo/ChipHappens/wiki/Kjoks-og-bakker)** (8", 10", 12", 15" eller egne mål) på begge spindler, med kontroll mot verktøy og holder.
-- **[Belastning](https://github.com/Dandyyo/ChipHappens/wiki/Belastning)** langs programmet: sponlykkelse, spontverrsnitt, avvirkning, sidesteg og dybde, med liste over topper.
+- **[Measuring](https://github.com/Dandyyo/ChipHappens/wiki/Measuring)** of distance, diameter, angle and depth on the workpiece and in the toolpath. The pointer snaps to corners and edges.
+- **[Chuck and jaws](https://github.com/Dandyyo/ChipHappens/wiki/Chuck-and-jaws)** (8", 10", 12", 15" or custom dimensions) on both spindles, checked against tool and holder.
+- **[Tool load](https://github.com/Dandyyo/ChipHappens/wiki/Tool-load)** along the program: chip thickness, chip cross section, removal rate, stepover and depth of cut, with a list of peaks.
 
-![Kjoks med myke bakker rundt emnet](docs/wiki/bilder/kjoks.png)
+![Chuck with soft jaws around the workpiece](docs/wiki/bilder/en/kjoks.png)
 
-### Kontroll før kjøring
+### Checks before you run
 
-- **[Kontroll](https://github.com/Dandyyo/ChipHappens/wiki/Kontroll-og-simuleringsrapport)** mens du skriver: skrivefeil, hopp, buer, manglende mating og desimalpunkt.
-- Spindel som går feil vei for verktøyet, G96 uten turtallsgrense, S over maks, og H eller D som ikke passer til T.
-- **[Endegrenser](https://github.com/Dandyyo/ChipHappens/wiki/Endegrenser)** for X, Y, Z, B og C, som slås av og på hver for seg.
-- **Simuleringsrapport** som samler alle funn. Klikk på et funn for å gå til linjen.
+- **[Checks](https://github.com/Dandyyo/ChipHappens/wiki/Checks-and-simulation-report)** while you type: typing errors, jumps, arcs, missing feed and decimal points.
+- A spindle turning the wrong way for the tool, G96 without a spindle speed limit, S above the maximum, and H or D that does not match T.
+- **[Axis limits](https://github.com/Dandyyo/ChipHappens/wiki/Axis-limits)** for X, Y, Z, B and C, turned on and off one by one.
+- **Simulation report** that collects all findings. Click a finding to go to the line.
 
-### Sammenligning med CAD-modell
+### Comparing with a CAD model
 
-Åpne en **STEP**- eller **STL**-fil, så finner programmet plasseringen og [farger emnet etter avviket](https://github.com/Dandyyo/ChipHappens/wiki/Sammenligne-med-CAD-modell). Grønt er innenfor toleransen, blått er materiale igjen, og rødt er tatt for mye. Du kan gå rett til linjen som skar for dypt.
+Open a **STEP** or **STL** file, and the program finds the position and [colours the workpiece by deviation](https://github.com/Dandyyo/ChipHappens/wiki/Comparing-with-a-CAD-model). Green is within tolerance, blue is material left, and red is overcut. You can go straight to the line that cut too deep.
 
-![Avvik fra modell: den skrå flaten er rød fordi den er frest for dypt](docs/bilder/avvik.png)
+![Deviation from the model: the tilted face is red because it is milled too deep](docs/bilder/en/avvik.png)
 
-*I dette eksempelet er den skrå flaten med vilje frest 1 mm for dypt.*
+*In this example the tilted face is milled 1 mm too deep on purpose.*
 
-### Makro-feilsøker
+### Macro debugger
 
-Gå gjennom [Macro B linje for linje](https://github.com/Dandyyo/ChipHappens/wiki/Makro-feilsøker), inn og ut av underprogrammer. Overvåk variabler og uttrykk, og stopp når en verdi endrer seg eller et vilkår blir sant.
+Step through [Macro B line by line](https://github.com/Dandyyo/ChipHappens/wiki/Macro-debugger), in and out of subprograms. Watch variables and expressions, and stop when a value changes or a condition becomes true.
 
-![Makro-feilsøkeren med kallstakk og overvåkede variabler](docs/bilder/feilsoker.png)
+![The macro debugger with call stack and watched variables](docs/bilder/en/feilsoker.png)
 
-### Redigering
+### Editing
 
-- **[NC-assistent](https://github.com/Dandyyo/ChipHappens/wiki/NC-assistent)** som forklarer hvert ord på linjen, og **[syklusveiviser](https://github.com/Dandyyo/ChipHappens/wiki/Syklusveiviser)** for å fylle ut og endre sykluser.
-- **[Flytt, speil, roter og skaler](https://github.com/Dandyyo/ChipHappens/wiki/Endre-kode)** et utvalg av koden, bytt eller fjern adresser, og gjør om R til I/J/K og G90 til G91, begge veier.
-- Omnummerering, endring av mange verdier samtidig, [kodesnutter](https://github.com/Dandyyo/ChipHappens/wiki/Kodesnutter) og bretting av operasjoner.
-- [Bokmerker, navigator og søk i alle åpne filer](https://github.com/Dandyyo/ChipHappens/wiki/Finne-fram-i-programmet), og minikart ved siden av koden.
-- **[Oppslag](https://github.com/Dandyyo/ChipHappens/wiki/Oppslag)** i G- og M-koder, Macro B og variabler for maskinen du har valgt.
-- **[To programmer side om side](https://github.com/Dandyyo/ChipHappens/wiki/Sammenligne-programmer)**, med forskjellene merket og kopiering begge veier.
-- **[Historikk](https://github.com/Dandyyo/ChipHappens/wiki/Filer-historikk-og-jobbinfo):** hver lagring tas vare på, så du kan gå tilbake til en tidligere versjon.
+- **[NC assistant](https://github.com/Dandyyo/ChipHappens/wiki/NC-assistant)** that explains every word on the line, and a **[cycle wizard](https://github.com/Dandyyo/ChipHappens/wiki/Cycle-wizard)** to fill in and change cycles.
+- **[Move, mirror, rotate and scale](https://github.com/Dandyyo/ChipHappens/wiki/Editing-code)** a selection of the code, swap or remove addresses, and convert R to I/J/K and G90 to G91, both ways.
+- Renumbering, changing many values at once, [code snippets](https://github.com/Dandyyo/ChipHappens/wiki/Code-snippets) and folding of operations.
+- [Bookmarks, navigator and search in all open files](https://github.com/Dandyyo/ChipHappens/wiki/Finding-your-way), and a minimap beside the code.
+- **[Reference](https://github.com/Dandyyo/ChipHappens/wiki/Reference)** for G and M codes, Macro B and variables for the machine you have chosen.
+- **[Two programs side by side](https://github.com/Dandyyo/ChipHappens/wiki/Comparing-programs)**, with the differences marked and copying both ways.
+- **[History](https://github.com/Dandyyo/ChipHappens/wiki/Files-history-and-job-info):** every save is kept, so you can go back to an earlier version.
 
-![To revisjoner av samme program side om side, med forskjellene merket](docs/bilder/sammenlign.png)
+![Two revisions of the same program side by side, with the differences marked](docs/bilder/en/sammenlign.png)
 
-### Skjæredata, tid og overføring
+### Cutting data, time and transfer
 
-- **[Kalkulator](https://github.com/Dandyyo/ChipHappens/wiki/Kalkulator)** for turtall, mating, sponlykkelse, sidesteg, effekt og overflateruhet (Ra). Den kan hente tall fra programmet.
-- **[Tidsrapport](https://github.com/Dandyyo/ChipHappens/wiki/Tidsrapport)** per verktøy, med akselerasjon, verktøyskifte og spindelstart.
-- **[Tidslinje for to kanaler](https://github.com/Dandyyo/ChipHappens/wiki/To-kanaler)** som viser venting og flaskehals.
-- **[Oppsettark](https://github.com/Dandyyo/ChipHappens/wiki/Oppsettark)** til utskrift med verktøyliste, nullpunkter, emne, tider og bilde av plottet.
-- **[Overføring](https://github.com/Dandyyo/ChipHappens/wiki/Overføring-til-maskin)** via nettverksmappe eller minnepinne, med filnavn, linjeslutt og tegnsett per maskin.
+- **[Calculator](https://github.com/Dandyyo/ChipHappens/wiki/Calculator)** for spindle speed, feed, chip thickness, stepover, power and surface roughness (Ra). It can take numbers from the program.
+- **[Time report](https://github.com/Dandyyo/ChipHappens/wiki/Time-report)** per tool, with acceleration, tool changes and spindle starts.
+- **[Timeline for two channels](https://github.com/Dandyyo/ChipHappens/wiki/Two-channels)** that shows waiting and bottlenecks.
+- **[Setup sheet](https://github.com/Dandyyo/ChipHappens/wiki/Setup-sheet)** for printing, with tool list, work offsets, stock, times and an image of the plot.
+- **[Transfer](https://github.com/Dandyyo/ChipHappens/wiki/Transfer-to-machine)** through a network folder or USB drive, with file name, line endings and character set per machine.
 
-## Maskiner
+## Machines
 
-| Maskin | Eksempel du kan åpne |
+| Machine | Example you can open |
 |---|---|
 | Mazak Integrex (SmoothAi, EIA) | [eksempel-integrex.eia](cpp/tests/eksempler/eksempel-integrex.eia) |
 | DMG Mori NTX | [eksempel-ntx.nc](cpp/tests/eksempler/eksempel-ntx.nc) |
-| Fanuc dreiebenk med C/Y | [eksempel-aksel.nc](cpp/tests/eksempler/eksempel-aksel.nc) |
-| Mazak QuickTurn med C/Y og bakdokke | [eksempel-quickturn.nc](cpp/tests/eksempler/eksempel-quickturn.nc) |
+| Fanuc lathe with C/Y | [eksempel-aksel.nc](cpp/tests/eksempler/eksempel-aksel.nc) |
+| Mazak QuickTurn with C/Y and tailstock | [eksempel-quickturn.nc](cpp/tests/eksempler/eksempel-quickturn.nc) |
 
-Maskinen velges nederst i vinduet.
+You choose the machine at the bottom of the window. The examples in the table have Norwegian comments. The first time the program starts in English, it opens the same examples with English comments.
 
-## Kom i gang
+## Getting started
 
-### Start programmet
+### Starting the program
 
-| System | Fil | Slik gjør du |
+| System | File | What to do |
 |---|---|---|
-| Windows | `ChipHappens-X.Y.Z-Windows.exe` | Dobbeltklikk. |
-| Linux | `ChipHappens-X.Y.Z-Linux.AppImage` | `chmod +x` på filen, og start den. |
-| Linux uten AppImage | `ChipHappens-X.Y.Z-Linux.tar.gz` | Pakk ut, og start `chiphappens`. |
+| Windows | `ChipHappens-X.Y.Z-Windows.exe` | Double-click it. |
+| Linux | `ChipHappens-X.Y.Z-Linux.AppImage` | Run `chmod +x` on the file, and start it. |
+| Linux without AppImage | `ChipHappens-X.Y.Z-Linux.tar.gz` | Unpack it, and start `chiphappens`. |
 
-Programmet krever OpenGL 3.3. Ferdige filer ligger under [utgivelser](../../releases), eller du kan [bygge dem selv](#utvikling). Til og med 2.6.2 het programmet NC Editor, og filene der begynner med `NC-Editor-`.
+The program needs OpenGL 3.3. Finished files are under [releases](../../releases), or you can [build them yourself](#development). Up to and including 2.6.2 the program was called NC Editor, and the files there begin with `NC-Editor-`.
 
 <details>
-<summary>AppImage starter ikke?</summary>
+<summary>AppImage does not start?</summary>
 
-AppImage trenger `libfuse2`. Uten den kan du starte slik:
+AppImage needs `libfuse2`. Without it you can start like this:
 
 ```
 ./ChipHappens-X.Y.Z-Linux.AppImage --appimage-extract-and-run
@@ -114,101 +116,109 @@ AppImage trenger `libfuse2`. Uten den kan du starte slik:
 
 </details>
 
-### Din første simulering
+### Language
 
-1. Dra et NC-program inn i vinduet, eller trykk <kbd>Ctrl</kbd>+<kbd>O</kbd>.
-2. Kontroller at riktig maskin er valgt nederst.
-3. Åpne **Plott → Emne** og legg inn råemnet. **Foreslå fra programmet** gir et utgangspunkt; kontroller målene.
-4. Kontroller at **Plott → Solid emne** er på, og trykk <kbd>F5</kbd> for å spille av.
-5. Åpne **Plott → Simuleringsrapport** for å se alle funn. Klikk på et funn for å gå til linjen.
+The program starts in Norwegian on a Norwegian system, otherwise in English. Change it under **View → Settings** (**Vis → Innstillinger** in Norwegian), at the top.
 
-Mer hjelp finner du i [bruksanvisningen](https://github.com/Dandyyo/ChipHappens/wiki).
+### Your first simulation
 
-## Hurtigtaster
+1. Drag an NC program into the window, or press <kbd>Ctrl</kbd>+<kbd>O</kbd>.
+2. Check that the right machine is selected at the bottom.
+3. Open **Plot → Stock** and enter the raw stock. **Suggest from the program** gives you a starting point; check the dimensions.
+4. Check that **Plot → Solid stock** is on, and press <kbd>F5</kbd> to play.
+5. Open **Plot → Simulation report** to see all findings. Click a finding to go to the line.
 
-| Tast | Gjør |
+You find more help in the [user manual](https://github.com/Dandyyo/ChipHappens/wiki).
+
+## Keyboard shortcuts
+
+| Key | What it does |
 |---|---|
-| <kbd>F5</kbd> | Spill av / pause |
-| <kbd>F10</kbd> / <kbd>Shift</kbd>+<kbd>F10</kbd> | Én blokk fram / tilbake |
-| <kbd>F2</kbd> | NC-assistent for linjen |
-| <kbd>F9</kbd> | Syklusveiviser |
-| <kbd>F11</kbd> | Makro-feilsøker |
-| <kbd>F7</kbd> / <kbd>Shift</kbd>+<kbd>F7</kbd> | Neste / forrige forskjell |
-| <kbd>F12</kbd> | Gå til GOTO-mål, makro eller der variabelen settes |
-| <kbd>Alt</kbd>+<kbd>↓</kbd> / <kbd>Alt</kbd>+<kbd>↑</kbd> | Neste / forrige verktøyskifte |
-| <kbd>Ctrl</kbd>+<kbd>G</kbd> | Gå til linje, N, T, O eller tekst |
-| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | Søk i alle åpne programmer |
-| <kbd>Ctrl</kbd>+<kbd>B</kbd> / <kbd>F8</kbd> | Bokmerke av/på / neste bokmerke |
-| <kbd>Ctrl</kbd>+<kbd>J</kbd> | Sett inn kodesnutt |
+| <kbd>F5</kbd> | Play / pause |
+| <kbd>F10</kbd> / <kbd>Shift</kbd>+<kbd>F10</kbd> | One block forward / back |
+| <kbd>F2</kbd> | NC assistant for the line |
+| <kbd>F9</kbd> | Cycle wizard |
+| <kbd>F11</kbd> | Macro debugger |
+| <kbd>F7</kbd> / <kbd>Shift</kbd>+<kbd>F7</kbd> | Next / previous difference |
+| <kbd>F12</kbd> | Go to GOTO target, macro or where the variable is set |
+| <kbd>Alt</kbd>+<kbd>↓</kbd> / <kbd>Alt</kbd>+<kbd>↑</kbd> | Next / previous tool change |
+| <kbd>Ctrl</kbd>+<kbd>G</kbd> | Go to line, N, T, O or text |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | Search in all open programs |
+| <kbd>Ctrl</kbd>+<kbd>B</kbd> / <kbd>F8</kbd> | Bookmark on/off / next bookmark |
+| <kbd>Ctrl</kbd>+<kbd>J</kbd> | Insert code snippet |
 
-Hele listen ligger under **Vis → Hurtigtaster** og i [wikien](https://github.com/Dandyyo/ChipHappens/wiki/Hurtigtaster).
+The whole list is under **View → Keyboard shortcuts** and in the [wiki](https://github.com/Dandyyo/ChipHappens/wiki/Keyboard-shortcuts).
 
-## Nøyaktighet
+## Accuracy
 
-**Tid:** et virkelig Integrex-program ble beregnet til 1:18:02. Maskinen brukte 1 t 18 min. Tidsmodellen er kalibrert mot dette programmet, og bare for Integrex. For de andre maskinene er tiden et anslag.
+**Time:** a real Integrex program was calculated to 1:18:02. The machine used 1 h 18 min. The time model is calibrated against this program, and for Integrex only. For the other machines the time is an estimate.
 
-**Form:** andel av flatene som lå innenfor 0,1 mm av CAD-modellen, målt på åpne deler med versjon 2.3:
+**Shape:** the share of the surfaces that lay within 0.1 mm of the CAD model, measured on open parts with version 2.3:
 
-| Del | Innenfor 0,1 mm |
+| Part | Within 0.1 mm |
 |---|---:|
-| [NIST](https://github.com/usnistgov/smstestbed) 827-9999-904, side 1 | 100,0 % |
-| NIST 827-9999-904, side 2 | 99,4 % |
-| [nc2sc](https://github.com/mkinney/nc2sc) first-part | 99,9 % |
-| nc2sc bracket | 100,0 % |
-| nc2sc part4 (16 700 linjer) | 94,5 % |
+| [NIST](https://github.com/usnistgov/smstestbed) 827-9999-904, side 1 | 100.0 % |
+| NIST 827-9999-904, side 2 | 99.4 % |
+| [nc2sc](https://github.com/mkinney/nc2sc) first-part | 99.9 % |
+| nc2sc bracket | 100.0 % |
+| nc2sc part4 (16,700 lines) | 94.5 % |
 
-Målingen gjelder flater sett ovenfra, uten punkter rett ved kanter.
+The measurement covers surfaces seen from above, without points right at the edges.
 
 > [!WARNING]
-> Simuleringen erstatter ikke innkjøring på maskinen. Verktøymål som ikke står i programmet, blir anslått, og gjengefresing vises uten gjengeform. Kontroller emne, nullpunkt og verktøy før du kjører.
+> The simulation does not replace a prove-out on the machine. Tool dimensions that are not in the program are estimated, and thread milling is shown without the thread form. Check stock, work offsets and tools before you run.
 
-## Utvikling
+## Development
 
-Programmet er skrevet i C++17 med Dear ImGui, GLFW og OpenGL 3.3. På Ubuntu, Debian eller WSL:
+The program is written in C++17 with Dear ImGui, GLFW and OpenGL 3.3. Comments in the code and commit messages are in Norwegian. On Ubuntu, Debian or WSL:
 
 ```bash
-./oppsett.sh                 # installerer det som trengs
+./oppsett.sh                 # installs what is needed
 cd cpp
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 ninja -C build
 build/chiphappens tests/eksempler/eksempel-integrex.eia
 ```
 
-| Kommando i `cpp/` | Gjør |
+| Command in `cpp/` | What it does |
 |---|---|
-| `tests/kjor.sh` | Tester motor, eksempler, STEP-leser og avspilling (noen minutter) |
-| `tests/kjor.sh alt` | Alle testene, også fuzzing og grensesnitt med minnesjekk |
-| `./build-windows.sh` | Bygger `chiphappens.exe` fra Linux |
-| `./build-linux.sh` | Bygger for Linux, også eldre distribusjoner |
-| `./build-release.sh` | Lager alle pakkene i `ut/` |
+| `tests/kjor.sh` | Tests the engine, examples, STEP reader and playback (a few minutes) |
+| `tests/kjor.sh alt` | All the tests, including fuzzing and the interface with memory checks |
+| `./build-windows.sh` | Builds `chiphappens.exe` from Linux |
+| `./build-linux.sh` | Builds for Linux, including older distributions |
+| `./build-release.sh` | Makes all the packages in `ut/` |
 
-Motoren kan også brukes fra kommandolinjen. Dette skriver ut tiden per verktøy:
+The engine can also be used from the command line. This prints the time per tool (in Norwegian):
 
 ```bash
 build/nccli --file tests/eksempler/eksempel-integrex.eia --tools
 ```
 
-### Mapper
+### Translating
 
-| Mappe | Innhold |
+The Norwegian texts are in the code, inside `tr("…")`. The English ones are in [`cpp/data/en.json`](cpp/data/en.json), with the Norwegian text as the key. Run `python3 tools/embed.py` in `cpp/` after a change, and `python3 tests/sprak.py` to see whether anything is missing.
+
+### Folders
+
+| Folder | Contents |
 |---|---|
-| [`cpp/`](cpp) | Programmet. Alt nytt arbeid skjer her. |
-| [`cpp/src/engine/`](cpp/src/engine) | Tolking, Macro B, bevegelser, analyse og tidsmodell |
-| [`cpp/src/ui/`](cpp/src/ui) | Grensesnitt, solid emne, verktøy og CAD-modeller |
-| [`cpp/tests/`](cpp/tests) | Tester og eksempelprogrammer |
-| [`docs/wiki/`](docs/wiki) | Kilden til wikien. `docs/wiki/publiser.sh` legger den ut. |
-| [`app/`](app), [`test/`](test) | JavaScript-versjonen 1.5.3, som motoren testes mot |
-| [`desktop/`](desktop) | Det gamle Electron-skallet, ikke i bruk ([README for 1.x](README-1.x.md)) |
+| [`cpp/`](cpp) | The program. All new work happens here. |
+| [`cpp/src/engine/`](cpp/src/engine) | Parsing, Macro B, moves, analysis and time model |
+| [`cpp/src/ui/`](cpp/src/ui) | Interface, solid stock, tools and CAD models |
+| [`cpp/tests/`](cpp/tests) | Tests and example programs |
+| [`docs/wiki/`](docs/wiki) | The source of the wiki, in English and Norwegian. `docs/wiki/publiser.sh` publishes it. |
+| [`app/`](app), [`test/`](test) | The JavaScript version 1.5.3, which the engine is tested against |
+| [`desktop/`](desktop) | The old Electron shell, not in use ([README for 1.x](README-1.x.md), Norwegian) |
 
 > [!IMPORTANT]
-> Egne NC-programmer og modeller skal ikke inn i git. Legg dem i `testdata/privat/`, som git ignorerer.
+> Your own NC programs and models must not go into git. Put them in `testdata/privat/`, which git ignores.
 
-Arkitektur, arbeidsregler og kjente begrensninger står i [CLAUDE.md](CLAUDE.md).
+Architecture, working rules and known limitations are in [CLAUDE.md](CLAUDE.md) (Norwegian).
 
-## Lisens
+## License
 
-ChipHappens er fri programvare under [GPL-3.0](LICENSE). Du kan bruke, endre og dele programmet. Deler du det videre, også i endret form, må kildekoden følge med under samme lisens. Programmet leveres uten garanti.
+ChipHappens is free software under [GPL-3.0](LICENSE). You may use, change and share the program. If you pass it on, also in changed form, the source code must come with it under the same license. The program comes without any warranty.
 
-### Tredjepart
+### Third party
 
-[Dear ImGui](https://github.com/ocornut/imgui), [GLFW](https://github.com/glfw/glfw), [nlohmann/json](https://github.com/nlohmann/json) og [portable-file-dialogs](https://github.com/samhocevar/portable-file-dialogs). Skriftene er Barlow og JetBrains Mono, og ikonene er fra Lucide. Disse har egne lisenser.
+[Dear ImGui](https://github.com/ocornut/imgui), [GLFW](https://github.com/glfw/glfw), [nlohmann/json](https://github.com/nlohmann/json) and [portable-file-dialogs](https://github.com/samhocevar/portable-file-dialogs). The fonts are Barlow and JetBrains Mono, and the icons are from Lucide. These have their own licenses.

@@ -1,5 +1,7 @@
 # Verktøy i simuleringen
 
+**Norsk** · [English](Tools-in-the-simulation.md)
+
 **Plott → Verktøy …** eller **Verktøy og tid → Verktøy i simulering**
 
 Verktøymålene leses fra kommentarene ved verktøyskiftet. Her ser du hva programmet har funnet, og kan rette det.
@@ -42,6 +44,8 @@ Kontroller **Bredde** og **Programmert punkt**, altså hvilket hjørne nullpunkt
 **Banen ved G41/G42** sier om programmet beskriver konturen, eller om banen er fresens senter og G41/G42 bare brukes til slitasje. **Automatisk** avgjør det ut fra innkjøringene.
 
 ## Kommentarer programmet forstår
+
+Norske og engelske ord virker, uansett språk.
 
 | Kommentar | Leses som |
 |---|---|

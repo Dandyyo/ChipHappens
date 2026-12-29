@@ -82,7 +82,101 @@ lang nb
 ro
 lang en
 ro
+; alle dialogene åpnes på engelsk
+dlg goto
+wait 4
+winshot @UT@/d-goto.png
+close
+dlg renum
+wait 4
+winshot @UT@/d-renum.png
+close
+dlg values
+wait 4
+winshot @UT@/d-values.png
+close
+dlg xform
+wait 4
+winshot @UT@/d-xform.png
+close
+dlg stock
+wait 4
+winshot @UT@/d-stock.png
+close
+dlg lim
+wait 4
+winshot @UT@/d-lim.png
+close
+dlg report
+wait 4
+winshot @UT@/d-report.png
+close
+dlg time
+wait 4
+winshot @UT@/d-time.png
+close
+dlg sheet
+wait 4
+winshot @UT@/d-sheet.png
+close
+dlg job
+wait 4
+winshot @UT@/d-job.png
+close
+dlg prog
+wait 4
+winshot @UT@/d-prog.png
+close
+dlg send
+wait 4
+winshot @UT@/d-send.png
+close
+dlg dests
+wait 4
+winshot @UT@/d-dests.png
+close
 dlg settings
-wait 5
-shot @UT@/e-set.png
+wait 4
+winshot @UT@/d-settings.png
+close
+dlg keys
+wait 4
+winshot @UT@/d-keys.png
+close
+dlg about
+wait 4
+winshot @UT@/d-about.png
+close
+dlg hint
+wait 4
+winshot @UT@/d-hint.png
+close
+dlg assist
+wait 4
+winshot @UT@/d-assist.png
+close
+dlg cycle
+wait 4
+winshot @UT@/d-cycle.png
+close
+dlg snip
+wait 4
+winshot @UT@/d-snip.png
+close
+dlg waits
+wait 4
+winshot @UT@/d-waits.png
+close
+dlg hist
+wait 4
+winshot @UT@/d-hist.png
+close
+dlg png
+wait 4
+winshot @UT@/d-png.png
+close
+dlg timeline
+wait 4
+winshot @UT@/d-timeline.png
+close
 quit

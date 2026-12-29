@@ -628,7 +628,7 @@ void App::reportDlg() {
 void App::assistDlg() {
   bool open = dlgState.value("_o", true);
   dlgState["_o"] = false;
-  if (open) ImGui::OpenPopup("NC-assistent");
+  if (open) ImGui::OpenPopup(tr("NC-assistent"));
   ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
   ImGui::SetNextWindowSize(ImVec2(720 * scale, 0), ImGuiCond_Appearing);
   if (!ImGui::BeginPopupModal(tr("NC-assistent"), nullptr, ImGuiWindowFlags_NoSavedSettings)) return;

@@ -1,5 +1,7 @@
 # Kalkulator
 
+**Norsk** · [English](Calculator.md)
+
 **Hjem → Kalkulator**
 
 ![Kalkulatoren med tall hentet fra programmet](bilder/kalkulator.png)
