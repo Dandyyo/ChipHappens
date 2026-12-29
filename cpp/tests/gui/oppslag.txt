@@ -1,0 +1,21 @@
+open @EKS@/eksempel-integrex.eia
+wait 60
+tab ref
+wait 10
+shot @UT@/oppslag-1.png
+refopen Integrex
+wait 5
+shot @UT@/oppslag-2.png
+refopen Integrex: borsykluser
+wait 5
+shot @UT@/oppslag-3.png
+refq G43.4
+wait 5
+shot @UT@/oppslag-4.png
+refq
+wait 5
+shot @UT@/oppslag-5.png
+open @EKS@/eksempel-ntx.nc
+wait 60
+shot @UT@/oppslag-6.png
+quit

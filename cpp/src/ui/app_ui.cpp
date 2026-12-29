@@ -596,10 +596,23 @@ void App::refTab() {
   for (auto& g : data["ref"]) if (lang::fits(g["t"], cur()->ctl)) groups.push_back(&g);
   auto special = [](const std::string& t) { return t.find("NTX") != std::string::npos || t.find("Integrex") != std::string::npos || t.find("QuickTurn") != std::string::npos || t.find("Fanuc dreiebenk") != std::string::npos; };
   std::stable_sort(groups.begin(), groups.end(), [&](const json* a, const json* b) { return special((*a)["t"]) > special((*b)["t"]); });
-  bool any = false;
+  // Alt er lukket til brukeren åpner det. Søk viser alle treff uten å endre hva som er åpnet.
+  auto header = [&](const std::string& key, const std::string& label) {
+    ImGui::SetNextItemOpen(!rq.empty() || refOpen.count(key), ImGuiCond_Always);
+    ImGui::PushStyleColor(ImGuiCol_Header, TH.pn); ImGui::PushStyleColor(ImGuiCol_HeaderHovered, TH.ln);
+    bool o = ImGui::CollapsingHeader((label + "###" + key).c_str());
+    ImGui::PopStyleColor(2);
+    if (rq.empty()) { if (o) refOpen.insert(key); else refOpen.erase(key); }
+    return o;
+  };
+  // Kategoriene «Integrex: …» samles under én overskrift.
+  const std::string IG = "Integrex", IP = IG + ": ";
+  bool any = false, igSeen = false, igOpen = false;
   for (auto gp : groups) {
     const json& g = *gp;
     std::string t = g["t"];
+    bool sub = startsWith(t, IP);
+    if (sub && igSeen && !igOpen) continue;
     std::vector<const json*> es;
     for (auto& e : g["e"]) {
       std::string c = e[0], c2 = c;
@@ -608,13 +621,15 @@ void App::refTab() {
     }
     if (es.empty()) continue;
     any = true;
-    bool open = !rq.empty() || refOpen.count(t) || (refOpen.empty() && t == "Macro B: styring");
-    ImGui::SetNextItemOpen(open, rq.empty() ? ImGuiCond_Once : ImGuiCond_Always);
-    ImGui::PushStyleColor(ImGuiCol_Header, TH.pn); ImGui::PushStyleColor(ImGuiCol_HeaderHovered, TH.ln);
-    bool hopen = ImGui::CollapsingHeader(t.c_str());
-    ImGui::PopStyleColor(2);
-    if (hopen) {
-      refOpen.insert(t);
+    std::string label = t;
+    if (sub) {
+      if (!igSeen) { igSeen = true; igOpen = header(IG, IG); }
+      if (!igOpen) continue;
+      label = t.substr(IP.size());
+      label[0] = (char)std::toupper((unsigned char)label[0]);
+      ImGui::Indent(14 * scale);
+    }
+    if (header(t, label)) {
       for (auto ep : es) {
         const json& e = *ep;
         ImGui::PushID(ep);
@@ -640,7 +655,8 @@ void App::refTab() {
         ImGui::Dummy(ImVec2(1, 2));
         ImGui::PopID();
       }
-    } else refOpen.erase(t);
+    }
+    if (sub) ImGui::Unindent(14 * scale);
   }
   if (!any) ImGui::TextDisabled("Ingen treff.");
 }
