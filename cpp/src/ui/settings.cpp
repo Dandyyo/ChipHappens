@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "../engine/i18n.h"
 #include "../engine/machines.h"
 
 using namespace nc;
@@ -14,16 +15,24 @@ std::map<std::string, std::array<double, 3>> smaxDefaults() {
 }
 json defaultSnippets() {
   json r = json::array();
-  for (auto& m : machines()) for (auto& [n, t] : m.snippets) r.push_back({{"name", n}, {"ctl", m.id}, {"text", t}});
-  r.push_back({{"name", "Operasjonskommentar"}, {"ctl", ""}, {"text", "( ------------------------------ )\n( OPERASJON: )\n( ------------------------------ )"}});
-  r.push_back({{"name", "Valgfri stopp"}, {"ctl", ""}, {"text", "M1"}});
+  for (auto& m : machines()) for (auto& [n, t] : m.snippets) r.push_back({{"name", tr(n)}, {"ctl", m.id}, {"text", i18n::comments(t)}});
+  r.push_back({{"name", tr("Operasjonskommentar")}, {"ctl", ""}, {"text", std::string("( ------------------------------ )\n") + tr("( OPERASJON: )") + "\n( ------------------------------ )"}});
+  r.push_back({{"name", tr("Valgfri stopp")}, {"ctl", ""}, {"text", "M1"}});
   return r;
+}
+
+void setLanguage(Settings& o, const std::string& l) {
+  const bool std_ = o.snippets == defaultSnippets(), tail = o.tail == tr(TAIL_STD);
+  o.lang = l == "en" ? "en" : "nb";
+  i18n::en = o.lang == "en";
+  if (std_) o.snippets = defaultSnippets();
+  if (tail) o.tail = tr(TAIL_STD);
 }
 
 /* ---------- Feltene: brukes både til lesing og skriving ---------- */
 template <class O, class F> static void fields(O& o, F& f, Settings*) {
   f("calc", o.calc); f("skip", o.skip); f("hx", o.hx); f("hy", o.hy); f("hz", o.hz); f("links", o.links); f("tail", o.tail);
-  f("fs", o.fs, 9, 32); f("ui", o.ui, 0.7, 2.5); f("eol", o.eol); f("mach", o.mach); f("theme", o.theme);
+  f("fs", o.fs, 9, 32); f("ui", o.ui, 0.7, 2.5); f("eol", o.eol); f("mach", o.mach); f("theme", o.theme); f("lang", o.lang);
   f("side", o.side); f("plot", o.plot); f("split", o.split); f("rap", o.rap); f("tcpT", o.tcpT);
   f("tab", o.tab); f("flt", o.flt); f("col", o.col, 0, 4); f("speed", o.speed, 0, 4.5); f("sideW", o.sideW, 50, 4000); f("plotW", o.plotW, 0.05, 0.95);
   f("winW", o.winW, 400, 20000); f("winH", o.winH, 300, 20000); f("winX", o.winX); f("winY", o.winY); f("winMax", o.winMax);
@@ -143,6 +152,7 @@ void readSettings(const json& j, Settings& o) {
   rd(j, o);
   if (o.kinds.empty()) o.kinds.insert("tool");
   if (o.mach != "auto" && !knownMachine(o.mach)) o.mach = "auto";
+  if (o.lang != "en") o.lang = "nb";
   if (o.recent.size() > 12) o.recent.resize(12);
   for (auto i = o.toolR.begin(); i != o.toolR.end();) i = i->second > 0 ? std::next(i) : o.toolR.erase(i);
 }

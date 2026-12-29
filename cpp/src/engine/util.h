@@ -53,6 +53,7 @@ std::string latin1ToUtf8(const std::string& s);
 std::string utf8ToLatin1(const std::string& s, int* lost = nullptr);  // lost: antall tegn som ble til ?
 // Heltall fra tekst uten unntak: for store tall begrenses til ±9e17, ugyldig tekst gir 0
 long long toLL(const std::string& s);
+bool tailIn(const std::string& w);  // «frem», «inn», «forward» …: M-koden kjører bakdokken frem (små bokstaver)
 // Tolk desimaltall med komma eller punktum. Gir NaN hvis teksten ikke er et tall.
 double parseNum(std::string_view s);
 

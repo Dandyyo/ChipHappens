@@ -12,6 +12,7 @@
 #include "background.h"
 #include "gl.h"
 #include "theme.h"
+#include "../engine/i18n.h"
 
 using namespace nc;
 
@@ -175,7 +176,7 @@ void Plot::init() {
   }
   const char* r = (const char*)glGetString(GL_RENDERER);
   glInfo = r ? r : "";
-  if (!glOk) glInfo += " (feil: " + log + ")";
+  if (!glOk) glInfo += tr(" (feil: ") + log + ")";
   layout(mode);
 }
 
@@ -783,7 +784,7 @@ void Plot::drawLim(View& v, ImDrawList* dl, ImVec2 o) {
       double val = i == 2 ? (j ? L.z1 : L.z0) : i ? (j ? L.y1 : L.y0) : (j ? L.x1 : L.x0);
       if (isNil(val)) continue;
       double c = pos(i, val);
-      std::string t = std::string(1, "XYZ"[i]) + (j ? " maks" : " min");
+      std::string t = std::string(1, "XYZ"[i]) + (j ? tr(" maks") : tr(" min"));
       if (L.xs > 1 && i == 0 && side) {  // X som sirkel på dreiemaskin
         if (c <= 0) continue;
         double z = bb ? bb->hi[2] : 0;
@@ -1199,7 +1200,7 @@ void Plot::draw(ImVec2 size) {
       std::string na = v.ax == "XY" ? "X" : v.ax == "YZ" ? "Y" : lathe ? "Z" : "X", nb = v.ax == "XY" ? "Y" : v.ax == "YZ" ? "Z" : lathe ? "X" : "Z";
       if (lathe && na == "X") a *= 2;
       if (lathe && nb == "X") b *= 2;
-      onHover("Plott: " + na + " " + fmt(a, 3) + "  " + nb + " " + fmt(b, 3));
+      onHover(tr("Plott: ") + na + " " + fmt(a, 3) + "  " + nb + " " + fmt(b, 3));
     }
     if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0) && !meas) { fitV(v); }
     if (meas) hoverMeas(i, mp, hov && dragView < 0);

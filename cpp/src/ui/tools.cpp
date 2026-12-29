@@ -3,6 +3,7 @@
 // Målene følger de vanlige standardene: platekode og innskrevet sirkel etter ISO 1832,
 // innstillingsvinkler etter ISO 5608 og skjærlengder på pinnefreser etter DIN 6527 L.
 #include "tools.h"
+#include "../engine/i18n.h"
 
 #include <algorithm>
 #include <cmath>
@@ -33,8 +34,8 @@ double dinFlute(double D) {
 }  // namespace
 
 const char* toolKindName(int k) {
-  static const char* N[] = {"Dreiestål", "Stikkstål", "Gjengestål", "Bor", "Senterbor", "Fasfres", "Gjengetapp", "Brotsj", "Pinnefres", "Kulefres", "Lollipop", "Planfres", "T-sporfres", "Gjengefres", "Ukjent"};
-  return N[std::max(0, std::min((int)ToolDef::UNKNOWN, k))];
+  static const char* N[] = {N_("Dreiestål"), N_("Stikkstål"), N_("Gjengestål"), N_("Bor"), N_("Senterbor"), N_("Fasfres"), N_("Gjengetapp"), N_("Brotsj"), N_("Pinnefres"), N_("Kulefres"), N_("Lollipop"), N_("Planfres"), N_("T-sporfres"), N_("Gjengefres"), N_("Ukjent")};
+  return tr(N[std::max(0, std::min((int)ToolDef::UNKNOWN, k))]);
 }
 double insertAngle(char s) {
   switch (s) { case 'C': case 'W': return 80; case 'D': case 'K': return 55; case 'V': return 35; case 'T': return 60; case 'S': return 90; case 'E': return 75; }
@@ -274,15 +275,15 @@ std::string toolSummary(const ToolDef& d) {
   std::string s;
   switch (d.kind) {
     case ToolDef::TURN:
-      if (d.shape == 'R') return (d.name.empty() ? std::string("Rund") : d.name) + "  \xC3\x98" + fmt(d.ic > 0 ? d.ic : 2 * d.R, 2);
-      s = d.name.empty() ? (d.shape ? std::string(1, d.shape) + "-plate" : "Plate") : d.name;
+      if (d.shape == 'R') return (d.name.empty() ? std::string(tr("Rund")) : d.name) + "  \xC3\x98" + fmt(d.ic > 0 ? d.ic : 2 * d.R, 2);
+      s = d.name.empty() ? (d.shape ? std::string(1, d.shape) + tr("-plate") : tr("Plate")) : d.name;
       s += "  R" + fmt(d.R, 2) + "  " + fmt(d.ang, 1) + "°";
       if (d.kr > 0) s += "  κ" + fmt(d.kr, 1) + "°";
       return s;
-    case ToolDef::GROOVE: return (d.w > 0 ? "B" + fmt(d.w, 2) : std::string("Bredde fra banen")) + "  R" + fmt(d.R, 2);
+    case ToolDef::GROOVE: return (d.w > 0 ? "B" + fmt(d.w, 2) : std::string(tr("Bredde fra banen"))) + "  R" + fmt(d.R, 2);
     case ToolDef::THREAD: return fmt(d.ang, 0) + "°";
-    case ToolDef::DRILL: if (d.tip > 0 && d.tip < 2 * d.R - 0.01) return "\xC3\x98" + fmt(d.tip, 2) + " x " + fmt(d.lc, 1) + "  forsenker " + D(); return D() + (d.ang >= 179 ? "  flat bunn" : "  " + fmt(d.ang, 0) + "°");
-    case ToolDef::SPOT: case ToolDef::CHAMFER: s = D() + "  " + fmt(d.ang, 0) + "°"; if (d.tip > 0) s += "  spiss \xC3\x98" + fmt(d.tip, 2); return s;
+    case ToolDef::DRILL: if (d.tip > 0 && d.tip < 2 * d.R - 0.01) return "\xC3\x98" + fmt(d.tip, 2) + " x " + fmt(d.lc, 1) + tr("  forsenker ") + D(); return D() + (d.ang >= 179 ? tr("  flat bunn") : "  " + fmt(d.ang, 0) + "°");
+    case ToolDef::SPOT: case ToolDef::CHAMFER: s = D() + "  " + fmt(d.ang, 0) + "°"; if (d.tip > 0) s += tr("  spiss \xC3\x98") + fmt(d.tip, 2); return s;
     case ToolDef::ENDMILL: s = D(); if (d.cr > 0) s += "  R" + fmt(d.cr, 2); break;
     case ToolDef::FACE: s = D() + "  " + fmt(d.kr > 0 ? d.kr : 45, 0) + "°"; break;
     case ToolDef::TSLOT: s = D() + "  B" + fmt(d.w > 0 ? d.w : std::max(1.0, d.R / 3), 2); return s;
@@ -456,33 +457,36 @@ std::vector<CatItem> buildCatalog() {
     "TNMG 160404", "TNMG 160408", "TNMG 160412", "TNMG 220408", "TNMG 220412", "TCMT 110204", "TCMT 16T304", "TCMT 16T308",
     "SNMG 090308", "SNMG 120408", "SNMG 120412", "SNMG 120416", "SCMT 09T304", "SCMT 09T308", "SCMT 120408",
     "RCMT 0602M0", "RCMT 0803M0", "RCMT 10T3M0", "RCMT 1204M0", "RCMT 1606M0", "RCMT 2006M0"};
-  for (const char* n : INS) { ToolDef d; if (parseInsert(n, d)) { std::string g = std::string("Dreieplate ") + (d.shape == 'R' ? "R (rund)" : std::string(1, d.shape) + " (" + fmt(d.ang, 0) + "°)"); add(g.c_str(), n, d); } }
+  for (const char* n : INS) { ToolDef d; if (parseInsert(n, d)) { std::string g = std::string(tr("Dreieplate ")) + (d.shape == 'R' ? tr("R (rund)") : std::string(1, d.shape) + " (" + fmt(d.ang, 0) + "°)"); add(g.c_str(), n, d); } }
   for (double w : {1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0}) {
     ToolDef d; d.kind = ToolDef::GROOVE; d.w = w; d.R = w >= 8 ? 0.8 : w >= 5 ? 0.4 : w >= 2 ? 0.2 : 0.1; d.lc = w < 2 ? 12 : w < 3 ? 17 : 20;
-    add("Stikkplate", "Stikk " + fmt(w, 1) + " mm R" + fmt(d.R, 1), d);
+    add(tr("Stikkplate"), tr("Stikk ") + fmt(w, 1) + " mm R" + fmt(d.R, 1), d);
   }
-  for (double w : {2.0, 3.0, 4.0, 5.0, 6.0, 8.0}) { ToolDef d; d.kind = ToolDef::GROOVE; d.w = w; d.R = w / 2; d.lc = 20; add("Stikkplate", "Fullradius " + fmt(w, 0) + " mm R" + fmt(w / 2, 1), d); }
-  for (double a : {60.0, 55.0, 30.0}) { ToolDef d; d.kind = ToolDef::THREAD; d.ang = a; d.R = 0.1; add("Gjengeplate", a == 60 ? "60° metrisk/UN" : a == 55 ? "55° Whitworth/BSP" : "30° trapes", d); }
+  for (double w : {2.0, 3.0, 4.0, 5.0, 6.0, 8.0}) { ToolDef d; d.kind = ToolDef::GROOVE; d.w = w; d.R = w / 2; d.lc = 20; add(tr("Stikkplate"), tr("Fullradius ") + fmt(w, 0) + " mm R" + fmt(w / 2, 1), d); }
+  for (double a : {60.0, 55.0, 30.0}) { ToolDef d; d.kind = ToolDef::THREAD; d.ang = a; d.R = 0.1; add(tr("Gjengeplate"), a == 60 ? tr("60° metrisk/UN") : a == 55 ? "55° Whitworth/BSP" : tr("30° trapes"), d); }
   auto R2 = [](double D) { return D / 2; };
-  for (double D = 1; D <= 13.01; D += 0.5) { ToolDef d; d.kind = ToolDef::DRILL; d.R = R2(D); d.ang = 118; d.lc = std::max(12.0, 8 * D); add("Bor HSS 118°", "HSS-bor \xC3\x98" + fmt(D, 1), d); }
-  for (double D : {2.5, 3.0, 3.3, 3.4, 4.0, 4.2, 4.3, 5.0, 5.1, 5.5, 6.0, 6.6, 6.8, 7.0, 8.0, 8.5, 9.0, 10.0, 10.2, 11.0, 12.0, 14.0, 16.0, 18.0, 20.0}) { ToolDef d; d.kind = ToolDef::DRILL; d.R = R2(D); d.ang = 140; d.lc = 5 * D; add("Bor hardmetall 140°", "HM-bor \xC3\x98" + fmt(D, 1), d); }
-  for (double D : {14., 15., 16., 17., 18., 19., 20., 21., 22., 24., 25., 26., 28., 30., 32., 35., 40., 45., 50., 55., 60., 63.}) { ToolDef d; d.kind = ToolDef::DRILL; d.R = R2(D); d.ang = 180; d.lc = 4 * D; add("Vendeskjærbor (flat)", "U-bor \xC3\x98" + fmt(D, 0), d); }
-  for (double a : {90., 120., 142.}) for (double D : {3., 4., 5., 6., 8., 10., 12., 16., 20.}) { ToolDef d; d.kind = ToolDef::SPOT; d.R = R2(D); d.ang = a; add("Senterbor / NC-bor", "NC-bor \xC3\x98" + fmt(D, 0) + " " + fmt(a, 0) + "°", d); }
-  for (double D : {3., 4., 5., 6., 8., 10., 12., 14., 16., 20., 24.}) { ToolDef d; d.kind = ToolDef::TAP; d.R = R2(D); add("Gjengetapp", "Tapp M" + fmt(D, 0), d); }
-  for (double D : {3., 4., 5., 6., 8., 10., 12., 14., 16., 18., 20., 25.}) { ToolDef d; d.kind = ToolDef::REAM; d.R = R2(D); add("Brotsj", "Brotsj \xC3\x98" + fmt(D, 0), d); }
+  for (double D = 1; D <= 13.01; D += 0.5) { ToolDef d; d.kind = ToolDef::DRILL; d.R = R2(D); d.ang = 118; d.lc = std::max(12.0, 8 * D); add(tr("Bor HSS 118°"), tr("HSS-bor \xC3\x98") + fmt(D, 1), d); }
+  for (double D : {2.5, 3.0, 3.3, 3.4, 4.0, 4.2, 4.3, 5.0, 5.1, 5.5, 6.0, 6.6, 6.8, 7.0, 8.0, 8.5, 9.0, 10.0, 10.2, 11.0, 12.0, 14.0, 16.0, 18.0, 20.0}) { ToolDef d; d.kind = ToolDef::DRILL; d.R = R2(D); d.ang = 140; d.lc = 5 * D; add(tr("Bor hardmetall 140°"), tr("HM-bor \xC3\x98") + fmt(D, 1), d); }
+  for (double D : {14., 15., 16., 17., 18., 19., 20., 21., 22., 24., 25., 26., 28., 30., 32., 35., 40., 45., 50., 55., 60., 63.}) { ToolDef d; d.kind = ToolDef::DRILL; d.R = R2(D); d.ang = 180; d.lc = 4 * D; add(tr("Vendeskjærbor (flat)"), tr("U-bor \xC3\x98") + fmt(D, 0), d); }
+  for (double a : {90., 120., 142.}) for (double D : {3., 4., 5., 6., 8., 10., 12., 16., 20.}) { ToolDef d; d.kind = ToolDef::SPOT; d.R = R2(D); d.ang = a; add(tr("Senterbor / NC-bor"), tr("NC-bor \xC3\x98") + fmt(D, 0) + " " + fmt(a, 0) + "°", d); }
+  for (double D : {3., 4., 5., 6., 8., 10., 12., 14., 16., 20., 24.}) { ToolDef d; d.kind = ToolDef::TAP; d.R = R2(D); add(tr("Gjengetapp"), tr("Tapp M") + fmt(D, 0), d); }
+  for (double D : {3., 4., 5., 6., 8., 10., 12., 14., 16., 18., 20., 25.}) { ToolDef d; d.kind = ToolDef::REAM; d.R = R2(D); add(tr("Brotsj"), tr("Brotsj \xC3\x98") + fmt(D, 0), d); }
   const double EM[] = {1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 20, 25, 32};
-  for (double D : EM) { ToolDef d; d.kind = ToolDef::ENDMILL; d.R = R2(D); d.lc = std::round(dinFlute(D)); add("Pinnefres", "Pinnefres \xC3\x98" + fmt(D, 0), d); }
-  for (double D : {4., 6., 8., 10., 12., 16., 20.}) for (double r : {0.2, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0}) if (r < D / 2 - 0.01 && (r >= 0.5 || D <= 8)) { ToolDef d; d.kind = ToolDef::ENDMILL; d.R = R2(D); d.cr = r; d.lc = std::round(dinFlute(D)); add("Torusfres (hjørneradius)", "Torusfres \xC3\x98" + fmt(D, 0) + " R" + fmt(r, 1), d); }
-  for (double D : {1., 2., 3., 4., 5., 6., 8., 10., 12., 16., 20.}) { ToolDef d; d.kind = ToolDef::BALL; d.R = R2(D); d.lc = std::round(dinFlute(D)); add("Kulefres", "Kulefres \xC3\x98" + fmt(D, 0), d); }
-  for (double D : {1.5, 2., 3., 4., 5., 6., 8., 10., 12.}) { ToolDef d; d.kind = ToolDef::LOLLI; d.R = R2(D); d.neck = std::round(D * (D <= 3 ? 0.76 : 0.73) * 10) / 10; add("Lollipop 220°", "Lollipop \xC3\x98" + fmt(D, 1), d); }
-  for (double D : {6., 8., 10., 12., 16., 20.}) for (double a : {60., 90., 120.}) { ToolDef d; d.kind = ToolDef::CHAMFER; d.R = R2(D); d.ang = a; d.tip = D >= 10 ? 2 : 0.5; add("Fasfres", "Fasfres \xC3\x98" + fmt(D, 0) + " " + fmt(a, 0) + "°", d); }
-  for (double D : {40., 50., 63., 80., 100., 125.}) for (double k : {45., 90.}) { ToolDef d; d.kind = ToolDef::FACE; d.R = R2(D); d.kr = k; d.lc = k == 45 ? 6 : 10; add("Planfres", "Planfres \xC3\x98" + fmt(D, 0) + " " + fmt(k, 0) + "°", d); }
-  for (auto [D, w] : std::vector<std::pair<double, double>>{{10, 2}, {12.5, 6}, {16, 3}, {16, 8}, {18, 8}, {20, 4}, {21, 9}, {25, 5}, {25, 11}, {32, 14}, {40, 6}, {40, 18}, {63, 4}}) { ToolDef d; d.kind = ToolDef::TSLOT; d.R = R2(D); d.w = w; add("T-spor- og skivefres", "T-spor \xC3\x98" + fmt(D, 1) + " x " + fmt(w, 0), d); }
-  for (auto [M, D] : std::vector<std::pair<double, double>>{{3, 2.4}, {4, 3.1}, {5, 3.96}, {6, 4.8}, {8, 6}, {10, 8}, {12, 10}, {16, 12}, {20, 16}}) { ToolDef d; d.kind = ToolDef::TMILL; d.R = R2(D); add("Gjengefres", "Gjengefres \xC3\x98" + fmt(D, 2) + " (fra M" + fmt(M, 0) + ")", d); }
+  for (double D : EM) { ToolDef d; d.kind = ToolDef::ENDMILL; d.R = R2(D); d.lc = std::round(dinFlute(D)); add(tr("Pinnefres"), tr("Pinnefres \xC3\x98") + fmt(D, 0), d); }
+  for (double D : {4., 6., 8., 10., 12., 16., 20.}) for (double r : {0.2, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0}) if (r < D / 2 - 0.01 && (r >= 0.5 || D <= 8)) { ToolDef d; d.kind = ToolDef::ENDMILL; d.R = R2(D); d.cr = r; d.lc = std::round(dinFlute(D)); add(tr("Torusfres (hjørneradius)"), tr("Torusfres \xC3\x98") + fmt(D, 0) + " R" + fmt(r, 1), d); }
+  for (double D : {1., 2., 3., 4., 5., 6., 8., 10., 12., 16., 20.}) { ToolDef d; d.kind = ToolDef::BALL; d.R = R2(D); d.lc = std::round(dinFlute(D)); add(tr("Kulefres"), tr("Kulefres \xC3\x98") + fmt(D, 0), d); }
+  for (double D : {1.5, 2., 3., 4., 5., 6., 8., 10., 12.}) { ToolDef d; d.kind = ToolDef::LOLLI; d.R = R2(D); d.neck = std::round(D * (D <= 3 ? 0.76 : 0.73) * 10) / 10; add(tr("Lollipop 220°"), tr("Lollipop \xC3\x98") + fmt(D, 1), d); }
+  for (double D : {6., 8., 10., 12., 16., 20.}) for (double a : {60., 90., 120.}) { ToolDef d; d.kind = ToolDef::CHAMFER; d.R = R2(D); d.ang = a; d.tip = D >= 10 ? 2 : 0.5; add(tr("Fasfres"), tr("Fasfres \xC3\x98") + fmt(D, 0) + " " + fmt(a, 0) + "°", d); }
+  for (double D : {40., 50., 63., 80., 100., 125.}) for (double k : {45., 90.}) { ToolDef d; d.kind = ToolDef::FACE; d.R = R2(D); d.kr = k; d.lc = k == 45 ? 6 : 10; add(tr("Planfres"), tr("Planfres \xC3\x98") + fmt(D, 0) + " " + fmt(k, 0) + "°", d); }
+  for (auto [D, w] : std::vector<std::pair<double, double>>{{10, 2}, {12.5, 6}, {16, 3}, {16, 8}, {18, 8}, {20, 4}, {21, 9}, {25, 5}, {25, 11}, {32, 14}, {40, 6}, {40, 18}, {63, 4}}) { ToolDef d; d.kind = ToolDef::TSLOT; d.R = R2(D); d.w = w; add(tr("T-spor- og skivefres"), tr("T-spor \xC3\x98") + fmt(D, 1) + " x " + fmt(w, 0), d); }
+  for (auto [M, D] : std::vector<std::pair<double, double>>{{3, 2.4}, {4, 3.1}, {5, 3.96}, {6, 4.8}, {8, 6}, {10, 8}, {12, 10}, {16, 12}, {20, 16}}) { ToolDef d; d.kind = ToolDef::TMILL; d.R = R2(D); add(tr("Gjengefres"), tr("Gjengefres \xC3\x98") + fmt(D, 2) + tr(" (fra M") + fmt(M, 0) + ")", d); }
   return c;
 }
 }  // namespace
-const std::vector<CatItem>& toolCatalog() { static const std::vector<CatItem> c = buildCatalog(); return c; }
+const std::vector<CatItem>& toolCatalog() {  // én per språk
+  if (i18n::en) { static const std::vector<CatItem> e = buildCatalog(); return e; }
+  static const std::vector<CatItem> n = buildCatalog(); return n;
+}
 
 /* ---------- Lagring og oppslag ---------- */
 nlohmann::json toolToJson(const ToolDef& d) {

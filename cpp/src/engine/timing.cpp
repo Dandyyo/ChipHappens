@@ -8,6 +8,7 @@
 #include <cmath>
 
 #include "machine.h"
+#include "i18n.h"
 
 namespace nc {
 
@@ -31,16 +32,16 @@ double axisTime(double d, double vmax, double a) { return trap(std::fabs(d), 0, 
 Timeline timeline(const Machine* a, int ha, const Machine* b, int hb);
 TimeCfg timeDefaults(const std::string& ctl) { return machineDef(ctl).time; }
 const std::vector<TimeField> TIME_FIELDS = {
-    {"rapX", &TimeCfg::rapX, "Ilgang X (mm/min)", "%.0f", 1, 1e6}, {"rapY", &TimeCfg::rapY, "Ilgang Y (mm/min)", "%.0f", 1, 1e6}, {"rapZ", &TimeCfg::rapZ, "Ilgang Z (mm/min)", "%.0f", 1, 1e6},
-    {"rapB", &TimeCfg::rapB, "Ilgang B (grader/min)", "%.0f", 1, 1e6}, {"rapC", &TimeCfg::rapC, "Ilgang C (grader/min)", "%.0f", 1, 1e6},
-    {"accRap", &TimeCfg::accRap, "Akselerasjon ilgang (m/s²)", "%.2f", 0.01, 100}, {"accFeed", &TimeCfg::accFeed, "Akselerasjon mating (m/s²)", "%.2f", 0.01, 100},
-    {"jdev", &TimeCfg::jdev, "Avvik i hjørner (mm)", "%.3f", 0, 10}, {"minBlock", &TimeCfg::minBlock, "Behandlingstid per blokk (ms)", "%.2f", 0, 1000},
-    {"rotFeed", &TimeCfg::rotFeed, "Største fart B/C under mating (grader/min)", "%.0f", 1, 1e6},
-    {"toolChange", &TimeCfg::toolChange, "Verktøyskifte M6 / G361 (s)", "%.1f", 0, 600}, {"turret", &TimeCfg::turret, "Revolverindeksering (s)", "%.2f", 0, 600},
-    {"spAccMill", &TimeCfg::spAccMill, "Fresespindel opp i fart (o/min per s)", "%.0f", 0, 1e6}, {"spAccTurn", &TimeCfg::spAccTurn, "Dreiespindel opp i fart (o/min per s)", "%.0f", 0, 1e6},
-    {"modeChange", &TimeCfg::modeChange, "Modusbytte M200/M202 (s)", "%.2f", 0, 600}, {"mCode", &TimeCfg::mCode, "Andre M-funksjoner (s)", "%.2f", 0, 600},
-    {"bIndex", &TimeCfg::bIndex, "B-indeksering (s)", "%.2f", 0, 600}, {"extCall", &TimeCfg::extCall, "Program som ikke er åpnet (s)", "%.1f", 0, 36000},
-    {"factor", &TimeCfg::factor, "Korreksjon på hele tiden (%)", "%.1f", 10, 500}};
+    {"rapX", &TimeCfg::rapX, N_("Ilgang X (mm/min)"), "%.0f", 1, 1e6}, {"rapY", &TimeCfg::rapY, N_("Ilgang Y (mm/min)"), "%.0f", 1, 1e6}, {"rapZ", &TimeCfg::rapZ, N_("Ilgang Z (mm/min)"), "%.0f", 1, 1e6},
+    {"rapB", &TimeCfg::rapB, N_("Ilgang B (grader/min)"), "%.0f", 1, 1e6}, {"rapC", &TimeCfg::rapC, N_("Ilgang C (grader/min)"), "%.0f", 1, 1e6},
+    {"accRap", &TimeCfg::accRap, N_("Akselerasjon ilgang (m/s²)"), "%.2f", 0.01, 100}, {"accFeed", &TimeCfg::accFeed, N_("Akselerasjon mating (m/s²)"), "%.2f", 0.01, 100},
+    {"jdev", &TimeCfg::jdev, N_("Avvik i hjørner (mm)"), "%.3f", 0, 10}, {"minBlock", &TimeCfg::minBlock, N_("Behandlingstid per blokk (ms)"), "%.2f", 0, 1000},
+    {"rotFeed", &TimeCfg::rotFeed, N_("Største fart B/C under mating (grader/min)"), "%.0f", 1, 1e6},
+    {"toolChange", &TimeCfg::toolChange, N_("Verktøyskifte M6 / G361 (s)"), "%.1f", 0, 600}, {"turret", &TimeCfg::turret, N_("Revolverindeksering (s)"), "%.2f", 0, 600},
+    {"spAccMill", &TimeCfg::spAccMill, N_("Fresespindel opp i fart (o/min per s)"), "%.0f", 0, 1e6}, {"spAccTurn", &TimeCfg::spAccTurn, N_("Dreiespindel opp i fart (o/min per s)"), "%.0f", 0, 1e6},
+    {"modeChange", &TimeCfg::modeChange, N_("Modusbytte M200/M202 (s)"), "%.2f", 0, 600}, {"mCode", &TimeCfg::mCode, N_("Andre M-funksjoner (s)"), "%.2f", 0, 600},
+    {"bIndex", &TimeCfg::bIndex, N_("B-indeksering (s)"), "%.2f", 0, 600}, {"extCall", &TimeCfg::extCall, N_("Program som ikke er åpnet (s)"), "%.1f", 0, 36000},
+    {"factor", &TimeCfg::factor, N_("Korreksjon på hele tiden (%)"), "%.1f", 10, 500}};
 void TimeCfg::fix() { for (auto& f : TIME_FIELDS) { double& v = this->*f.p; v = v >= f.lo ? std::min(v, f.hi) : f.lo; } }
 
 void Machine::finish() {
@@ -196,14 +197,14 @@ Timeline timeline(const Machine* a, int ha, const Machine* b, int hb) {
     bool m0 = run(0), m1 = run(1);
     if (m0 && m1) {
       std::string a0 = r.lane[0].segs.back().code, a1 = r.lane[1].segs.back().code;
-      if (a0 != a1 && r.warn.size() < 20) r.warn.push_back("Ventekodene passer ikke sammen: " + a0 + " mot " + a1 + ". Maskinen vil stå og vente.");
+      if (a0 != a1 && r.warn.size() < 20) r.warn.push_back(tr("Ventekodene passer ikke sammen: ") + a0 + tr(" mot ") + a1 + tr(". Maskinen vil stå og vente."));
       double t = std::max(T[0], T[1]);
       for (int k = 0; k < 2; k++) if (t > T[k] + 1e-9) { r.lane[k].segs.push_back({T[k], t, 1, 0, r.lane[k].segs.back().line, r.lane[k].segs.back().doc, a0}); r.lane[k].idle += t - T[k]; T[k] = t; }
       continue;
     }
     if (m0 != m1) {
       int k = m0 ? 0 : 1;
-      if (r.warn.size() < 20) r.warn.push_back("Ventekoden " + r.lane[k].segs.back().code + " har ingen motpart i den andre kanalen. Maskinen vil stå og vente.");
+      if (r.warn.size() < 20) r.warn.push_back(tr("Ventekoden ") + r.lane[k].segs.back().code + tr(" har ingen motpart i den andre kanalen. Maskinen vil stå og vente."));
       while (run(k)) {}
     }
     break;

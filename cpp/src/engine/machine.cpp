@@ -1,4 +1,5 @@
 #include "machine.h"
+#include "i18n.h"
 
 #include <algorithm>
 #include <climits>
@@ -35,7 +36,7 @@ bool contains(const std::vector<int>& v, int g) { return std::find(v.begin(), v.
 std::string gName(int g10v) { return jsNum(g10v / 10.0); }
 }  // namespace
 
-const char* const TIME_KIND_NAMES[TK_N] = {"Verktøyskifte", "Spindelstart og -stopp", "Dvelling", "Modusbytte", "M-funksjoner", "B-indeksering", "Program som ikke er åpnet"};
+const char* const TIME_KIND_NAMES[TK_N] = {N_("Verktøyskifte"), N_("Spindelstart og -stopp"), N_("Dvelling"), N_("Modusbytte"), N_("M-funksjoner"), N_("B-indeksering"), N_("Program som ikke er åpnet")};
 
 Machine::Machine(const std::vector<const Doc*>& docs, int main, const Opt& o) : opt(o) {
   for (auto d : docs) all.push_back(index(*d));
@@ -48,7 +49,7 @@ Machine::Machine(const std::vector<const Doc*>& docs, int main, const Opt& o) : 
     static const std::regex re("M\\s*(\\d+)\\s*=\\s*(\\w+)", std::regex::icase);
     for (std::sregex_iterator it(opt.tail.begin(), opt.tail.end(), re), e; it != e; ++it) {
       std::string w = lower((*it)[2].str());
-      tail[(int)toLL((*it)[1].str())] = startsWith(w, "frem") || startsWith(w, "fram") || startsWith(w, "inn") || startsWith(w, "på") || startsWith(w, "on");
+      tail[(int)toLL((*it)[1].str())] = tailIn(w);
     }
   }
   mt = md->mt; tl_ = ctl != "mill"; lathe = tl_ && md->sysA; dia = tl_;
@@ -108,7 +109,7 @@ double Machine::get(const VK& k0) {
   }
   long long n = k.n;
   if (n == 0 || n == 3100) return NIL;
-  if (n < 0) fail("Ugyldig variabel #" + std::to_string(n));
+  if (n < 0) fail(tr("Ugyldig variabel #") + std::to_string(n));
   if (n <= 33) return top().loc->v[n];
   const Mod& m = mod;
   if (n >= 5001 && n <= 5006) return axv(p, int(n - 5001));
@@ -144,18 +145,18 @@ void Machine::set(VK n, double val, bool silent) {
   if (n.str) { auto it = names.find(n.name); if (it != names.end()) n = VK{false, it->second, ""}; }
   if (!n.str) {
     long long k = n.n;
-    if (k == 0) fail("#0 kan ikke tilordnes");
-    if ((k >= 4001 && k <= 4330) || (k >= 5001 && k <= 5086)) fail("#" + std::to_string(k) + " er skrivebeskyttet");
-    if (k > 33 && k < 100) fail("#" + std::to_string(k) + " finnes ikke (lokale er #1–#33, felles fra #100)");
+    if (k == 0) fail(tr("#0 kan ikke tilordnes"));
+    if ((k >= 4001 && k <= 4330) || (k >= 5001 && k <= 5086)) fail("#" + std::to_string(k) + tr(" er skrivebeskyttet"));
+    if (k > 33 && k < 100) fail("#" + std::to_string(k) + tr(" finnes ikke (lokale er #1–#33, felles fra #100)"));
     if (k == 3000) {
       std::string c = cur && !cur->cm.empty() ? cur->cm[0].t : "";
       alarm = true;
-      warn("Alarm " + fmt(val) + ": " + (c.empty() ? "uten tekst" : c) + " (#3000)", "feil", false);
+      warn(tr("Alarm ") + fmt(val) + ": " + (c.empty() ? tr("uten tekst") : c) + " (#3000)", "feil", false);
       done = true;
       return;
     }
     if (k == 3001 || k == 3002) { (k == 3001 ? t1 : t2) = time - N0(val) / (k == 3001 ? 60000.0 : 1.0 / 60); return; }
-    if (k == 3006) { warn("Stopp med melding: " + (cur && !cur->cm.empty() ? cur->cm[0].t : fmt(val)), "info", false); return; }
+    if (k == 3006) { warn(tr("Stopp med melding: ") + (cur && !cur->cm.empty() ? cur->cm[0].t : fmt(val)), "info", false); return; }
   }
   bool loc = !n.str && n.n <= 33;
   if (loc) { if (n.n >= 1) top().loc->v[n.n] = val; }
@@ -261,7 +262,7 @@ void Machine::emit(int t, const std::vector<Pt>& list, bool ref, int ln) {
     if (!opt.legacyTime && !ref) checkSpeed(rpm);
     rate = m.fm == 95 ? m.F * rpm : m.F;
     if (!(rate > 0)) {
-      if (len > 1e-6) warn(m.F > 0 ? "Matebevegelse per omdreining uten turtall (S)" : "Matebevegelse uten F – mating er 0", "advarsel");
+      if (len > 1e-6) warn(m.F > 0 ? tr("Matebevegelse per omdreining uten turtall (S)") : tr("Matebevegelse uten F – mating er 0"), "advarsel");
       rate = 0;
     }
   }
@@ -296,13 +297,13 @@ void Machine::emit(int t, const std::vector<Pt>& list, bool ref, int ln) {
   s.dir = spinDir[(size_t)std::max(0, std::min(2, md->ownSpin() ? spinMode : md->millKnown && cm ? 0 : 1))];
   s.comp = (uint8_t)m.comp; s.plane = (uint8_t)m.plane;
   if (t > 0 && !ref && len > 1e-6 && opt.spinCheck && !opt.legacyTime && !spinRun[0] && !spinRun[1] && !spinRun[2] && !(m.mot == 33 || t == 4))
-    warn("Matebevegelse mens ingen spindel går", "advarsel");
+    warn(tr("Matebevegelse mens ingen spindel går"), "advarsel");
   if (tool < 0) mkTool(m.T, line, -1);
   s.ti = tool;
   Tool& tl0 = tools[tool];
   if (t == 0) tl0.rap += dt; else { tl0.cut += dt; tl0.n++; if (!ref) tl0.zmin = std::min(tl0.zmin, q[2]); }
   steps.push_back(std::move(s));
-  if ((long long)steps.size() >= opt.maxSteps) { warn("Stoppet etter " + thousands(opt.maxSteps) + " bevegelser", "advarsel"); done = true; }
+  if ((long long)steps.size() >= opt.maxSteps) { warn(tr("Stoppet etter ") + thousands(opt.maxSteps) + tr(" bevegelser"), "advarsel"); done = true; }
 }
 V3 stepAxis(const Step& s, double f) {
   if (!s.rotV) return s.v;
@@ -350,7 +351,7 @@ void Machine::limitHit(char ax, double val, double b0, double b1) {
   std::string k = std::to_string(top().ix->docId) + ":" + std::to_string(line) + ax;
   if (lseen.count(k) || lseen.size() >= 300) return;
   lseen.insert(k);
-  warn(std::string(1, ax) + " " + fmt(val, 3) + " er utenfor endebegrensningen (" + (lo ? "min " + fmt(b0, 3) : "maks " + fmt(b1, 3)) + ")", "feil", false);
+  warn(std::string(1, ax) + " " + fmt(val, 3) + tr(" er utenfor endebegrensningen (") + (lo ? tr("min ") + fmt(b0, 3) : tr("maks ") + fmt(b1, 3)) + ")", "feil", false);
 }
 uint8_t Machine::limit(const Pt& c, const V3& m1, bool ref) {
   const Limits& L = *opt.lim;
@@ -384,7 +385,7 @@ uint8_t Machine::limitRot() {
       v = L.c0 + std::fmod(std::fmod(C - L.c0, 360) + 360, 360);
       out = v > L.c1 + e && v < L.c0 + 360 - e;
       if (out) v = std::fmod(std::fmod(C, 360) + 360, 360);
-      if (out) { bad |= 16; std::string k = std::to_string(top().ix->docId) + ":" + std::to_string(line) + "C"; if (!lseen.count(k) && lseen.size() < 300) { lseen.insert(k); warn("C " + fmt(v, 3) + " er utenfor endebegrensningen (" + fmt(L.c0, 3) + " til " + fmt(L.c1, 3) + ")", "feil", false); } }
+      if (out) { bad |= 16; std::string k = std::to_string(top().ix->docId) + ":" + std::to_string(line) + "C"; if (!lseen.count(k) && lseen.size() < 300) { lseen.insert(k); warn("C " + fmt(v, 3) + tr(" er utenfor endebegrensningen (") + fmt(L.c0, 3) + tr(" til ") + fmt(L.c1, 3) + ")", "feil", false); } }
     } else if ((!isNil(L.c0) && C < L.c0 - e) || (!isNil(L.c1) && C > L.c1 + e)) { bad |= 16; limitHit('C', C, L.c0, L.c1); }
   }
   return bad;
@@ -392,7 +393,7 @@ uint8_t Machine::limitRot() {
 void Machine::cornerEnd() {  // hjørnet ble ikke fulgt av en rett linje
   if (!crn.on) return;
   crn.on = false;
-  warnAt(crn.line, crn.doc, std::string(crn.rnd ? ",R" : ",C") + (maz ? ": neste bevegelse må være en rett linje med mating (G1). Hjørnet vises skarpt." : ": hjørnet vises skarpt, fordi neste bevegelse ikke er en rett linje med mating"), maz ? "feil" : "advarsel");
+  warnAt(crn.line, crn.doc, std::string(crn.rnd ? ",R" : ",C") + (maz ? tr(": neste bevegelse må være en rett linje med mating (G1). Hjørnet vises skarpt.") : tr(": hjørnet vises skarpt, fordi neste bevegelse ikke er en rett linje med mating")), maz ? "feil" : "advarsel");
 }
 void Machine::warnAt(int ln, int doc, const std::string& msg, const std::string& sev) {
   std::string k = std::to_string(doc) + ":" + std::to_string(ln) + ":" + msg;
@@ -406,12 +407,12 @@ void Machine::checkSpeed(double rpm) {
   const int ln = sLine >= 0 ? sLine : line, dc = sLine >= 0 ? sDoc : top().ix->docId;
   const int k = std::max(0, std::min(2, cm && !md->ownSpin() ? 0 : spinMode));
   if (m.css == 96) {
-    if (opt.ck.css && !m.smax && k != 0) warnAt(ln, dc, std::string("G96 uten turtallsgrense: sett ") + (md->g92S ? "G92 S…" : "G50 S…") + " først, ellers øker turtallet fritt mot senter", "advarsel");
+    if (opt.ck.css && !m.smax && k != 0) warnAt(ln, dc, std::string(tr("G96 uten turtallsgrense: sett ")) + (md->g92S ? "G92 S…" : "G50 S…") + tr(" først, ellers øker turtallet fritt mot senter"), "advarsel");
   }
   const double mx = opt.ck.smax[k];
   if (mx > 0 && rpm > mx + 0.5 && (m.css != 96 || m.smax)) {
-    static const char* N[3] = {"fresespindelen", "hovedspindelen", "andre spindel"};
-    warnAt(ln, dc, (m.css == 96 ? "Turtallet når " + fmt(std::round(rpm), 0) + " med G96" : "S" + fmt(rpm, 0)) + ", men " + N[k] + " går høyst " + fmt(mx, 0) + " o/min", "feil");
+    const char* N[3] = {tr("fresespindelen"), tr("hovedspindelen"), tr("andre spindel")};
+    warnAt(ln, dc, (m.css == 96 ? tr("Turtallet når ") + fmt(std::round(rpm), 0) + tr(" med G96") : "S" + fmt(rpm, 0)) + tr(", men ") + N[k] + tr(" går høyst ") + fmt(mx, 0) + tr(" o/min"), "feil");
   }
 }
 // H og D mot T: nummeret er vanligvis likt T, eller T pluss et fast tall (f.eks. D = T + 50).
@@ -428,9 +429,9 @@ void Machine::checkOffsets() {
     double d = 0; size_t best = 0;
     for (auto& [k, s] : by) if (k != 0 && s.size() >= 3 && s.size() * 2 > all_.size() && s.size() > best) { best = s.size(); d = k; }
     for (auto& o : offs) if (o.L == L && o.n != o.T && o.n - o.T != d)
-      warnAt(o.line, o.doc, std::string(1, L) + fmt(o.n) + " brukes sammen med T" + fmt(o.T) + (d ? " (de andre verktøyene bruker T + " + fmt(d) + ")" : "") + ". Kontroller at det er riktig korreksjon.", "advarsel");
+      warnAt(o.line, o.doc, std::string(1, L) + fmt(o.n) + tr(" brukes sammen med T") + fmt(o.T) + (d ? tr(" (de andre verktøyene bruker T + ") + fmt(d) + ")" : "") + tr(". Kontroller at det er riktig korreksjon."), "advarsel");
   }
-  for (auto& o : offs) if (o.L == 'T' && o.n != o.T) warnAt(o.line, o.doc, "T" + fmt(o.T * 100 + o.n) + ": verktøy " + fmt(o.T) + " bruker korreksjon " + fmt(o.n), "info");
+  for (auto& o : offs) if (o.L == 'T' && o.n != o.T) warnAt(o.line, o.doc, "T" + fmt(o.T * 100 + o.n) + tr(": verktøy ") + fmt(o.T) + tr(" bruker korreksjon ") + fmt(o.n), "info");
 }
 
 /* ---------- Fas og hjørneradius med ,C og ,R ---------- */
@@ -443,13 +444,13 @@ void Machine::corner(const V3& next) {
   V3 u = sub(c.p0, c.p1), w = sub(next, c.p1);
   double lu = len(u), lw = len(w);
   const std::string nm = c.rnd ? ",R" + fmt(c.v) : ",C" + fmt(c.v);
-  if (lu < 1e-9 || lw < 1e-9) return fail_(nm + ": begge linjene i hjørnet må ha en bevegelse. Hjørnet vises skarpt.");
+  if (lu < 1e-9 || lw < 1e-9) return fail_(nm + tr(": begge linjene i hjørnet må ha en bevegelse. Hjørnet vises skarpt."));
   for (int i = 0; i < 3; i++) { u[i] /= lu; w[i] /= lw; }
   double cs = std::max(-1.0, std::min(1.0, u[0] * w[0] + u[1] * w[1] + u[2] * w[2])), th = std::acos(cs);  // vinkelen i hjørnet
   if (th > PI - 1e-6) { crn.on = false; return; }  // rett frem: ikke noe hjørne
   double cut = c.rnd ? c.v / std::tan(th / 2) : c.v;
   if (th < 1e-6 || cut > lu + 1e-6 || cut > lw + 1e-6)
-    return fail_(nm + " er for stor: hjørnet trenger " + (th < 1e-6 ? std::string("en vinkel") : fmt(cut, 3) + " mm av hver linje") + ", men linjene er " + fmt(lu, 3) + " og " + fmt(lw, 3) + " mm. Hjørnet vises skarpt.");
+    return fail_(nm + tr(" er for stor: hjørnet trenger ") + (th < 1e-6 ? std::string(tr("en vinkel")) : fmt(cut, 3) + tr(" mm av hver linje")) + tr(", men linjene er ") + fmt(lu, 3) + tr(" og ") + fmt(lw, 3) + tr(" mm. Hjørnet vises skarpt."));
   V3 a = c.p1, b = c.p1;
   for (int i = 0; i < 3; i++) { a[i] += u[i] * cut; b[i] += w[i] * cut; }
   std::vector<Pt> l;
@@ -541,10 +542,10 @@ Machine::ArcR Machine::arcPts(bool cw, V3 s, V3 tgt, const double* W, const bool
   bool ha = has[Li(Lk[a])], hb = has[Li(Lk[b])];
   if (has[Li('R')] && !ha && !hb) {
     double r = W[Li('R')];
-    if (d < 1e-9) { warn("Sirkelbue med R og samme start-/sluttpunkt har ingen bevegelse", "feil", false); out.ok = false; return out; }
+    if (d < 1e-9) { warn(tr("Sirkelbue med R og samme start-/sluttpunkt har ingen bevegelse"), "feil", false); out.ok = false; return out; }
     double h = r * r - d * d / 4;
     if (h < 0) {
-      if (std::sqrt(-h) > 0.05) { warn("Radius R" + fmt(r) + " er for liten: avstanden mellom punktene er " + fmt(d), "feil", false); return lin(); }
+      if (std::sqrt(-h) > 0.05) { warn(tr("Radius R") + fmt(r) + tr(" er for liten: avstanden mellom punktene er ") + fmt(d), "feil", false); return lin(); }
       h = 0;
     }
     h = std::sqrt(h) * (((r < 0) != cw) ? -1 : 1);
@@ -553,9 +554,9 @@ Machine::ArcR Machine::arcPts(bool cw, V3 s, V3 tgt, const double* W, const bool
   } else if (ha || hb) {
     ca = s[a] + (ha ? W[Li(Lk[a])] : 0);
     cb = s[b] + (hb ? W[Li(Lk[b])] : 0);
-  } else { warn("G2/G3 mangler R eller I/J/K", "feil", false); return lin(); }
+  } else { warn(tr("G2/G3 mangler R eller I/J/K"), "feil", false); return lin(); }
   double r0 = std::hypot(s[a] - ca, s[b] - cb), r1 = std::hypot(tgt[a] - ca, tgt[b] - cb);
-  if (std::fabs(r0 - r1) > (mod.unit == 20 ? opt.arcTol / 20 : opt.arcTol)) warn("Sluttpunktet ligger ikke på sirkelen (avvik " + fmt(std::fabs(r0 - r1), 3) + ")", "feil", false);
+  if (std::fabs(r0 - r1) > (mod.unit == 20 ? opt.arcTol / 20 : opt.arcTol)) warn(tr("Sluttpunktet ligger ikke på sirkelen (avvik ") + fmt(std::fabs(r0 - r1), 3) + ")", "feil", false);
   double t0 = std::atan2(s[b] - cb, s[a] - ca), w = std::atan2(tgt[b] - cb, tgt[a] - ca) - t0;
   if (cw) { while (w > -1e-9) w -= 2 * PI; if (d > 1e-6 && w < -2 * PI + 1e-7) w += 2 * PI; }
   else { while (w < 1e-9) w += 2 * PI; if (d > 1e-6 && w > 2 * PI - 1e-7) w -= 2 * PI; }
@@ -582,7 +583,7 @@ void Machine::step() {
   Frame& f = top();
   if (f.pc >= f.p->end) {
     if (f.kind == 0) { done = true; return; }
-    warn("Underprogrammet mangler M99", "advarsel", false);
+    warn(tr("Underprogrammet mangler M99"), "advarsel", false);
     ret();
     return;
   }
@@ -591,7 +592,7 @@ void Machine::step() {
   if (b.empty || f.p->par.count(i)) return;
   if (b.skip && opt.skip) return;
   line = i; cur = &b;
-  if (++count > opt.maxBlocks) { warn("Stoppet etter " + thousands(opt.maxBlocks) + " blokker – mulig evig løkke", "feil"); done = true; return; }
+  if (++count > opt.maxBlocks) { warn(tr("Stoppet etter ") + thousands(opt.maxBlocks) + tr(" blokker – mulig evig løkke"), "feil"); done = true; return; }
   if (b.n >= 0) mod.N = (double)b.n;
   size_t same = tl.size();
   tl.push_back(i); td.push_back(f.ix->docId); ts.push_back((int)steps.size()); tf.push_back((int)fr.size() - 1);
@@ -602,16 +603,16 @@ void Machine::step() {
 void Machine::jump(double n) {
   Frame& f = top();
   auto it = f.p->labels.find(roundLL(n));
-  if (it == f.p->labels.end()) fail("GOTO " + fmt(n) + ": finner ikke N" + fmt(n) + " i " + progName(*f.p, *f.ix));
+  if (it == f.p->labels.end()) fail("GOTO " + fmt(n) + tr(": finner ikke N") + fmt(n) + tr(" i ") + progName(*f.p, *f.ix));
   int to = it->second[0];
   for (int x : it->second) if (x >= f.pc) { to = x; break; }
   f.pc = to;
 }
 void Machine::call(long long o, const std::vector<std::pair<int, double>>* locals, int kind, long long l) {
   if (l <= 0) return;
-  if (fr.size() > 25) fail("For mange underprogramnivåer");
+  if (fr.size() > 25) fail(tr("For mange underprogramnivåer"));
   Found r;
-  if (!findProg(all, pidNum(o), top().ix, r)) { warn("Finner ikke program O" + pad4(o) + " – åpne filen for å simulere kallet", "info"); event(TK_CALL, opt.tm.extCall); return; }
+  if (!findProg(all, pidNum(o), top().ix, r)) { warn(tr("Finner ikke program O") + pad4(o) + tr(" – åpne filen for å simulere kallet"), "info"); event(TK_CALL, opt.tm.extCall); return; }
   auto loc = kind == 2 ? std::make_shared<Loc>() : top().loc;
   Frame f{r.ix, r.p, r.p->start, loc, kind, l};
   if (locals) f.args = *locals;
@@ -637,20 +638,20 @@ void Machine::ret(double pn) {
 
 void Machine::block(const Block& b, int i) {
   Frame& f = top();
-  if (b.bad) { warn("Linjen kan ikke tolkes: " + (b.err() ? b.err()->msg : std::string()), "feil", false); return; }
+  if (b.bad) { warn(tr("Linjen kan ikke tolkes: ") + (b.err() ? b.err()->msg : std::string()), "feil", false); return; }
   auto loopOf = [&](int k) { auto it = f.p->loops.find(k); return it == f.p->loops.end() ? -1 : it->second; };
   if (b.ifb) {
-    if (!b.eval(b.ifE, *this)) { int e = loopOf(i); if (e < 0) fail("IF mangler ENDIF"); f.pc = e + 1; }
+    if (!b.eval(b.ifE, *this)) { int e = loopOf(i); if (e < 0) fail(tr("IF mangler ENDIF")); f.pc = e + 1; }
     return;
   }
   if (b.elseIn) { bool on = f.ie == 0; f.ie = -1; if (!on) return; }
-  else if (b.isElse) { int e = loopOf(i); if (e < 0) fail("ELSE mangler ENDIF"); f.pc = e + 1; return; }
+  else if (b.isElse) { int e = loopOf(i); if (e < 0) fail(tr("ELSE mangler ENDIF")); f.pc = e + 1; return; }
   if (b.endif) return;
   if (b.whileE >= 0) {
-    if (!b.eval(b.whileE, *this)) { int e = loopOf(i); if (e < 0) fail("WHILE mangler END"); f.pc = e + 1; }
+    if (!b.eval(b.whileE, *this)) { int e = loopOf(i); if (e < 0) fail(tr("WHILE mangler END")); f.pc = e + 1; }
     return;
   }
-  if (b.endN >= 0) { int s = loopOf(i); if (s < 0) fail("END uten DO"); f.pc = s; return; }
+  if (b.endN >= 0) { int s = loopOf(i); if (s < 0) fail(tr("END uten DO")); f.pc = s; return; }
   const Stmts* s = &b.st;
   if (b.ifE >= 0) {
     bool c = b.eval(b.ifE, *this) != 0;
@@ -667,7 +668,7 @@ void Machine::block(const Block& b, int i) {
   if (b.hasOut) print(b);
   if (s->go.has) {
     double n = b.gotoVal(s->go, *this);
-    if (isNil(n) || n == 0) fail("GOTO med tom verdi");
+    if (isNil(n) || n == 0) fail(tr("GOTO med tom verdi"));
     jump(n);
     return;
   }
@@ -725,7 +726,7 @@ void Machine::words(const Block& blk, const std::vector<Word>& ws) {
   for (int g : G) if (linksG.count(g)) { lk = g; break; }
   if (cg != INT_MIN || lk != INT_MIN) {
     double o = lk != INT_MIN ? (double)linksG[lk] : (H('P') ? Wv('P') : NIL);
-    if (isNil(o)) fail("G" + (cg == INT_MIN ? std::string("undefined") : gName(cg)) + " mangler P (programnummer)");
+    if (isNil(o)) fail("G" + (cg == INT_MIN ? std::string("undefined") : gName(cg)) + tr(" mangler P (programnummer)"));
     std::vector<std::pair<int, double>> loc;
     int set_ = 0, k = -1;
     for (auto& [L, val] : ev) {
@@ -772,11 +773,11 @@ void Machine::words(const Block& blk, const std::vector<Word>& ws) {
     if (md->offC(x)) cm = false;
   }
   if (m6 || tc) {
-    if (tc && !g361) warn("G361/G362 hører til NTX. Velg maskintype NTX nederst.", "advarsel");
+    if (tc && !g361) warn(tr("G361/G362 hører til NTX. Velg maskintype NTX nederst."), "advarsel");
     const Word* tv = nullptr;
     for (auto& w : ws) if (w.L == 'T' && !w.comma && w.dyn) { tv = &w; break; }
-    if (Ts.empty() && tv) { warn("Verktøynummeret er en variabel uten verdi. Sett startverdi under Makro.", "info", false); pend = 0; }
-    else if (Ts.empty() && !pend) warn("Verktøyskifte uten T foran", "advarsel", false);
+    if (Ts.empty() && tv) { warn(tr("Verktøynummeret er en variabel uten verdi. Sett startverdi under Makro."), "info", false); pend = 0; }
+    else if (Ts.empty() && !pend) warn(tr("Verktøyskifte uten T foran"), "advarsel", false);
     m.T = pend;
     if (tc) abc[1] = H('B') ? Wv('B') : -90;
     mkTool(m.T, line, 1);
@@ -835,14 +836,14 @@ void Machine::words(const Block& blk, const std::vector<Word>& ws) {
     const Word* pv = nullptr;
     for (auto& w : ws) if (w.L == 'P' && !w.comma) { pv = &w; break; }
     long long l = H('L') ? dll(Wv('L')) : 1;
-    if (pv && !H('P')) { warn("M98: programnummeret er en variabel uten verdi, kallet hoppes over. Sett startverdi under Makro.", "info", false); return; }
+    if (pv && !H('P')) { warn(tr("M98: programnummeret er en variabel uten verdi, kallet hoppes over. Sett startverdi under Makro."), "info", false); return; }
     if (!pv) {
-      if (isNil(seq)) fail("M98 mangler P eller H");
+      if (isNil(seq)) fail(tr("M98 mangler P eller H"));
       if (l <= 0) return;
       Frame& f = top();
       auto it = f.p->labels.find(roundLL(seq));
-      if (it == f.p->labels.end()) fail("M98 H" + fmt(seq) + ": finner ikke N" + fmt(seq));
-      if (fr.size() > 25) fail("For mange underprogramnivåer");
+      if (it == f.p->labels.end()) fail("M98 H" + fmt(seq) + tr(": finner ikke N") + fmt(seq));
+      if (fr.size() > 25) fail(tr("For mange underprogramnivåer"));
       Frame nf{f.ix, f.p, it->second[0], f.loc, 1, l};
       nf.start = it->second[0];
       fr.push_back(std::move(nf));
@@ -856,7 +857,7 @@ void Machine::words(const Block& blk, const std::vector<Word>& ws) {
     if (!isNil(seq) && fr.size() > n0) {
       Frame& f = top();
       auto it = f.p->labels.find(roundLL(seq));
-      if (it == f.p->labels.end()) fail("M98: finner ikke N" + fmt(seq) + " i O" + std::to_string(o));
+      if (it == f.p->labels.end()) fail(tr("M98: finner ikke N") + fmt(seq) + tr(" i O") + std::to_string(o));
       f.pc = f.start = it->second[0];
     }
     return;
@@ -864,7 +865,7 @@ void Machine::words(const Block& blk, const std::vector<Word>& ws) {
   if (hasM(97)) {
     Frame& f = top();
     auto it = f.p->labels.find(roundLL(N0(Wv('P'))));
-    if (!H('P') || it == f.p->labels.end()) fail("M97: finner ikke N" + fmt(Wv('P')));
+    if (!H('P') || it == f.p->labels.end()) fail(tr("M97: finner ikke N") + fmt(Wv('P')));
     Frame nf{f.ix, f.p, it->second[0], f.loc, 1, H('L') ? dll(Wv('L')) : 1};
     nf.start = it->second[0];
     fr.push_back(std::move(nf));
@@ -912,12 +913,12 @@ bool Machine::gcodes(const std::vector<int>& G, double* W, bool* has, bool* dec)
       case 200: case 210: case 700:
         if (g == 700 && la) { one = 700; break; }
         m.unit = g == 700 ? 20 : g / 10;
-        if (m.unit == 20 && !opt.legacyTime) warn("G20: programmet er i tommer. Emne, verktøy, grenser og modell regnes i mm, så plottet av emnet og tiden stemmer ikke", "advarsel");
+        if (m.unit == 20 && !opt.legacyTime) warn(tr("G20: programmet er i tommer. Emne, verktøy, grenser og modell regnes i mm, så plottet av emnet og tiden stemmer ikke"), "advarsel");
         break;
-      case 400: case 410: case 420: m.comp = g / 10; if (g > 400) warn(opt.legacyTime ? "G41/G42: simuleringen viser programmert bane, uten radiuskompensering" : "G41/G42: plottet viser programmert bane, og kompensert bane (lilla) med skjærradius fra verktøykommentaren"); break;
+      case 400: case 410: case 420: m.comp = g / 10; if (g > 400) warn(opt.legacyTime ? tr("G41/G42: simuleringen viser programmert bane, uten radiuskompensering") : tr("G41/G42: plottet viser programmert bane, og kompensert bane (lilla) med skjærradius fra verktøykommentaren")); break;
       case 430: case 440: case 490: m.len = g; break;
       case 431: m.len = g; break;
-      case 434: case 435: m.len = g; warn("TCP (G43.4/G43.5): plottet viser banen til verktøyspissen i delens koordinater"); break;
+      case 434: case 435: m.len = g; warn(tr("TCP (G43.4/G43.5): plottet viser banen til verktøyspissen i delens koordinater")); break;
       case 540: case 550: case 560: case 570: case 580: case 590: m.wcs = g / 10; m.wp = 0; sync(); break;
       case 541: m.wcs = 54; m.wp = (int)jsRound(H('P') && Wv('P') ? Wv('P') : 1); sync(); has[Li('P')] = false; W[Li('P')] = NIL; break;
       case 800: cyc.reset(); if (m.mot > 33) m.mot = 0; break;
@@ -947,7 +948,7 @@ bool Machine::gcodes(const std::vector<int>& G, double* W, bool* has, bool* dec)
       case 1100: case 1110: case 930: case 51: case 80: case 90: case 110: case 610: case 640: case 670: case 1000: case 220: case 230: case 250: case 260: case 50: case 270: case 290: break;
       case 681: case 682: case 683: one = g; break;
       case 531:
-        if (!rot || !rot->twp) warn("G53.1 må stå etter G68.2", "feil", false);
+        if (!rot || !rot->twp) warn(tr("G53.1 må stå etter G68.2"), "feil", false);
         else {
           V3 n{rot->m[0][2], rot->m[1][2], rot->m[2][2]};
           double th = std::acos(std::max(-1.0, std::min(1.0, n[2]))) * R2D;
@@ -956,7 +957,7 @@ bool Machine::gcodes(const std::vector<int>& G, double* W, bool* has, bool* dec)
           cl = abc[2]; rot->al = true;
         }
         one = AV; break;
-      default: warn("G" + gName(g) + " har ingen effekt i simuleringen");
+      default: warn("G" + gName(g) + tr(" har ingen effekt i simuleringen"));
     }
   }
   const char AX[3] = {'X', 'Y', 'Z'};
@@ -992,10 +993,10 @@ bool Machine::gcodes(const std::vector<int>& G, double* W, bool* has, bool* dec)
     }
   } else if (H('A') || H('B') || H('C')) {
     for (int i = 0; i < 3; i++) { char k = "ABC"[i]; if (H(k) && one != 100) abc[i] = m.abs == 91 ? abc[i] + Wv(k) : Wv(k); }
-    warn("A/B/C følges som verdier, men delen roteres ikke i plottet");
+    warn(tr("A/B/C følges som verdier, men delen roteres ikke i plottet"));
   }
   const bool cnr = has[26 + Li('C')] || has[26 + Li('R')];
-  if (cnr && opt.legacyTime) warn("Automatisk fas/hjørneradius (,C ,R) vises som skarpt hjørne", "advarsel");
+  if (cnr && opt.legacyTime) warn(tr("Automatisk fas/hjørneradius (,C ,R) vises som skarpt hjørne"), "advarsel");
   if (!opt.legacyTime && opt.ck.comp && atc && m.T > 0) {
     if ((hasG(430) || hasG(434) || hasG(435)) && H('H') && Wv('H') > 0) offs.push_back({'H', m.T, Wv('H'), line, top().ix->docId});
     if ((hasG(410) || hasG(420)) && H('D') && Wv('D') > 0) offs.push_back({'D', m.T, Wv('D'), line, top().ix->docId});
@@ -1030,12 +1031,12 @@ bool Machine::gcodes(const std::vector<int>& G, double* W, bool* has, bool* dec)
     case 681: rot = Rot{axm(IJK('I'), IJK('J'), IJK('K'), Wor0('R')), org(), true}; sync(); return false;
     case 682: {
       int P_ = (int)jsRound(Wor0('P'));
-      if (P_ > 1) { warn("G68.2 P" + std::to_string(P_) + " støttes ikke i simuleringen (bare Euler-vinkler og P1)", "feil", false); return false; }
+      if (P_ > 1) { warn("G68.2 P" + std::to_string(P_) + tr(" støttes ikke i simuleringen (bare Euler-vinkler og P1)"), "feil", false); return false; }
       double i = Wor0('I'), j = Wor0('J'), k = Wor0('K');
       Rot r; r.m = P_ ? mul3(axm(0, 0, 1, k), mul3(axm(0, 1, 0, j), axm(1, 0, 0, i))) : mul3(axm(0, 0, 1, i), mul3(axm(1, 0, 0, j), axm(0, 0, 1, k)));
       r.c = org(); r.o = true; r.twp = true;
       rot = r;
-      if (P_) warn("G68.2 P1: simuleringen dreier om X, så Y, så Z");
+      if (P_) warn(tr("G68.2 P1: simuleringen dreier om X, så Y, så Z"));
       sync();
       return false;
     }
@@ -1111,7 +1112,7 @@ bool Machine::gcodes(const std::vector<int>& G, double* W, bool* has, bool* dec)
     }
     case 310: {
       V3 t;
-      if (target(t)) { emit(1, {P3(t)}); skipP = t; warn("G31: simulatoren antar kontakt i sluttpunktet"); return true; }
+      if (target(t)) { emit(1, {P3(t)}); skipP = t; warn(tr("G31: simulatoren antar kontakt i sluttpunktet")); return true; }
       return false;
     }
     case 700: case 710: case 720: case 730: case 740: case 750: case 760: turn(one / 10, W, has, dec); return false;
@@ -1170,11 +1171,11 @@ bool Machine::gcodes(const std::vector<int>& G, double* W, bool* has, bool* dec)
       const int kc = 26 + Li('C'), kr = 26 + Li('R');
       const bool rnd = has[kr] && !(has[kc] && cornerLast == 'C');  // står begge i blokken, gjelder den siste
       const double val = std::fabs(rnd ? W[kr] : W[kc]);
-      if (rotates || (!isNil(cyl) && cyl)) warn("Fas/hjørneradius (,C ,R) vises som skarpt hjørne når C-aksen går samtidig", "advarsel", false);
+      if (rotates || (!isNil(cyl) && cyl)) warn(tr("Fas/hjørneradius (,C ,R) vises som skarpt hjørne når C-aksen går samtidig"), "advarsel", false);
       else if (val > 0) crn = Corner{true, rnd, val, from, p, line, top().ix->docId, cap ? -1 : (int)steps.size() - 1};
     }
   }
-  if (cnr && m.mot != 1 && !opt.legacyTime) warn("Fas/hjørneradius (,C ,R) gjelder bare rette linjer med mating (G1)", maz ? "feil" : "advarsel", false);
+  if (cnr && m.mot != 1 && !opt.legacyTime) warn(tr("Fas/hjørneradius (,C ,R) gjelder bare rette linjer med mating (G1)"), maz ? "feil" : "advarsel", false);
   return true;
 }
 
@@ -1211,7 +1212,7 @@ bool Machine::drill(double* W, bool* has, bool* dec, std::array<int, 3>*) {
   if (maz && c.g < 2830) n = H('L') ? Wv('L') : 1;
   else n = H('K') ? Wv('K') : H('L') ? Wv('L') : 1;
   if (n <= 0) return false;
-  if (isNil(c.Z)) { warn("G" + gName(c.g) + " mangler " + std::string(1, dk) + "-dybde", "feil", false); return false; }
+  if (isNil(c.Z)) { warn("G" + gName(c.g) + tr(" mangler ") + std::string(1, dk) + tr("-dybde"), "feil", false); return false; }
   for (int r = 0; r < std::min(n, 1000.0); r++) {
     double sv = W[Li(dk)]; bool sh_ = has[Li(dk)];
     double si = inW ? W[Li(inW)] : NIL; bool shi = inW ? has[Li(inW)] : false;
@@ -1281,15 +1282,15 @@ bool Machine::drill(double* W, bool* has, bool* dec, std::array<int, 3>*) {
 
 /* ---------- Dreiesykluser ---------- */
 Machine::Contour Machine::contour(double P, double Q) {
-  if (cap) fail("Dreiesyklus (G70–G73) kan ikke stå inne i en annen syklus sin kontur");
+  if (cap) fail(tr("Dreiesyklus (G70–G73) kan ikke stå inne i en annen syklus sin kontur"));
   Frame& f = top();
   auto a = f.p->labels.find(roundLL(P)), z = f.p->labels.find(roundLL(Q));
-  if (a == f.p->labels.end() || z == f.p->labels.end()) fail("Finner ikke konturen N" + fmt(P) + "–N" + fmt(Q));
+  if (a == f.p->labels.end() || z == f.p->labels.end()) fail(tr("Finner ikke konturen N") + fmt(P) + "–N" + fmt(Q));
   int i0 = a->second[0];
   for (int x : a->second) if (x >= f.pc) { i0 = x; break; }
   int i1 = -1;
   for (int x : z->second) if (x >= i0) { i1 = x; break; }
-  if (i1 < 0) fail("N" + fmt(Q) + " må komme etter N" + fmt(P));
+  if (i1 < 0) fail("N" + fmt(Q) + tr(" må komme etter N") + fmt(P));
   V3 sp_ = p; Mod sm = mod; int sl = line; const Block* sc = cur; auto sabc = abc;
   std::vector<Cap> capv;
   cornerEnd();
@@ -1306,14 +1307,14 @@ Machine::Contour Machine::contour(double P, double Q) {
       if (!b.st.words.empty()) words(b, b.st.words);
       if (fr.size() != depth) {
         if (fr.size() > depth) fr.erase(fr.begin() + (long)depth, fr.end());
-        fail("Underprogramkall eller retur inne i konturen til en dreiesyklus støttes ikke");
+        fail(tr("Underprogramkall eller retur inne i konturen til en dreiesyklus støttes ikke"));
       }
     }
   } catch (...) { cap = nullptr; throw; }
   cornerEnd();
   cap = nullptr;
   p = sp_; mod = sm; line = sl; cur = sc; abc = sabc;
-  if (capv.empty()) fail("Konturen har ingen bevegelser");
+  if (capv.empty()) fail(tr("Konturen har ingen bevegelser"));
   return {std::move(capv), i0, i1};
 }
 void Machine::skipTo(const Contour& k) {
@@ -1332,7 +1333,7 @@ void Machine::turn(int g, double* W, bool* has, bool* dec) {
   bool pq = H('P') && H('Q');
   auto P3 = [](const V3& v) { return Pt{v[0], v[1], v[2], 0, false}; };
   if (g == 70) {
-    if (!pq) fail("G70 trenger P og Q");
+    if (!pq) fail(tr("G70 trenger P og Q"));
     Contour k = contour(Wv('P'), Wv('Q'));
     for (auto& m : k.cap) emit(m.t, m.list, false, m.line);
     emit(0, {P3(s)});
@@ -1357,7 +1358,7 @@ void Machine::turn(int g, double* W, bool* has, bool* dec) {
     double bs = bsd > 0 ? 1 : bsd < 0 ? -1 : 1;
     double lim = 1e300;
     for (auto& q : pl) lim = std::min(lim, q[a] * sg);
-    if (Dd < 1e-6) fail("G" + std::to_string(g) + ": kuttdybden er 0");
+    if (Dd < 1e-6) fail("G" + std::to_string(g) + tr(": kuttdybden er 0"));
     auto mk = [&](double x, double z) { V3 q{0, 0, 0}; q[a] = x * sg; q[b] = z; return P3(q); };
     int g2 = 0;
     for (double lv = s[a] * sg - Dd; lv > lim + 1e-6 && g2++ < 500; lv -= Dd) {
@@ -1444,7 +1445,7 @@ void Machine::turn(int g, double* W, bool* has, bool* dec) {
     double h = std::fabs(H('K') ? Wv('K') : !isNil(um('P')) ? um('P') : 0);
     double d1 = std::fabs(H('D') ? um('D') : (N0(um('Q')) ? um('Q') : h / 5));
     double tp = H('R') && Wv('R') ? Wv('R') : 0, outd = X <= s[0] ? 1 : -1;
-    if (!h || !d1) fail("G76 trenger gjengedybde (P) og første kutt (Q)");
+    if (!h || !d1) fail(tr("G76 trenger gjengedybde (P) og første kutt (Q)"));
     std::vector<double> ds;
     {
       double d = 0;

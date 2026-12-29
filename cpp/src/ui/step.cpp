@@ -18,6 +18,7 @@
 
 #include "background.h"
 #include "cdt.h"
+#include "../engine/i18n.h"
 
 namespace {
 const double PI = 3.14159265358979323846, INF = 1e300;
@@ -43,13 +44,13 @@ struct Val {
 struct Part { std::string name; std::vector<Val> a; };
 using Ent = std::vector<Part>;  // sammensatte enheter har flere deler
 const Part* part(const Ent& e, const char* n) { for (auto& p : e) if (p.name == n) return &p; return nullptr; }
-const Val& at(const std::vector<Val>& a, size_t i) { if (i >= a.size()) throw Bad("mangler verdi"); return a[i]; }
+const Val& at(const std::vector<Val>& a, size_t i) { if (i >= a.size()) throw Bad(tr("mangler verdi")); return a[i]; }
 double num(const Val& v) {
   if (v.k == Val::NUM) return v.n;
   if (v.k == Val::TYPED && v.v.size() == 1) return num(v.v[0]);
-  throw Bad("ventet tall");
+  throw Bad(tr("ventet tall"));
 }
-int64_t ref(const Val& v) { if (v.k != Val::REF) throw Bad("ventet henvisning"); return v.id; }
+int64_t ref(const Val& v) { if (v.k != Val::REF) throw Bad(tr("ventet henvisning")); return v.id; }
 bool yes(const Val& v) { return v.k != Val::ENUM || v.s != "F"; }
 
 class File {
@@ -90,14 +91,14 @@ class File {
   }
   Ent get(int64_t id) const {
     const Rec* r = rec(id);
-    if (!r) throw Bad("mangler #" + std::to_string(id));
+    if (!r) throw Bad(tr("mangler #") + std::to_string(id));
     size_t i = r->pos;
     Ent e;
     if (i < d.size() && d[i] == '(') {
       i++;
       for (;;) { skip(i); if (i >= d.size() || d[i] == ')' || e.size() > 60) break; e.push_back(one(i)); }
     } else e.push_back(one(i));
-    if (e.empty()) throw Bad("tom enhet #" + std::to_string(id));  // alle som henter en enhet, regner med minst én del
+    if (e.empty()) throw Bad(tr("tom enhet #") + std::to_string(id));  // alle som henter en enhet, regner med minst én del
     return e;
   }
   Ent get(const Val& v) const { return get(ref(v)); }
@@ -116,17 +117,17 @@ class File {
     Part p;
     p.name = word(i);
     skip(i);
-    if (p.name.empty() || i >= d.size() || d[i] != '(') throw Bad("ugyldig enhet");
+    if (p.name.empty() || i >= d.size() || d[i] != '(') throw Bad(tr("ugyldig enhet"));
     i++;
     p.a = list(i, 0);
     return p;
   }
   std::vector<Val> list(size_t& i, int depth) const {
     std::vector<Val> o;
-    if (depth > 40) throw Bad("for dyp liste");
+    if (depth > 40) throw Bad(tr("for dyp liste"));
     for (;;) {
       skip(i);
-      if (i >= d.size() || d[i] == ';') throw Bad("uventet slutt");
+      if (i >= d.size() || d[i] == ';') throw Bad(tr("uventet slutt"));
       const char c = d[i];
       if (c == ')') { i++; return o; }
       if (c == ',') { i++; continue; }
@@ -139,8 +140,8 @@ class File {
         i++;
       } else if (c == '.' && i + 1 < d.size() && std::isalpha((unsigned char)d[i + 1])) { v.k = Val::ENUM; i++; v.s = word(i); if (i < d.size() && d[i] == '.') i++; }
       else if (c == '$' || c == '*') i++;
-      else if (c == '"') { i = d.find('"', i + 1); if (i == std::string::npos) throw Bad("uventet slutt"); i++; }
-      else if (std::isalpha((unsigned char)c) || c == '_') { v.k = Val::TYPED; v.s = word(i); skip(i); if (i >= d.size() || d[i] != '(') throw Bad("ugyldig verdi"); i++; v.v = list(i, depth + 1); }
+      else if (c == '"') { i = d.find('"', i + 1); if (i == std::string::npos) throw Bad(tr("uventet slutt")); i++; }
+      else if (std::isalpha((unsigned char)c) || c == '_') { v.k = Val::TYPED; v.s = word(i); skip(i); if (i >= d.size() || d[i] != '(') throw Bad(tr("ugyldig verdi")); i++; v.v = list(i, depth + 1); }
       else {
         // tall. Leses uten strtod, som følger språket i systemet
         double sg = 1, m = 0; int ex = 0; bool any = false;
@@ -154,9 +155,9 @@ class File {
           if (dig < 19) { M = M * 10 + (d[q] - '0'); if (M > 0) dig++; if (pt) ex--; } else if (!pt) ex++;
         }
         if (q < i) { int s = 1, x = 0; for (q++; q < i; q++) { if (d[q] == '-') s = -1; else if (d[q] != '+' && x < 10000) x = x * 10 + (d[q] - '0'); } ex += s * x; }
-        if (!any) throw Bad("ugyldig tegn");
+        if (!any) throw Bad(tr("ugyldig tegn"));
         m = (double)(ex < 0 ? M / std::pow(10.0L, -ex) : M * std::pow(10.0L, ex));
-        if (!std::isfinite(m)) throw Bad("ugyldig tall");
+        if (!std::isfinite(m)) throw Bad(tr("ugyldig tall"));
         v.k = Val::NUM; v.n = sg * m;
       }
       o.push_back(std::move(v));
@@ -194,9 +195,9 @@ struct Knots {
     return i;
   }
   void check(size_t cps) const {
-    if (p < 1 || p > 25 || (size_t)std::max(0, n()) != cps || n() < p + 1) throw Bad("ugyldig skjøtvektor");
-    for (size_t i = 1; i < u.size(); i++) if (!(u[i] >= u[i - 1])) throw Bad("ugyldig skjøtvektor");
-    if (!(hi() > lo())) throw Bad("ugyldig skjøtvektor");
+    if (p < 1 || p > 25 || (size_t)std::max(0, n()) != cps || n() < p + 1) throw Bad(tr("ugyldig skjøtvektor"));
+    for (size_t i = 1; i < u.size(); i++) if (!(u[i] >= u[i - 1])) throw Bad(tr("ugyldig skjøtvektor"));
+    if (!(hi() > lo())) throw Bad(tr("ugyldig skjøtvektor"));
   }
 };
 using H = std::array<double, 4>;  // vektet punkt
@@ -270,7 +271,7 @@ struct Curve {
   }
 };
 void degree1(Curve& c, const std::vector<P3>& p) {
-  if (p.size() < 2) throw Bad("for få punkter");
+  if (p.size() < 2) throw Bad(tr("for få punkter"));
   c.k = Curve::BSP; c.kn.p = 1; c.kn.u = {0};
   double s = 0;
   c.c.clear();
@@ -429,7 +430,7 @@ struct Surf {
       if (last < best - 1e-14) { best = last; u = a; v = c; }
       if (best < 1e-12) break;
     }
-    if (!(best < INF)) throw Bad("fant ikke punktet på flaten");
+    if (!(best < INF)) throw Bad(tr("fant ikke punktet på flaten"));
     if (pole[0] && len(p - eval(u0, v)) < 1e-5) { w = 0; u = u0; }
     else if (pole[1] && len(p - eval(u1, v)) < 1e-5) { w = 1; u = u1; }
     else if (pole[2] && len(p - eval(u, v0)) < 1e-5) { w = 2; v = v0; }
@@ -446,11 +447,11 @@ struct Geo {
     const Ent e = f.get(r);
     const Part* p = part(e, "CARTESIAN_POINT");
     if (!p) p = part(e, "DIRECTION");
-    if (!p) throw Bad("ventet punkt");
+    if (!p) throw Bad(tr("ventet punkt"));
     const auto& l = at(p->a, 1).v;
     P3 o{};
     for (size_t i = 0; i < 3 && i < l.size(); i++) o[i] = num(l[i]) * k;
-    for (double q : o) if (std::fabs(q) > 1e7) throw Bad("punkt utenfor området");
+    for (double q : o) if (std::fabs(q) > 1e7) throw Bad(tr("punkt utenfor området"));
     return o;
   }
   P3 pnt(const Val& r) const { return xyz(r, un.len); }
@@ -467,19 +468,19 @@ struct Geo {
       o = pnt(at(q->a, 1));
       z = q->a.size() > 2 && q->a[2].k == Val::REF ? direc(q->a[2]) : P3{0, 0, 1};
       x = perp(z);
-    } else throw Bad("ventet plassering");
+    } else throw Bad(tr("ventet plassering"));
     y = cross(z, x);
   }
   static std::vector<double> knots(const Val& m, const Val& k) {
     std::vector<double> u;
-    if (m.v.size() != k.v.size()) throw Bad("ugyldig skjøtvektor");
-    for (size_t i = 0; i < m.v.size(); i++) { const double n = num(m.v[i]); if (!(n >= 1 && n < 100) || u.size() > 2000000) throw Bad("ugyldig skjøtvektor"); u.insert(u.end(), (size_t)n, num(k.v[i])); }
+    if (m.v.size() != k.v.size()) throw Bad(tr("ugyldig skjøtvektor"));
+    for (size_t i = 0; i < m.v.size(); i++) { const double n = num(m.v[i]); if (!(n >= 1 && n < 100) || u.size() > 2000000) throw Bad(tr("ugyldig skjøtvektor")); u.insert(u.end(), (size_t)n, num(k.v[i])); }
     return u;
   }
   // skjøtvektor for BEZIER, UNIFORM og QUASI_UNIFORM
   static std::vector<double> standard(const Ent& e, int p, size_t n) {
     std::vector<double> u;
-    if (p < 1 || p > 25 || n < (size_t)p + 1) throw Bad("ugyldig grad");
+    if (p < 1 || p > 25 || n < (size_t)p + 1) throw Bad(tr("ugyldig grad"));
     bool bez = false, uni = false;
     for (auto& q : e) { bez = bez || q.name.compare(0, 6, "BEZIER") == 0; uni = uni || q.name.compare(0, 7, "UNIFORM") == 0; }
     for (size_t i = 0; i < n + (size_t)p + 1; i++)
@@ -487,7 +488,7 @@ struct Geo {
     return u;
   }
   Curve curve(const Val& r, int depth = 0) const {
-    if (depth > 8) throw Bad("for dyp kurve");
+    if (depth > 8) throw Bad(tr("for dyp kurve"));
     const Ent e = f.get(r);
     Curve c;
     for (const char* n : {"SURFACE_CURVE", "SEAM_CURVE", "INTERSECTION_CURVE"}) if (const Part* p = part(e, n)) return curve(at(p->a, 1), depth + 1);
@@ -499,13 +500,13 @@ struct Geo {
       return c;
     }
     P3 z;
-    if (const Part* p = part(e, "CIRCLE")) { c.k = Curve::ELL; frame(at(p->a, 1), c.o, c.x, c.y, z); c.a = c.b = num(at(p->a, 2)) * un.len; if (!(c.a > 0)) throw Bad("ugyldig radius"); c.closed = true; return c; }
+    if (const Part* p = part(e, "CIRCLE")) { c.k = Curve::ELL; frame(at(p->a, 1), c.o, c.x, c.y, z); c.a = c.b = num(at(p->a, 2)) * un.len; if (!(c.a > 0)) throw Bad(tr("ugyldig radius")); c.closed = true; return c; }
     for (auto k : {std::make_pair("ELLIPSE", Curve::ELL), std::make_pair("HYPERBOLA", Curve::HYP)}) if (const Part* p = part(e, k.first)) {
       c.k = k.second; frame(at(p->a, 1), c.o, c.x, c.y, z); c.a = num(at(p->a, 2)) * un.len; c.b = num(at(p->a, 3)) * un.len; c.closed = c.k == Curve::ELL;
-      if (!(c.a > 0 && c.b > 0)) throw Bad("ugyldig radius");
+      if (!(c.a > 0 && c.b > 0)) throw Bad(tr("ugyldig radius"));
       return c;
     }
-    if (const Part* p = part(e, "PARABOLA")) { c.k = Curve::PAR; frame(at(p->a, 1), c.o, c.x, c.y, z); c.a = num(at(p->a, 2)) * un.len; if (c.a == 0) throw Bad("ugyldig parabel"); return c; }
+    if (const Part* p = part(e, "PARABOLA")) { c.k = Curve::PAR; frame(at(p->a, 1), c.o, c.x, c.y, z); c.a = num(at(p->a, 2)) * un.len; if (c.a == 0) throw Bad(tr("ugyldig parabel")); return c; }
     if (const Part* p = part(e, "POLYLINE")) { std::vector<P3> q; for (auto& v : at(p->a, 1).v) q.push_back(pnt(v)); degree1(c, q); return c; }
     if (const Part* p = part(e, "TRIMMED_CURVE")) {
       c = curve(at(p->a, 1), depth + 1);
@@ -516,7 +517,7 @@ struct Geo {
         for (auto& v : s) (v.k == Val::REF ? pt : pa) = &v;
         if (pt) t[i] = c.project(pnt(*pt));
         else if (pa) t[i] = num(*pa) * (c.k == Curve::ELL ? un.ang : c.k == Curve::LINE ? un.len * vec(at(p->a, 1)) : 1);
-        else throw Bad("ugyldig avkortet kurve");
+        else throw Bad(tr("ugyldig avkortet kurve"));
       }
       if (!yes(at(p->a, 4))) std::swap(t[0], t[1]);
       const double T = c.period();
@@ -534,9 +535,9 @@ struct Geo {
       for (auto& s : at(p->a, 1).v) {
         const Ent g = f.get(s);
         const Part* h = part(g, "COMPOSITE_CURVE_SEGMENT");
-        if (!h) throw Bad("ukjent kurvedel");
+        if (!h) throw Bad(tr("ukjent kurvedel"));
         const Curve k = curve(at(h->a, 2), depth + 1);
-        if (!(k.t1 - k.t0 < 1e200)) throw Bad("ubegrenset kurvedel");
+        if (!(k.t1 - k.t0 < 1e200)) throw Bad(tr("ubegrenset kurvedel"));
         std::vector<P3> w;
         const int n = k.kn.p == 1 ? k.kn.n() - 1 : std::min(20000, k.kn.n() * 16);
         for (int i = 0; i <= n; i++) w.push_back(k.eval(k.kn.p == 1 ? k.kn.u[(size_t)i + 1] : k.t0 + (k.t1 - k.t0) * i / n));
@@ -550,7 +551,7 @@ struct Geo {
     const Part* w = part(e, "B_SPLINE_CURVE_WITH_KNOTS");
     const Part* b = e.size() > 1 ? part(e, "B_SPLINE_CURVE") : &e[0];
     static const std::set<std::string> ok = {"B_SPLINE_CURVE_WITH_KNOTS", "BEZIER_CURVE", "UNIFORM_CURVE", "QUASI_UNIFORM_CURVE"};
-    if (!b || (e.size() == 1 && !ok.count(e[0].name))) throw Bad("ukjent kurve " + e[0].name);
+    if (!b || (e.size() == 1 && !ok.count(e[0].name))) throw Bad(tr("ukjent kurve ") + e[0].name);
     const size_t s = e.size() > 1 ? 0 : 1;
     c.k = Curve::BSP;
     c.kn.p = (int)num(at(b->a, s));
@@ -559,33 +560,33 @@ struct Geo {
     c.kn.check(c.c.size());
     if (const Part* q = part(e, "RATIONAL_B_SPLINE_CURVE")) {
       const auto& l = at(q->a, 0).v;
-      if (l.size() != c.c.size()) throw Bad("ugyldige vekter");
+      if (l.size() != c.c.size()) throw Bad(tr("ugyldige vekter"));
       for (size_t i = 0; i < l.size(); i++) weight(c.c[i], num(l[i]));
     }
     c.t0 = c.kn.lo(); c.t1 = c.kn.hi();
     c.closed = len(c.eval(c.t0) - c.eval(c.t1)) < 1e-4;
     return c;
   }
-  static void weight(H& h, double w) { if (!(w > 0)) throw Bad("ugyldig vekt"); for (int m = 0; m < 3; m++) h[m] *= w; h[3] = w; }
+  static void weight(H& h, double w) { if (!(w > 0)) throw Bad(tr("ugyldig vekt")); for (int m = 0; m < 3; m++) h[m] *= w; h[3] = w; }
   double vec(const Val& line) const { const Ent e = f.get(line); const Part* p = part(e, "LINE"); if (!p) return 1; const Ent v = f.get(at(p->a, 2)); const Part* q = part(v, "VECTOR"); return q ? num(at(q->a, 2)) : 1; }
 
   Surf surf(const Val& r, int depth = 0) const {
-    if (depth > 8) throw Bad("for dyp flate");
+    if (depth > 8) throw Bad(tr("for dyp flate"));
     const Ent e = f.get(r);
     Surf s;
     auto pos = [&](const Part* p) { frame(at(p->a, 1), s.o, s.x, s.y, s.z); };
-    auto R = [&](const Part* p, size_t i) { const double q = num(at(p->a, i)) * un.len; if (!(q >= 0)) throw Bad("ugyldig radius"); return q; };
+    auto R = [&](const Part* p, size_t i) { const double q = num(at(p->a, i)) * un.len; if (!(q >= 0)) throw Bad(tr("ugyldig radius")); return q; };
     if (const Part* p = part(e, "PLANE")) { pos(p); return s; }
-    if (const Part* p = part(e, "CYLINDRICAL_SURFACE")) { s.k = Surf::CYL; pos(p); s.R = R(p, 2); s.Pu = 2 * PI; if (!(s.R > 0)) throw Bad("ugyldig radius"); return s; }
+    if (const Part* p = part(e, "CYLINDRICAL_SURFACE")) { s.k = Surf::CYL; pos(p); s.R = R(p, 2); s.Pu = 2 * PI; if (!(s.R > 0)) throw Bad(tr("ugyldig radius")); return s; }
     if (const Part* p = part(e, "CONICAL_SURFACE")) {
       s.k = Surf::CONE; pos(p); s.R = R(p, 2); s.ta = std::tan(num(at(p->a, 3)) * un.ang); s.Pu = 2 * PI;
-      if (std::fabs(s.ta) < 1e-12) { s.k = Surf::CYL; if (!(s.R > 0)) throw Bad("ugyldig radius"); }
+      if (std::fabs(s.ta) < 1e-12) { s.k = Surf::CYL; if (!(s.R > 0)) throw Bad(tr("ugyldig radius")); }
       return s;
     }
-    if (const Part* p = part(e, "SPHERICAL_SURFACE")) { s.k = Surf::SPH; pos(p); s.R = R(p, 2); s.Pu = 2 * PI; s.v0 = -PI / 2; s.v1 = PI / 2; s.pole[2] = s.pole[3] = true; if (!(s.R > 0)) throw Bad("ugyldig radius"); return s; }
+    if (const Part* p = part(e, "SPHERICAL_SURFACE")) { s.k = Surf::SPH; pos(p); s.R = R(p, 2); s.Pu = 2 * PI; s.v0 = -PI / 2; s.v1 = PI / 2; s.pole[2] = s.pole[3] = true; if (!(s.R > 0)) throw Bad(tr("ugyldig radius")); return s; }
     for (const char* n : {"TOROIDAL_SURFACE", "DEGENERATE_TOROIDAL_SURFACE"}) if (const Part* p = part(e, n)) {
       s.k = Surf::TOR; pos(p); s.R = R(p, 2); s.r = R(p, 3); s.Pu = s.Pv = 2 * PI;
-      if (!(s.r > 0)) throw Bad("ugyldig radius");
+      if (!(s.r > 0)) throw Bad(tr("ugyldig radius"));
       if (s.R <= s.r) {  // skjærer seg selv: bare den ytre eller den indre delen brukes
         const double a = std::acos(-s.R / s.r);
         const bool out = p->a.size() < 5 || yes(p->a[4]);
@@ -601,14 +602,14 @@ struct Geo {
       else if ((s.k == Surf::CYL || s.k == Surf::SPH) && s.R + d > 0) s.R += d;
       else if (s.k == Surf::TOR && s.r + d > 0 && s.R > s.r + d) s.r += d;
       else if (s.freeform() && s.off == 0) { s.off = d; s.seed.clear(); std::fill(s.pole, s.pole + 4, false); s.prepare(); }
-      else throw Bad("ukjent forskjøvet flate");
+      else throw Bad(tr("ukjent forskjøvet flate"));
       return s;
     }
     if (const Part* p = part(e, "SURFACE_OF_LINEAR_EXTRUSION")) {
       s.k = Surf::EXT; s.g = curve(at(p->a, 1), depth + 1);
       const Ent v = f.get(at(p->a, 2));
       const Part* q = part(v, "VECTOR");
-      if (!q) throw Bad("mangler retning");
+      if (!q) throw Bad(tr("mangler retning"));
       s.z = direc(at(q->a, 1));
       s.prepare();
       return s;
@@ -617,20 +618,20 @@ struct Geo {
     const Part* w = part(e, "B_SPLINE_SURFACE_WITH_KNOTS");
     const Part* b = e.size() > 1 ? part(e, "B_SPLINE_SURFACE") : &e[0];
     static const std::set<std::string> ok = {"B_SPLINE_SURFACE_WITH_KNOTS", "BEZIER_SURFACE", "UNIFORM_SURFACE", "QUASI_UNIFORM_SURFACE"};
-    if (!b || (e.size() == 1 && !ok.count(e[0].name))) throw Bad("ukjent flate " + e[0].name);
+    if (!b || (e.size() == 1 && !ok.count(e[0].name))) throw Bad(tr("ukjent flate ") + e[0].name);
     const size_t q = e.size() > 1 ? 0 : 1;
     s.k = Surf::BSP;
     s.ku.p = (int)num(at(b->a, q)); s.kv.p = (int)num(at(b->a, q + 1));
     const auto& g = at(b->a, q + 2).v;
     const size_t nu = g.size(), nv = nu ? g[0].v.size() : 0;
-    for (auto& l : g) { if (l.v.size() != nv) throw Bad("ugyldig kontrollnett"); for (auto& v : l.v) { const P3 a = pnt(v); s.c.push_back({a[0], a[1], a[2], 1}); } }
+    for (auto& l : g) { if (l.v.size() != nv) throw Bad(tr("ugyldig kontrollnett")); for (auto& v : l.v) { const P3 a = pnt(v); s.c.push_back({a[0], a[1], a[2], 1}); } }
     if (w) { const size_t i = e.size() > 1 ? 0 : 8; s.ku.u = knots(at(w->a, i), at(w->a, i + 2)); s.kv.u = knots(at(w->a, i + 1), at(w->a, i + 3)); }
     else { s.ku.u = standard(e, s.ku.p, nu); s.kv.u = standard(e, s.kv.p, nv); }
     s.ku.check(nu); s.kv.check(nv);
     if (const Part* t = part(e, "RATIONAL_B_SPLINE_SURFACE")) {
       const auto& l = at(t->a, 0).v;
-      if (l.size() != nu) throw Bad("ugyldige vekter");
-      for (size_t i = 0; i < nu; i++) { if (l[i].v.size() != nv) throw Bad("ugyldige vekter"); for (size_t j = 0; j < nv; j++) weight(s.c[i * nv + j], num(l[i].v[j])); }
+      if (l.size() != nu) throw Bad(tr("ugyldige vekter"));
+      for (size_t i = 0; i < nu; i++) { if (l[i].v.size() != nv) throw Bad(tr("ugyldige vekter")); for (size_t j = 0; j < nv; j++) weight(s.c[i * nv + j], num(l[i].v[j])); }
     }
     s.prepare();
     return s;
@@ -645,8 +646,8 @@ double stepFor(double R, double tol) { return std::min(12 * PI / 180, 2 * std::a
 std::vector<P3> edgePoints(const Geo& g, int64_t id, double tol, bool fine) {
   const Ent e = g.f.get(id);
   const Part* p = part(e, "EDGE_CURVE");
-  if (!p) throw Bad("ventet kant");
-  auto vtx = [&](const Val& v) { const Ent q = g.f.get(v); const Part* w = part(q, "VERTEX_POINT"); if (!w) throw Bad("ventet hjørne"); return g.pnt(at(w->a, 1)); };
+  if (!p) throw Bad(tr("ventet kant"));
+  auto vtx = [&](const Val& v) { const Ent q = g.f.get(v); const Part* w = part(q, "VERTEX_POINT"); if (!w) throw Bad(tr("ventet hjørne")); return g.pnt(at(w->a, 1)); };
   P3 A = vtx(at(p->a, 1)), B = vtx(at(p->a, 2));
   const bool same = ref(p->a[1]) == ref(p->a[2]) || A == B, rev = !yes(at(p->a, 4));
   const Curve c = g.curve(at(p->a, 3));
@@ -741,7 +742,7 @@ struct Mesher {
       const int64_t x = a ? W - X : X, y = b ? Hh - Y : Y;
       const size_t n = m->p.size();
       const int i = m->insert(x, y);
-      if (i < 0) throw Bad("punkt utenfor flaten");
+      if (i < 0) throw Bad(tr("punkt utenfor flaten"));
       if (m->p.size() > n) pos.push_back(q); else if (p) pos[(size_t)i] = q;
       if (!a && !b) r = i;
     }
@@ -751,7 +752,7 @@ struct Mesher {
   std::vector<Seg> segs;
   // Del kanten der den krysser en periodisk vegg, og flytt delene inn i rektangelet
   void put(Seg g, int depth = 0) {
-    if (depth > 12) throw Bad("kanten går for mange ganger rundt");
+    if (depth > 12) throw Bad(tr("kanten går for mange ganger rundt"));
     for (int d = 0; d < 2; d++) {
       if (!((d ? s.Pv : s.Pu) > 0)) continue;
       const int64_t L = d ? Hh : W;
@@ -820,7 +821,7 @@ struct Mesher {
           Q q{p, 0, 0, -1};
           const double hint[2] = {o.empty() ? 0 : o.back().u, o.empty() ? 0 : o.back().v};
           s.project(p, o.empty() ? nullptr : hint, q.u, q.v, q.w);
-          if (!std::isfinite(q.u) || !std::isfinite(q.v)) throw Bad("punktet kunne ikke plasseres");
+          if (!std::isfinite(q.u) || !std::isfinite(q.v)) throw Bad(tr("punktet kunne ikke plasseres"));
           if (s.k == Surf::CONE) { (s.R + q.v * s.ta < 0 ? below : above)++; if (q.w >= 0) apex = true; }
           it = seen.emplace(p, q).first;
         }
@@ -846,7 +847,7 @@ struct Mesher {
       if (o.size() > 1) ch.push_back(std::move(o));
     }
     bool whole = ch.empty();
-    if (whole && !(s.pole[2] && s.pole[3]) && !(s.Pu > 0 && s.Pv > 0)) throw Bad("flaten mangler kanter");
+    if (whole && !(s.pole[2] && s.pole[3]) && !(s.Pu > 0 && s.Pv > 0)) throw Bad(tr("flaten mangler kanter"));
 
     // kjegle: går flaten rundt spissen, er spissen en vegg
     int sgn = 1;
@@ -906,7 +907,7 @@ struct Mesher {
     else { const double a = wall[0] ? s.u0 : umin, b = wall[1] ? s.u1 : umax, mg = std::max((b - a) * 0.05, 1e-6 * du); us = wall[0] ? a : a - mg; ulen = (wall[1] ? b : b + mg) - us; }
     if (s.Pv > 0) { vs = popular(s.Pv, s.v0 > -1e200 ? s.v0 : 0, true); vlen = s.Pv; }
     else { const double a = wall[2] ? s.v0 : vmin, b = wall[3] ? s.v1 : vmax, mg = std::max((b - a) * 0.05, 1e-6 * dv); vs = wall[2] ? a : a - mg; vlen = (wall[3] ? b : b + mg) - vs; }
-    if (!(ulen > 0) || !(vlen > 0)) throw Bad("flaten har ingen utstrekning");
+    if (!(ulen > 0) || !(vlen > 0)) throw Bad(tr("flaten har ingen utstrekning"));
     const double S = (double)G / std::max(ulen / du, vlen / dv);
     W = std::max<int64_t>(16, std::llround(ulen / du * S)); Hh = std::max<int64_t>(16, std::llround(vlen / dv * S));
     kx = W / ulen; ky = Hh / vlen;
@@ -996,7 +997,7 @@ struct Mesher {
     const int inside = whole ? lab[0] : vote >= 0 ? 1 : 0;
     size_t cnt = 0;
     for (size_t i = 0; i < nt; i++) { m->t[i].in = lab[i] == inside; cnt += m->t[i].in; }
-    if (!cnt) throw Bad("flaten ble tom");
+    if (!cnt) throw Bad(tr("flaten ble tom"));
 
     refine(du, dv, wall, ext);
     for (auto& t : m->t) {
@@ -1005,7 +1006,7 @@ struct Mesher {
       if (a == b || b == c || c == a) continue;
       out.push_back(a); out.push_back(b); out.push_back(c);
     }
-    if (out.empty()) throw Bad("flaten ble tom");
+    if (out.empty()) throw Bad(tr("flaten ble tom"));
   }
 
   void refine(double du, double dv, const bool* wall, bool ruled) {
@@ -1072,7 +1073,7 @@ void meshFace(const File& f, Face& F, const EdgeMap& edges, double tol) {
   const Ent e = f.get(F.id);
   const Part* p = nullptr;
   for (const char* n : {"ADVANCED_FACE", "FACE_SURFACE", "FACE"}) if (!p) p = part(e, n);
-  if (!p) throw Bad("ukjent flate");
+  if (!p) throw Bad(tr("ukjent flate"));
   const bool same = p->a.size() < 4 || yes(p->a[3]);
   std::vector<std::vector<P3>> ch;
   bool apex = false;
@@ -1081,7 +1082,7 @@ void meshFace(const File& f, Face& F, const EdgeMap& edges, double tol) {
     const Ent be = f.get(b);
     const Part* q = part(be, "FACE_OUTER_BOUND");
     if (!q) q = part(be, "FACE_BOUND");
-    if (!q) throw Bad("ukjent kantløkke");
+    if (!q) throw Bad(tr("ukjent kantløkke"));
     const bool fwd = yes(at(q->a, 2));
     const Ent le = f.get(at(q->a, 1));
     if (part(le, "VERTEX_LOOP")) { apex = true; continue; }
@@ -1096,14 +1097,14 @@ void meshFace(const File& f, Face& F, const EdgeMap& edges, double tol) {
       continue;
     }
     const Part* l = part(le, "EDGE_LOOP");
-    if (!l) throw Bad("ukjent kantløkke");
+    if (!l) throw Bad(tr("ukjent kantløkke"));
     std::vector<std::vector<P3>> loop;
     for (auto& o : at(l->a, 1).v) {
       const Ent oe = f.get(o);
       const Part* r = part(oe, "ORIENTED_EDGE");
-      if (!r) throw Bad("ukjent kant");
+      if (!r) throw Bad(tr("ukjent kant"));
       auto it = edges.find(ref(at(r->a, 3)));
-      if (it == edges.end() || it->second.empty()) throw Bad("en kant kunne ikke leses");
+      if (it == edges.end() || it->second.empty()) throw Bad(tr("en kant kunne ikke leses"));
       loop.push_back(it->second);
       if (yes(at(r->a, 4)) != fwd) std::reverse(loop.back().begin(), loop.back().end());
     }
@@ -1111,7 +1112,7 @@ void meshFace(const File& f, Face& F, const EdgeMap& edges, double tol) {
   }
   Surf s;
   if (p->a.size() > 2 && p->a[2].k == Val::REF) s = g.surf(p->a[2]);
-  else { if (!(len(nw) > 0)) throw Bad("flaten har ingen utstrekning"); s.o = first; s.z = unit(nw); s.x = perp(s.z); s.y = cross(s.z, s.x); }
+  else { if (!(len(nw) > 0)) throw Bad(tr("flaten har ingen utstrekning")); s.o = first; s.z = unit(nw); s.x = perp(s.z); s.y = cross(s.z, s.x); }
   Mesher m(s, same, F.turned, tol);
   m.run(ch, apex, F.tri);
 }
@@ -1123,7 +1124,7 @@ Xf mul(const Xf& a, const Xf& b) { return {rot(a, b.x), rot(a, b.y), rot(a, b.z)
 Xf inverse(const Xf& a) {  // også for skalering og speiling
   const P3 c = cross(a.y, a.z);
   const double d = dot(a.x, c);
-  if (std::fabs(d) < 1e-12) throw Bad("ugyldig plassering");
+  if (std::fabs(d) < 1e-12) throw Bad(tr("ugyldig plassering"));
   const P3 r0 = c * (1 / d), r1 = cross(a.z, a.x) * (1 / d), r2 = cross(a.x, a.y) * (1 / d);
   Xf o{{r0[0], r1[0], r2[0]}, {r0[1], r1[1], r2[1]}, {r0[2], r1[2], r2[2]}, {}};
   o.o = rot(o, a.o) * -1;
@@ -1145,7 +1146,7 @@ class Model {
     std::map<int64_t, std::vector<int64_t>> reps;  // gruppe -> representasjoner
     std::set<int64_t> isKid;
     std::map<int64_t, int64_t> prod;               // representasjon -> PRODUCT_DEFINITION
-    std::vector<int64_t> all, tr;
+    std::vector<int64_t> all, trans;
     std::set<std::pair<int64_t, int64_t>> nauo;    // (del, sammenstilling)
     std::vector<std::pair<int64_t, int64_t>> same;
     for (auto& r : f.recs) {
@@ -1153,7 +1154,7 @@ class Model {
       try {
         if (r.type.empty()) {
           const Ent e = f.get(r.id);
-          if (part(e, "REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION")) tr.push_back(r.id);
+          if (part(e, "REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION")) trans.push_back(r.id);
           else for (auto& p : e) if (p.name.size() > 20 && p.name.compare(p.name.size() - 20, 20, "SHAPE_REPRESENTATION") == 0) { all.push_back(r.id); break; } else if (p.name == "SHAPE_REPRESENTATION") { all.push_back(r.id); break; }
         } else if (r.type == "SHAPE_REPRESENTATION_RELATIONSHIP" || r.type == "REPRESENTATION_RELATIONSHIP") { const Ent e = f.get(r.id); same.push_back({ref(at(e[0].a, 2)), ref(at(e[0].a, 3))}); }
         else if (has("SHAPE_REPRESENTATION") && !has("RELATIONSHIP") && !has("DEFINITION")) all.push_back(r.id);
@@ -1166,7 +1167,7 @@ class Model {
     }
     for (auto& s : same) { const int64_t a = root(s.first), b = root(s.second); if (a != b) uf[a] = b; }
     for (int64_t r : all) reps[root(r)].push_back(r);
-    for (int64_t id : tr) try {
+    for (int64_t id : trans) try {
       const Ent e = f.get(id);
       const Part* p = part(e, "REPRESENTATION_RELATIONSHIP");
       const Part* t = part(e, "REPRESENTATION_RELATIONSHIP_WITH_TRANSFORMATION");
@@ -1200,7 +1201,7 @@ class Model {
     size_t count = 0;
     std::set<int64_t> visited;
     std::function<void(int64_t, const Xf&, int)> walk = [&](int64_t g, const Xf& x, int depth) {
-      if (depth > 40 || ++count > 200000) throw Bad("sammenstillingen er for dyp eller for stor");
+      if (depth > 40 || ++count > 200000) throw Bad(tr("sammenstillingen er for dyp eller for stor"));
       visited.insert(g);
       auto it = reps.find(g);
       if (it != reps.end()) for (int64_t r : it->second) for (int64_t q : items(r)) add(q, r, x);
@@ -1285,12 +1286,12 @@ class Model {
   }
   void addShell(int64_t id, int64_t item, int64_t rep, const Xf& x, bool solid, bool flip, int depth = 0) {
     const Ent e = f.get(id);
-    if (depth > 4) throw Bad("ugyldig skall");
+    if (depth > 4) throw Bad(tr("ugyldig skall"));
     if (const Part* o = part(e, "ORIENTED_CLOSED_SHELL")) return addShell(ref(at(o->a, 2)), item, rep, x, solid, flip != !yes(at(o->a, 3)), depth + 1);
     const Part* p = part(e, "CLOSED_SHELL");
     const bool closed = p != nullptr;
     if (!p) p = part(e, "OPEN_SHELL");
-    if (!p) throw Bad("ukjent skall");
+    if (!p) throw Bad(tr("ukjent skall"));
     auto it = index.find(id);
     if (it == index.end()) {
       Shell s;
@@ -1362,11 +1363,11 @@ bool loadStep(const std::string& d, std::vector<std::array<float, 3>>& tri, Step
   const size_t MAXT = 4000000;
   try {
     const File f(d);
-    if (f.recs.empty()) { err = "STEP-filen er tom eller skadet."; return false; }
+    if (f.recs.empty()) { err = tr("STEP-filen er tom eller skadet."); return false; }
     Model mo(f);
     mo.build();
     if (mo.shells.empty()) {
-      err = mo.tess ? "STEP-filen har bare ferdige trekanter, ikke flater. Eksporter den som AP214 eller AP203, eller som STL." : "Fant ingen legemer i STEP-filen. Eksporter delen som solid modell (AP203, AP214 eller AP242).";
+      err = mo.tess ? tr("STEP-filen har bare ferdige trekanter, ikke flater. Eksporter den som AP214 eller AP203, eller som STL.") : tr("Fant ingen legemer i STEP-filen. Eksporter delen som solid modell (AP203, AP214 eller AP242).");
       return false;
     }
     // løse flater ved siden av et legeme er hjelpegeometri (måleplan, konstruksjonsflater) og ikke en del av delen
@@ -1403,10 +1404,10 @@ bool loadStep(const std::string& d, std::vector<std::array<float, 3>>& tri, Step
       parallel(wl.size(), [&](size_t i) { if (quit && *quit) return; try { pts[i] = edgePoints(Geo{f, wl[i].second.first}, wl[i].first, tol, wl[i].second.second); } catch (const std::exception&) { pts[i].clear(); } });
       for (size_t i = 0; i < wl.size(); i++) edges[wl[i].first] = std::move(pts[i]);
       parallel(faces.size(), [&](size_t i) { if (quit && *quit) return; try { meshFace(f, faces[i], edges, tol); } catch (const std::exception& x) { faces[i].tri.clear(); faces[i].bad = true; if (std::getenv("NC_STEP_LOGG")) std::fprintf(stderr, "flate #%lld: %s\n", (long long)faces[i].id, x.what()); } });
-      if (quit && *quit) { err = "Avbrutt."; return false; }
+      if (quit && *quit) { err = tr("Avbrutt."); return false; }
       size_t n = 0;
       for (size_t i = 0; i < range.size(); i++) for (size_t k = range[i].first; k < range[i].second; k++) n += faces[k].tri.size() / 3 * mo.shells[i].at.size();
-      if (n > MAXT) { if (round < 3) { tol *= 4; continue; } err = "Modellen har over 4 millioner trekanter. Eksporter bare den delen du trenger."; return false; }
+      if (n > MAXT) { if (round < 3) { tol *= 4; continue; } err = tr("Modellen har over 4 millioner trekanter. Eksporter bare den delen du trenger."); return false; }
       info.tol = tol;
       std::set<int64_t> seen;
       for (size_t i = 0; i < range.size(); i++) {
@@ -1432,7 +1433,7 @@ bool loadStep(const std::string& d, std::vector<std::array<float, 3>>& tri, Step
       }
       break;
     }
-  } catch (const std::exception& x) { err = std::string("STEP-filen kunne ikke leses: ") + x.what(); tri.clear(); return false; }
-  if (tri.empty()) { err = "Ingen av flatene i STEP-filen kunne leses."; return false; }
+  } catch (const std::exception& x) { err = std::string(tr("STEP-filen kunne ikke leses: ")) + x.what(); tri.clear(); return false; }
+  if (tri.empty()) { err = tr("Ingen av flatene i STEP-filen kunne leses."); return false; }
   return true;
 }

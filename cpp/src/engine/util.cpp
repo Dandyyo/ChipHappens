@@ -1,4 +1,5 @@
 #include "util.h"
+#include "i18n.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -33,8 +34,9 @@ std::string jsNum(double v) {
   return s;
 }
 
+bool tailIn(const std::string& w) { for (const char* p : {"frem", "fram", "forw", "fwd", "in", "på", "on"}) if (startsWith(w, p)) return true; return false; }
 std::string fmt(double v, int d) {
-  if (std::isnan(v)) return "tom";
+  if (std::isnan(v)) return tr("tom");
   if (std::isinf(v)) return v > 0 ? "Infinity" : "-Infinity";
   char buf[64];
   std::snprintf(buf, sizeof buf, "%.*f", d, v);

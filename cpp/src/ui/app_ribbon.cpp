@@ -18,6 +18,7 @@
 #include "imgui_stdlib.h"
 #include "lang.h"
 #include "theme.h"
+#include "../engine/i18n.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -116,7 +117,7 @@ void App::ribbon() {
   // fanelinje
   float tabH = ImGui::GetFrameHeight() + 4 * scale;
   dl->AddRectFilled(ImVec2(0, 0), ImVec2(W, p.y + tabH), TH.pn);
-  const char* T[8][2] = {{"file", "Fil"}, {"home", "Hjem"}, {"nc", "NC-funksjoner"}, {"plot", "Plott"}, {"tools", "Verktøy og tid"}, {"cmp", "Sammenlign"}, {"xfer", "Overføring"}, {"view", "Vis"}};
+  const char* T[8][2] = {{"file", tr("Fil")}, {"home", tr("Hjem")}, {"nc", tr("NC-funksjoner")}, {"plot", tr("Plott")}, {"tools", tr("Verktøy og tid")}, {"cmp", tr("Sammenlign")}, {"xfer", tr("Overføring")}, {"view", tr("Vis")}};
   ImGui::SetCursorScreenPos(ImVec2(p.x, p.y));
   for (auto& t : T) {
     bool file = std::string(t[0]) == "file", on = O.ribbon == t[0] && !file;
@@ -139,21 +140,21 @@ void App::ribbon() {
     }
     if (file) ImGui::SetNextWindowPos(ImVec2(a.x, b.y));
     if (file && ImGui::BeginPopup("filemenu")) {
-      if (ImGui::MenuItem("Nytt program", "Ctrl+N")) newDoc();
-      if (ImGui::MenuItem("Åpne …", "Ctrl+O")) openDialog();
-      if (ImGui::BeginMenu("Nylig åpnet", !O.recent.empty())) { for (auto& r : O.recent) if (ImGui::MenuItem(files::baseName(r).c_str(), r.c_str())) { openFiles({r}); break; } ImGui::EndMenu(); }
+      if (ImGui::MenuItem(tr("Nytt program"), "Ctrl+N")) newDoc();
+      if (ImGui::MenuItem(tr("Åpne …"), "Ctrl+O")) openDialog();
+      if (ImGui::BeginMenu(tr("Nylig åpnet"), !O.recent.empty())) { for (auto& r : O.recent) if (ImGui::MenuItem(files::baseName(r).c_str(), r.c_str())) { openFiles({r}); break; } ImGui::EndMenu(); }
       ImGui::Separator();
-      if (ImGui::MenuItem("Lagre", "Ctrl+S")) save(cur());
-      if (ImGui::MenuItem("Lagre som …", "Ctrl+Shift+S")) save(cur(), true);
-      if (ImGui::MenuItem("Lagre alle")) for (auto& d : docs) if (d->text.dirty() && !d->path.empty()) save(d.get());
+      if (ImGui::MenuItem(tr("Lagre"), "Ctrl+S")) save(cur());
+      if (ImGui::MenuItem(tr("Lagre som …"), "Ctrl+Shift+S")) save(cur(), true);
+      if (ImGui::MenuItem(tr("Lagre alle"))) for (auto& d : docs) if (d->text.dirty() && !d->path.empty()) save(d.get());
       ImGui::Separator();
-      if (ImGui::MenuItem("Send til maskin …")) openDlg("send", {{"dest", O.dests.empty() ? -1 : 0}});
-      if (ImGui::MenuItem("Oppsettark …")) openDlg("sheet");
-      if (ImGui::MenuItem("Jobbinfo …")) openDlg("job");
-      if (ImGui::MenuItem("Historikk …", nullptr, false, !cur()->path.empty())) openDlg("hist");
+      if (ImGui::MenuItem(tr("Send til maskin …"))) openDlg("send", {{"dest", O.dests.empty() ? -1 : 0}});
+      if (ImGui::MenuItem(tr("Oppsettark …"))) openDlg("sheet");
+      if (ImGui::MenuItem(tr("Jobbinfo …"))) openDlg("job");
+      if (ImGui::MenuItem(tr("Historikk …"), nullptr, false, !cur()->path.empty())) openDlg("hist");
       ImGui::Separator();
-      if (ImGui::MenuItem("Lukk programmet")) closeDoc(cur());
-      if (ImGui::MenuItem("Avslutt")) glfwSetWindowShouldClose((GLFWwindow*)window, GLFW_TRUE);
+      if (ImGui::MenuItem(tr("Lukk programmet"))) closeDoc(cur());
+      if (ImGui::MenuItem(tr("Avslutt"))) glfwSetWindowShouldClose((GLFWwindow*)window, GLFW_TRUE);
       ImGui::EndPopup();
     }
     ImGui::PopID();
@@ -166,7 +167,7 @@ void App::ribbon() {
   if (ImGui::Button(O.ribbonMin ? IC_CHEVRON_DOWN "##rb" : IC_CHEVRON_UP "##rb")) { O.ribbonMin = !O.ribbonMin; saveSettings(); }
   ImGui::PopStyleColor(2);
   ImGui::PopFont();
-  if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip(O.ribbonMin ? "Vis båndet" : "Skjul båndet");
+  if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", O.ribbonMin ? tr("Vis båndet") : tr("Skjul båndet"));
   float y = p.y + tabH;
   if (O.ribbonMin) { ImGui::NewLine(); ImGui::SetCursorScreenPos(ImVec2(p.x, y + 4 * scale)); return; }
   // panel
@@ -180,158 +181,158 @@ void App::ribbon() {
   auto& e = ed();
   const std::string& R = O.ribbon;
   if (R == "home") {
-    gBegin("Fil");
-    if (big(IC_FILE_PLUS, "Ny", false, true, "Nytt program (Ctrl+N)")) newDoc();
-    if (big(IC_FOLDER_OPEN, "Åpne", false, true, "Åpne filer (Ctrl+O). Høyreklikk for nylig åpnet.")) openDialog();
+    gBegin(tr("Fil"));
+    if (big(IC_FILE_PLUS, tr("Ny"), false, true, tr("Nytt program (Ctrl+N)"))) newDoc();
+    if (big(IC_FOLDER_OPEN, tr("Åpne"), false, true, tr("Åpne filer (Ctrl+O). Høyreklikk for nylig åpnet."))) openDialog();
     if (ImGui::IsItemClicked(1)) ImGui::OpenPopup("rec");
-    if (ImGui::BeginPopup("rec")) { if (O.recent.empty()) ImGui::TextDisabled("Ingen filer ennå"); for (auto& r : O.recent) if (ImGui::MenuItem(files::baseName(r).c_str(), r.c_str())) { openFiles({r}); break; } ImGui::EndPopup(); }
-    if (big(IC_SAVE, "Lagre", false, true, "Ctrl+S")) save(d);
+    if (ImGui::BeginPopup("rec")) { if (O.recent.empty()) ImGui::TextDisabled("%s", tr("Ingen filer ennå")); for (auto& r : O.recent) if (ImGui::MenuItem(files::baseName(r).c_str(), r.c_str())) { openFiles({r}); break; } ImGui::EndPopup(); }
+    if (big(IC_SAVE, tr("Lagre"), false, true, "Ctrl+S")) save(d);
     col3Begin();
-    if (small(IC_SAVE_ALL, "Lagre som …")) save(d, true);
-    if (small(IC_HISTORY, "Nylig åpnet")) ImGui::OpenPopup("rec2");
-    if (ImGui::BeginPopup("rec2")) { if (O.recent.empty()) ImGui::TextDisabled("Ingen filer ennå"); for (auto& r : O.recent) if (ImGui::MenuItem(files::baseName(r).c_str(), r.c_str())) { openFiles({r}); break; } ImGui::EndPopup(); }
-    if (small(IC_X, "Lukk")) closeDoc(d);
+    if (small(IC_SAVE_ALL, tr("Lagre som …"))) save(d, true);
+    if (small(IC_HISTORY, tr("Nylig åpnet"))) ImGui::OpenPopup("rec2");
+    if (ImGui::BeginPopup("rec2")) { if (O.recent.empty()) ImGui::TextDisabled("%s", tr("Ingen filer ennå")); for (auto& r : O.recent) if (ImGui::MenuItem(files::baseName(r).c_str(), r.c_str())) { openFiles({r}); break; } ImGui::EndPopup(); }
+    if (small(IC_X, tr("Lukk"))) closeDoc(d);
     col3End();
     gEnd();
-    gBegin("Utklipp");
-    if (big(IC_CLIPBOARD_PASTE, "Lim inn", false, true, "Ctrl+V")) { const char* c = ImGui::GetClipboardText(); if (c) { std::string t = c; t.erase(std::remove(t.begin(), t.end(), '\r'), t.end()); e.insert(t); changed(d); } }
+    gBegin(tr("Utklipp"));
+    if (big(IC_CLIPBOARD_PASTE, tr("Lim inn"), false, true, "Ctrl+V")) { const char* c = ImGui::GetClipboardText(); if (c) { std::string t = c; t.erase(std::remove(t.begin(), t.end(), '\r'), t.end()); e.insert(t); changed(d); } }
     col3Begin();
-    if (small(IC_SCISSORS, "Klipp ut", false, e.hasSel())) { ImGui::SetClipboardText(e.selText().c_str()); e.insert(""); changed(d); }
-    if (small(IC_COPY, "Kopier", false, e.hasSel())) ImGui::SetClipboardText(e.selText().c_str());
-    if (small(IC_TEXT_SELECT, "Merk alt")) e.selectAll();
+    if (small(IC_SCISSORS, tr("Klipp ut"), false, e.hasSel())) { ImGui::SetClipboardText(e.selText().c_str()); e.insert(""); changed(d); }
+    if (small(IC_COPY, tr("Kopier"), false, e.hasSel())) ImGui::SetClipboardText(e.selText().c_str());
+    if (small(IC_TEXT_SELECT, tr("Merk alt"))) e.selectAll();
     col3End();
     gEnd();
-    gBegin("Angre");
-    if (big(IC_UNDO_2, "Angre", false, d->text.canUndo(), "Ctrl+Z")) { e.undo(); changed(d); }
-    if (big(IC_REDO_2, "Gjenta", false, d->text.canRedo(), "Ctrl+Y")) { e.redo(); changed(d); }
+    gBegin(tr("Angre"));
+    if (big(IC_UNDO_2, tr("Angre"), false, d->text.canUndo(), "Ctrl+Z")) { e.undo(); changed(d); }
+    if (big(IC_REDO_2, tr("Gjenta"), false, d->text.canRedo(), "Ctrl+Y")) { e.redo(); changed(d); }
     gEnd();
-    gBegin("Søk");
-    if (big(IC_SEARCH, "Søk og\nerstatt", findOn, true, "Ctrl+F")) { if (findOn) findClose(); else findOpen(); }
-    if (big(IC_ARROW_DOWN_TO_LINE, "Gå til", false, true, "Linje, N, T, O eller tekst (Ctrl+G)")) openDlg("goto");
+    gBegin(tr("Søk"));
+    if (big(IC_SEARCH, tr("Søk og\nerstatt"), findOn, true, "Ctrl+F")) { if (findOn) findClose(); else findOpen(); }
+    if (big(IC_ARROW_DOWN_TO_LINE, tr("Gå til"), false, true, tr("Linje, N, T, O eller tekst (Ctrl+G)"))) openDlg("goto");
     col3Begin();
-    if (small(IC_FILE_SEARCH, "Søk i alle", allFind, true, "Søk i alle åpne programmer (Ctrl+Shift+F)")) { allFind = !allFind; allFocus = allFind; }
-    if (small(IC_BOOKMARK, "Bokmerke", d->text.marks.count(e.cur.line) > 0, true, "Sett eller fjern bokmerke på linjen (Ctrl+B)")) toggleMark();
-    if (small(IC_BOOKMARK_CHECK, "Neste merke", false, !d->text.marks.empty(), "F8, eller Shift+F8 for forrige")) hopMark(1);
+    if (small(IC_FILE_SEARCH, tr("Søk i alle"), allFind, true, tr("Søk i alle åpne programmer (Ctrl+Shift+F)"))) { allFind = !allFind; allFocus = allFind; }
+    if (small(IC_BOOKMARK, tr("Bokmerke"), d->text.marks.count(e.cur.line) > 0, true, tr("Sett eller fjern bokmerke på linjen (Ctrl+B)"))) toggleMark();
+    if (small(IC_BOOKMARK_CHECK, tr("Neste merke"), false, !d->text.marks.empty(), tr("F8, eller Shift+F8 for forrige"))) hopMark(1);
     col3End();
     gEnd();
-    gBegin("Verktøyskifte");
+    gBegin(tr("Verktøyskifte"));
     col3Begin();
-    if (small(IC_CHEVRONS_UP, "Forrige", false, true, "Alt+↑")) hopTool(-1);
-    if (small(IC_CHEVRONS_DOWN, "Neste", false, true, "Alt+↓")) hopTool(1);
-    if (small(IC_ARROW_LEFT, "Tilbake", false, !hist.empty(), "Alt+←")) back();
+    if (small(IC_CHEVRONS_UP, tr("Forrige"), false, true, "Alt+↑")) hopTool(-1);
+    if (small(IC_CHEVRONS_DOWN, tr("Neste"), false, true, "Alt+↓")) hopTool(1);
+    if (small(IC_ARROW_LEFT, tr("Tilbake"), false, !hist.empty(), "Alt+←")) back();
     col3End();
     gEnd();
     gBegin("NC");
-    if (big(IC_CALCULATOR, "Kalkulator", calcWin, true, "Turtall, mating, sponlykkelse, mating for Ra og sidesteg for radiusfres")) calcWin = !calcWin;
-    if (big(IC_WAND_SPARKLES, "NC-\nassistent", false, true, "Endre blokken ved markøren i et skjema (F2)")) openDlg("assist", {{"line", e.cur.line}});
-    if (big(IC_SLIDERS_HORIZONTAL, "Syklus-\nveiviser", false, true, "F9")) cycleDlg();
-    if (big(IC_FILE_CODE, "Kode-\nsnutter", false, true, "Sett inn lagret kode (Ctrl+J)")) ImGui::OpenPopup("snip1");
+    if (big(IC_CALCULATOR, tr("Kalkulator"), calcWin, true, tr("Turtall, mating, sponlykkelse, mating for Ra og sidesteg for radiusfres"))) calcWin = !calcWin;
+    if (big(IC_WAND_SPARKLES, tr("NC-\nassistent"), false, true, tr("Endre blokken ved markøren i et skjema (F2)"))) openDlg("assist", {{"line", e.cur.line}});
+    if (big(IC_SLIDERS_HORIZONTAL, tr("Syklus-\nveiviser"), false, true, "F9")) cycleDlg();
+    if (big(IC_FILE_CODE, tr("Kode-\nsnutter"), false, true, tr("Sett inn lagret kode (Ctrl+J)"))) ImGui::OpenPopup("snip1");
     if (ImGui::BeginPopup("snip1")) { snipMenu(); ImGui::EndPopup(); }
-    if (big(IC_BUG, "Makro-\nfeilsøker", dbgOn, true, "Steg gjennom programmet og overvåk variabler (F11)")) { dbgOn = !dbgOn; dbgFocus = dbgOn; }
+    if (big(IC_BUG, tr("Makro-\nfeilsøker"), dbgOn, true, tr("Steg gjennom programmet og overvåk variabler (F11)"))) { dbgOn = !dbgOn; dbgFocus = dbgOn; }
     gEnd();
-    gBegin("Vindu");
+    gBegin(tr("Vindu"));
     col3Begin();
-    if (small(IC_PANEL_LEFT, "Sidepanel", O.side)) { O.side = !O.side; saveSettings(); }
-    if (small(IC_COLUMNS_2, "Delt vindu", O.split, true, "Ctrl+\\")) setSplit(!O.split);
-    if (small(IC_PANEL_RIGHT, "Plott", O.plot)) { O.plot = !O.plot; saveSettings(); }
+    if (small(IC_PANEL_LEFT, tr("Sidepanel"), O.side)) { O.side = !O.side; saveSettings(); }
+    if (small(IC_COLUMNS_2, tr("Delt vindu"), O.split, true, "Ctrl+\\")) setSplit(!O.split);
+    if (small(IC_PANEL_RIGHT, tr("Plott"), O.plot)) { O.plot = !O.plot; saveSettings(); }
     col3End();
     gEnd();
   } else if (R == "nc") {
-    gBegin("Nummerering");
-    if (big(IC_LIST_ORDERED, "Omnummerer")) openDlg("renum", {{"mode", 0}, {"a", "10"}, {"s", "10"}});
-    if (big(IC_LIST_X, "Fjern N")) {
-      if (ops::usesN(d->text.lines)) msg("Programmet viser til N-numre (GOTO, M98 H, M99 P eller G70–G73). Bruk Omnummerer i stedet.", 8);
+    gBegin(tr("Nummerering"));
+    if (big(IC_LIST_ORDERED, tr("Omnummerer"))) openDlg("renum", {{"mode", 0}, {"a", "10"}, {"s", "10"}});
+    if (big(IC_LIST_X, tr("Fjern N"))) {
+      if (ops::usesN(d->text.lines)) msg(tr("Programmet viser til N-numre (GOTO, M98 H, M99 P eller G70–G73). Bruk Omnummerer i stedet."), 8);
       else applyLines(ops::unnumber(d->text.lines), "");
     }
     gEnd();
-    gBegin("Verdier");
-    if (big(IC_CALCULATOR, "Endre\nverdier", false, true, "Legg til, gang med eller sett X, Z, F osv.")) openDlg("values", {{"L", 2}, {"op", 0}, {"v", "0"}, {"rng", e.hasSel() ? 1 : 0}});
-    if (big(IC_MOVE, "Flytt, speil\nog roter", false, true, "Flytt, speil, roter eller skaler merket kode. Bytt adresser, R ↔ I/J/K og G90 ↔ G91.")) openDlg("xform");
-    if (big(IC_WAND_SPARKLES, "NC-\nassistent", false, true, "F2")) openDlg("assist", {{"line", e.cur.line}});
-    if (big(IC_SLIDERS_HORIZONTAL, "Syklus-\nveiviser", false, true, "F9")) cycleDlg();
+    gBegin(tr("Verdier"));
+    if (big(IC_CALCULATOR, tr("Endre\nverdier"), false, true, tr("Legg til, gang med eller sett X, Z, F osv."))) openDlg("values", {{"L", 2}, {"op", 0}, {"v", "0"}, {"rng", e.hasSel() ? 1 : 0}});
+    if (big(IC_MOVE, tr("Flytt, speil\nog roter"), false, true, tr("Flytt, speil, roter eller skaler merket kode. Bytt adresser, R ↔ I/J/K og G90 ↔ G91."))) openDlg("xform");
+    if (big(IC_WAND_SPARKLES, tr("NC-\nassistent"), false, true, "F2")) openDlg("assist", {{"line", e.cur.line}});
+    if (big(IC_SLIDERS_HORIZONTAL, tr("Syklus-\nveiviser"), false, true, "F9")) cycleDlg();
     gEnd();
-    gBegin("Tekst");
+    gBegin(tr("Tekst"));
     col3Begin();
-    if (small(IC_SPACE, "Sett inn mellomrom")) partOp(ops::spaces);
-    if (small(IC_WRAP_TEXT, "Fjern mellomrom")) partOp(ops::nospaces);
-    if (small(IC_CASE_UPPER, "Store bokstaver")) partOp(ops::upperAll);
+    if (small(IC_SPACE, tr("Sett inn mellomrom"))) partOp(ops::spaces);
+    if (small(IC_WRAP_TEXT, tr("Fjern mellomrom"))) partOp(ops::nospaces);
+    if (small(IC_CASE_UPPER, tr("Store bokstaver"))) partOp(ops::upperAll);
     col3End();
     col3Begin();
-    if (small(IC_MESSAGE_SQUARE_OFF, "Fjern kommentarer")) partOp(ops::nocomments);
-    if (small(IC_ERASER, "Fjern tomme linjer")) partOp(ops::noblank);
+    if (small(IC_MESSAGE_SQUARE_OFF, tr("Fjern kommentarer"))) partOp(ops::nocomments);
+    if (small(IC_ERASER, tr("Fjern tomme linjer"))) partOp(ops::noblank);
     col3End();
     gEnd();
-    gBegin("Blokker");
-    if (big(IC_SLASH, "Blokkhopp", false, true, "Ctrl+/")) toggleSkip();
-    if (big(IC_MESSAGE_SQUARE, "Kommenter")) toggleComment();
-    if (big(IC_FILE_CODE, "Kode-\nsnutter", false, true, "Ctrl+J")) ImGui::OpenPopup("snip2");
+    gBegin(tr("Blokker"));
+    if (big(IC_SLASH, tr("Blokkhopp"), false, true, "Ctrl+/")) toggleSkip();
+    if (big(IC_MESSAGE_SQUARE, tr("Kommenter"))) toggleComment();
+    if (big(IC_FILE_CODE, tr("Kode-\nsnutter"), false, true, "Ctrl+J")) ImGui::OpenPopup("snip2");
     if (ImGui::BeginPopup("snip2")) { snipMenu(); ImGui::EndPopup(); }
     gEnd();
-    gBegin("Bretting");
+    gBegin(tr("Bretting"));
     col3Begin();
-    if (small(IC_FOLD_VERTICAL, "Brett sammen alle", false, !d->text.folds.empty(), "Én linje per operasjon og verktøy")) d->text.foldAll(true);
-    if (small(IC_UNFOLD_VERTICAL, "Fold ut alle", false, !d->text.folded.empty())) d->text.foldAll(false);
+    if (small(IC_FOLD_VERTICAL, tr("Brett sammen alle"), false, !d->text.folds.empty(), tr("Én linje per operasjon og verktøy"))) d->text.foldAll(true);
+    if (small(IC_UNFOLD_VERTICAL, tr("Fold ut alle"), false, !d->text.folded.empty())) d->text.foldAll(false);
     {
       const TextDoc::Fold* f = nullptr;
       for (auto& x : d->text.folds) if (e.cur.line >= x.a && e.cur.line <= x.b && (!f || x.a > f->a)) f = &x;
-      if (small(IC_CHEVRONS_DOWN_UP, "Brett ved markøren", false, f != nullptr)) { int a = f->a; d->text.toggleFold(a); e.setCursor({a, 0}); }
+      if (small(IC_CHEVRONS_DOWN_UP, tr("Brett ved markøren"), false, f != nullptr)) { int a = f->a; d->text.toggleFold(a); e.setCursor({a, 0}); }
     }
     col3End();
     gEnd();
-    gBegin("Feilsøk");
-    if (big(IC_BUG, "Makro-\nfeilsøker", dbgOn, true, "Steg gjennom programmet, overvåk variabler og stopp på vilkår (F11)")) { dbgOn = !dbgOn; dbgFocus = dbgOn; }
+    gBegin(tr("Feilsøk"));
+    if (big(IC_BUG, tr("Makro-\nfeilsøker"), dbgOn, true, tr("Steg gjennom programmet, overvåk variabler og stopp på vilkår (F11)"))) { dbgOn = !dbgOn; dbgFocus = dbgOn; }
     gEnd();
   } else if (R == "plot") {
-    gBegin("Visning");
-    const char* V[5][3] = {{"XY", IC_SQUARE, "XY"}, {"ZX", IC_SQUARE, "ZX"}, {"YZ", IC_SQUARE, "YZ"}, {"3D", IC_ROTATE_3D, "3D"}, {"4", IC_LAYOUT_GRID, "Alle"}};
+    gBegin(tr("Visning"));
+    const char* V[5][3] = {{"XY", IC_SQUARE, "XY"}, {"ZX", IC_SQUARE, "ZX"}, {"YZ", IC_SQUARE, "YZ"}, {"3D", IC_ROTATE_3D, "3D"}, {"4", IC_LAYOUT_GRID, tr("Alle")}};
     for (auto& v : V) if (big(v[1], v[2], plot.mode == v[0])) { O.view[d->vk()] = v[0]; saveSettings(); plot.layout(v[0]); plot.refresh(); }
-    if (big(IC_MAXIMIZE_2, "Tilpass", false, true, "Dobbeltklikk i plottet gjør det samme")) plot.fit();
+    if (big(IC_MAXIMIZE_2, tr("Tilpass"), false, true, tr("Dobbeltklikk i plottet gjør det samme"))) plot.fit();
     gEnd();
-    gBegin("Farge");
+    gBegin(tr("Farge"));
     col3Begin();
-    if (small(IC_ROUTE, "Bevegelse", O.col == 0)) { O.col = 0; plot.col = 0; plot.refresh(); saveSettings(); }
-    if (small(IC_PALETTE, "Verktøy", O.col == 1)) { O.col = 1; plot.col = 1; plot.refresh(); saveSettings(); }
+    if (small(IC_ROUTE, tr("Bevegelse"), O.col == 0)) { O.col = 0; plot.col = 0; plot.refresh(); saveSettings(); }
+    if (small(IC_PALETTE, tr("Verktøy"), O.col == 1)) { O.col = 1; plot.col = 1; plot.refresh(); saveSettings(); }
     col3End();
     col3Begin();
-    if (small(IC_GAUGE, "Programmert mating", O.col == 2, true, "F omregnet til mm/min")) { O.col = 2; plot.col = 2; plot.refresh(); saveSettings(); }
-    if (small(IC_TIMER, "Faktisk fart", O.col == 3, true, "Fart etter akselerasjon og hjørner i tidsmodellen")) { O.col = 3; plot.col = 3; plot.refresh(); saveSettings(); }
+    if (small(IC_GAUGE, tr("Programmert mating"), O.col == 2, true, tr("F omregnet til mm/min"))) { O.col = 2; plot.col = 2; plot.refresh(); saveSettings(); }
+    if (small(IC_TIMER, tr("Faktisk fart"), O.col == 3, true, tr("Fart etter akselerasjon og hjørner i tidsmodellen"))) { O.col = 3; plot.col = 3; plot.refresh(); saveSettings(); }
     col3End();
     gEnd();
-    gBegin("Vis");
+    gBegin(tr("Vis"));
     col3Begin();
-    if (small(IC_ZAP, "Ilgang", O.rap)) { O.rap = !O.rap; plot.rap = O.rap; plot.refresh(); saveSettings(); }
-    if (small(IC_TEXT_SELECT, "Simuler merket kode", selSim, true, "Vis bare banen for linjene som er merket i editoren")) { selSim = !selSim; applySel(); }
+    if (small(IC_ZAP, tr("Ilgang"), O.rap)) { O.rap = !O.rap; plot.rap = O.rap; plot.refresh(); saveSettings(); }
+    if (small(IC_TEXT_SELECT, tr("Simuler merket kode"), selSim, true, tr("Vis bare banen for linjene som er merket i editoren"))) { selSim = !selSim; applySel(); }
     col3End();
     gEnd();
-    gBegin("Oppsett");
-    if (big(IC_BOX, "Emne")) openDlg("stock");
-    if (big(IC_ANCHOR, "Kjoks og\nbakker", d->stock && (d->stock->ch[0].on || d->stock->ch[1].on), true, "Vis kjoks og bakker rundt emnet, og kontroller at verktøyet går klar. Klikk igjen for å skru av.")) chuckToggle();
-    if (big(IC_SCAN, "Ende-\ngrenser", limOpt(d->ctl).has_value())) openDlg("lim");
+    gBegin(tr("Oppsett"));
+    if (big(IC_BOX, tr("Emne"))) openDlg("stock");
+    if (big(IC_ANCHOR, tr("Kjoks og\nbakker"), d->stock && (d->stock->ch[0].on || d->stock->ch[1].on), true, tr("Vis kjoks og bakker rundt emnet, og kontroller at verktøyet går klar. Klikk igjen for å skru av."))) chuckToggle();
+    if (big(IC_SCAN, tr("Ende-\ngrenser"), limOpt(d->ctl).has_value())) openDlg("lim");
     gEnd();
-    gBegin("Kontroll");
-    if (big(IC_OCTAGON_PAUSE, "Stopp-\nbetingelser", false, true, "Når avspillingen skal stoppe")) ImGui::OpenPopup("stopc");
+    gBegin(tr("Kontroll"));
+    if (big(IC_OCTAGON_PAUSE, tr("Stopp-\nbetingelser"), false, true, tr("Når avspillingen skal stoppe"))) ImGui::OpenPopup("stopc");
     if (ImGui::BeginPopup("stopc")) {
-      ImGui::TextDisabled("Avspillingen stopper ved");
+      ImGui::TextDisabled("%s", tr("Avspillingen stopper ved"));
       bool ch = false;
-      ch |= ImGui::Checkbox("Brudd på endebegrensningene", &O.stopLim);
-      ch |= ImGui::Checkbox("Verktøyskifte", &O.stopTool);
-      ch |= ImGui::Checkbox("M0 og M1", &O.stopM0);
-      ch |= ImGui::Checkbox("Ilgang gjennom emnet, og treff i kjoksen", &O.stopStock);
-      ch |= ImGui::Checkbox("Ilgang under Z", &O.stopZ);
+      ch |= ImGui::Checkbox(tr("Brudd på endebegrensningene"), &O.stopLim);
+      ch |= ImGui::Checkbox(tr("Verktøyskifte"), &O.stopTool);
+      ch |= ImGui::Checkbox(tr("M0 og M1"), &O.stopM0);
+      ch |= ImGui::Checkbox(tr("Ilgang gjennom emnet, og treff i kjoksen"), &O.stopStock);
+      ch |= ImGui::Checkbox(tr("Ilgang under Z"), &O.stopZ);
       ImGui::SameLine(); ImGui::SetNextItemWidth(90 * scale);
       ch |= ImGui::InputDouble("##sz", &O.stopZv, 0, 0, "%.3f");
-      ImGui::TextDisabled("Stoppunkter (klikk i margen) stopper alltid.");
+      ImGui::TextDisabled("%s", tr("Stoppunkter (klikk i margen) stopper alltid."));
       ImGui::Separator();
-      ImGui::TextDisabled("Kontroller i simuleringen");
-      bool rs = ImGui::Checkbox("Mating mens ingen spindel går", &O.spinCheck);
-      rs |= ImGui::Checkbox("G96 uten turtallsgrense", &O.ckCss);
-      rs |= ImGui::Checkbox("H og D som ikke passer til T", &O.ckComp);
-      if (ImGui::Checkbox("Spindel feil vei for verktøyet", &O.ckDir)) { ch = true; cutKey.clear(); }
-      if (ImGui::IsItemHovered()) ImGui::SetTooltip("Roterende verktøy regnes som høyreskjærende (M3), med mindre kommentaren sier LH eller venstre.\nFor dreiestål kan du velge retning i vinduet for verktøy.");
+      ImGui::TextDisabled("%s", tr("Kontroller i simuleringen"));
+      bool rs = ImGui::Checkbox(tr("Mating mens ingen spindel går"), &O.spinCheck);
+      rs |= ImGui::Checkbox(tr("G96 uten turtallsgrense"), &O.ckCss);
+      rs |= ImGui::Checkbox(tr("H og D som ikke passer til T"), &O.ckComp);
+      if (ImGui::Checkbox(tr("Spindel feil vei for verktøyet"), &O.ckDir)) { ch = true; cutKey.clear(); }
+      if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Roterende verktøy regnes som høyreskjærende (M3), med mindre kommentaren sier LH eller venstre.\nFor dreiestål kan du velge retning i vinduet for verktøy."));
       {
         auto& a = O.smax[d->ctl];
-        static const char* N[3] = {"Fres", "Hovedspindel", "Andre spindel"};
-        ImGui::TextDisabled("Høyeste turtall på %s (0 = ikke kontroller)", ctlName(d->ctl).c_str());
+        const char* N[3] = {tr("Fres"), tr("Hovedspindel"), tr("Andre spindel")};
+        ImGui::TextDisabled(tr("Høyeste turtall på %s (0 = ikke kontroller)"), ctlName(d->ctl).c_str());
         for (int k = 0; k < 3; k++) {
           ImGui::PushID(k);
           ImGui::SetNextItemWidth(90 * scale);
@@ -341,119 +342,119 @@ void App::ribbon() {
           ImGui::PopID();
         }
       }
-      ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted("Toleranse for buer (mm)"); ImGui::SameLine(); ImGui::SetNextItemWidth(90 * scale);
+      ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted(tr("Toleranse for buer (mm)")); ImGui::SameLine(); ImGui::SetNextItemWidth(90 * scale);
       double at = O.arcTol;
       if (ImGui::InputDouble("##at", &at, 0, 0, "%.3f", ImGuiInputTextFlags_EnterReturnsTrue) || ImGui::IsItemDeactivatedAfterEdit()) { at = std::max(0.001, std::min(1.0, at)); if (at != O.arcTol) { O.arcTol = at; rs = true; } }
-      if (ImGui::IsItemHovered()) ImGui::SetTooltip("Største forskjell mellom radius ved start og slutt for G2/G3.\nFanuc bruker parameter 3410 (ofte 0,02 mm).");
+      if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Største forskjell mellom radius ved start og slutt for G2/G3.\nFanuc bruker parameter 3410 (ofte 0,02 mm)."));
       if (rs) { ch = true; refresh(); }
       if (ch) saveSettings();
       ImGui::EndPopup();
     }
-    if (big(IC_FILE_WARNING, "Simulerings-\nrapport", false, sim != nullptr)) openDlg("report");
+    if (big(IC_FILE_WARNING, tr("Simulerings-\nrapport"), false, sim != nullptr)) openDlg("report");
     gEnd();
-    gBegin("Emne");
-    if (big(IC_BOX, "Solid\nemne", O.matSim, true, "Tar bort materialet etter hvert som verktøyene går: dreiing, fresing og boring på begge spindler. Ilgang kontrolleres mot materialet som er igjen.")) {
+    gBegin(tr("Emne"));
+    if (big(IC_BOX, tr("Solid\nemne"), O.matSim, true, tr("Tar bort materialet etter hvert som verktøyene går: dreiing, fresing og boring på begge spindler. Ilgang kontrolleres mot materialet som er igjen."))) {
       O.matSim = !O.matSim;
       if (O.matSim && !cur()->stock && sim && sim->m) {  // foreslå emne ut fra banen
         auto g = guessStock(*sim->m, &tdefs);
-        if (g.d > 0) { Stock k; k.d = g.d; k.l = g.l; k.z = g.z; k.sub = g.hasSub; k.subL = g.subL; cur()->stock = k; plotExtra(); saveSession(); msg("Emnet er foreslått ut fra banen. Kontroller målene under Emne."); }
+        if (g.d > 0) { Stock k; k.d = g.d; k.l = g.l; k.z = g.z; k.sub = g.hasSub; k.subL = g.subL; cur()->stock = k; plotExtra(); saveSession(); msg(tr("Emnet er foreslått ut fra banen. Kontroller målene under Emne.")); }
       }
       saveSettings(); cutUpdate();
     }
     col3Begin();
-    if (small(IC_SCAN, "Snitt", O.section, O.matSim, "Skjær emnet gjennom aksen i XY, ZX og YZ, så innvendige former vises")) { O.section = !O.section; plot.section = O.section; for (auto& v : plot.vs) v.dirty = true; saveSettings(); }
-    if (small(IC_SPLINE, "Kompensert bane", O.showComp, true, "Vis senteret av skjærradien for G41/G42")) { O.showComp = !O.showComp; saveSettings(); cutUpdate(); }
-    if (small(IC_CIRCLE_DOT, "Verktøy …", toolWin, true, "Verktøyene i programmet: juster målene eller bytt mot et fra katalogen")) toolWin = !toolWin;
+    if (small(IC_SCAN, tr("Snitt"), O.section, O.matSim, tr("Skjær emnet gjennom aksen i XY, ZX og YZ, så innvendige former vises"))) { O.section = !O.section; plot.section = O.section; for (auto& v : plot.vs) v.dirty = true; saveSettings(); }
+    if (small(IC_SPLINE, tr("Kompensert bane"), O.showComp, true, tr("Vis senteret av skjærradien for G41/G42"))) { O.showComp = !O.showComp; saveSettings(); cutUpdate(); }
+    if (small(IC_CIRCLE_DOT, tr("Verktøy …"), toolWin, true, tr("Verktøyene i programmet: juster målene eller bytt mot et fra katalogen"))) toolWin = !toolWin;
     col3End();
     col3Begin();
-    if (small(IC_GAUGE, "Fin oppløsning", O.solidFine, O.matSim, "Dobbelt så fin oppløsning i emnet. Bruker mer minne og tid.")) { O.solidFine = !O.solidFine; saveSettings(); cutUpdate(); }
-    if (small(IC_BOX, "Emne …", cur()->stock.has_value())) openDlg("stock");
-    if (small(IC_GIT_COMPARE, "Modell …", modelWin, true, "Sammenlign emnet med en CAD-modell (STEP eller STL), eller lagre emnet som STL")) modelWin = !modelWin;
+    if (small(IC_GAUGE, tr("Fin oppløsning"), O.solidFine, O.matSim, tr("Dobbelt så fin oppløsning i emnet. Bruker mer minne og tid."))) { O.solidFine = !O.solidFine; saveSettings(); cutUpdate(); }
+    if (small(IC_BOX, tr("Emne …"), cur()->stock.has_value())) openDlg("stock");
+    if (small(IC_GIT_COMPARE, tr("Modell …"), modelWin, true, tr("Sammenlign emnet med en CAD-modell (STEP eller STL), eller lagre emnet som STL"))) modelWin = !modelWin;
     col3End();
     gEnd();
-    gBegin("Mål");
-    if (big(IC_RULER_DIMENSION_LINE, "Avstand", plot.meas == 1, sim != nullptr, "Avstand mellom to punkter, kanter eller hjørner på emnet eller i banen")) measMode(plot.meas == 1 ? 0 : 1);
+    gBegin(tr("Mål"));
+    if (big(IC_RULER_DIMENSION_LINE, tr("Avstand"), plot.meas == 1, sim != nullptr, tr("Avstand mellom to punkter, kanter eller hjørner på emnet eller i banen"))) measMode(plot.meas == 1 ? 0 : 1);
     col3Begin();
-    if (small(IC_DIAMETER, "Diameter", plot.meas == 2, sim != nullptr, "Klikk på et hull, en tapp, en radius eller en dreid flate")) measMode(plot.meas == 2 ? 0 : 2);
-    if (small(IC_ROTATE_CW, "Vinkel", plot.meas == 3, sim != nullptr, "Vinkelen mellom to flater eller to streker i banen")) measMode(plot.meas == 3 ? 0 : 3);
-    if (small(IC_DOWNLOAD, "Dybde", plot.meas == 4, sim != nullptr, "Dybden fra en flate, målt vinkelrett på den")) measMode(plot.meas == 4 ? 0 : 4);
+    if (small(IC_DIAMETER, tr("Diameter"), plot.meas == 2, sim != nullptr, tr("Klikk på et hull, en tapp, en radius eller en dreid flate"))) measMode(plot.meas == 2 ? 0 : 2);
+    if (small(IC_ROTATE_CW, tr("Vinkel"), plot.meas == 3, sim != nullptr, tr("Vinkelen mellom to flater eller to streker i banen"))) measMode(plot.meas == 3 ? 0 : 3);
+    if (small(IC_DOWNLOAD, tr("Dybde"), plot.meas == 4, sim != nullptr, tr("Dybden fra en flate, målt vinkelrett på den"))) measMode(plot.meas == 4 ? 0 : 4);
     col3End();
     gEnd();
-    gBegin("Bilde");
-    if (big(IC_IMAGE, "Lagre\nbilde")) openDlg("png");
+    gBegin(tr("Bilde"));
+    if (big(IC_IMAGE, tr("Lagre\nbilde"))) openDlg("png");
     gEnd();
   } else if (R == "tools") {
-    gBegin("Verktøy");
-    if (big(IC_FILE_TEXT, "Oppsett-\nark", false, sim != nullptr, "Verktøyliste, nullpunkter, emne og tid. Skriv ut eller lagre.")) openDlg("sheet");
-    if (big(IC_CIRCLE_DOT, "Verktøy i\nsimulering", toolWin, sim != nullptr, "Verktøyene i programmet: juster målene eller bytt mot et fra katalogen")) toolWin = !toolWin;
-    if (big(IC_CALCULATOR, "Kalkulator", calcWin, true, "Turtall, mating, sponlykkelse, mating for Ra og sidesteg for radiusfres")) calcWin = !calcWin;
-    if (big(IC_ACTIVITY, "Belastning", loadWin, true, "Sponlykkelse, inngrep og avvirkning langs programmet, med varsel om topper")) loadWin = !loadWin;
-    if (big(IC_ID_CARD, "Jobb-\ninfo", false, true, "Kunde, tegning, revisjon og merknad til oppsettarket")) openDlg("job");
+    gBegin(trc("Verktøy|flere", "Verktøy"));
+    if (big(IC_FILE_TEXT, tr("Oppsett-\nark"), false, sim != nullptr, tr("Verktøyliste, nullpunkter, emne og tid. Skriv ut eller lagre."))) openDlg("sheet");
+    if (big(IC_CIRCLE_DOT, tr("Verktøy i\nsimulering"), toolWin, sim != nullptr, tr("Verktøyene i programmet: juster målene eller bytt mot et fra katalogen"))) toolWin = !toolWin;
+    if (big(IC_CALCULATOR, tr("Kalkulator"), calcWin, true, tr("Turtall, mating, sponlykkelse, mating for Ra og sidesteg for radiusfres"))) calcWin = !calcWin;
+    if (big(IC_ACTIVITY, tr("Belastning"), loadWin, true, tr("Sponlykkelse, inngrep og avvirkning langs programmet, med varsel om topper"))) loadWin = !loadWin;
+    if (big(IC_ID_CARD, tr("Jobb-\ninfo"), false, true, tr("Kunde, tegning, revisjon og merknad til oppsettarket"))) openDlg("job");
     gEnd();
-    gBegin("Tid");
-    if (big(IC_CLOCK, "Tidsrapport", false, sim != nullptr)) openDlg("time");
-    if (big(IC_CHART_NO_AXES_GANTT, "Tidslinje\nkanaler", false, sim != nullptr, "To revolvere (G109 L1/L2) eller to kanaler på NTX i delt vindu")) openDlg("timeline");
+    gBegin(tr("Tid"));
+    if (big(IC_CLOCK, tr("Tidsrapport"), false, sim != nullptr)) openDlg("time");
+    if (big(IC_CHART_NO_AXES_GANTT, tr("Tidslinje\nkanaler"), false, sim != nullptr, tr("To revolvere (G109 L1/L2) eller to kanaler på NTX i delt vindu"))) openDlg("timeline");
     gEnd();
-    gBegin("Kanaler");
-    if (big(IC_LIST_CHECKS, "Kontroller\nventekoder")) waitCheck();
+    gBegin(tr("Kanaler"));
+    if (big(IC_LIST_CHECKS, tr("Kontroller\nventekoder"))) waitCheck();
     gEnd();
-    gBegin("Simulering");
-    if (big(IC_BUG, "Makro-\nfeilsøker", dbgOn, true, "F11")) { dbgOn = !dbgOn; dbgFocus = dbgOn; }
-    if (big(IC_PLAY, "Start-\nprogram")) openDlg("prog");
-    if (big(IC_PENCIL, "Start-\nverdier", false, true, "Startverdier for variabler (Makro-fanen)")) { O.tab = "var"; O.side = true; }
+    gBegin(tr("Simulering"));
+    if (big(IC_BUG, tr("Makro-\nfeilsøker"), dbgOn, true, "F11")) { dbgOn = !dbgOn; dbgFocus = dbgOn; }
+    if (big(IC_PLAY, tr("Start-\nprogram"))) openDlg("prog");
+    if (big(IC_PENCIL, tr("Start-\nverdier"), false, true, tr("Startverdier for variabler (Makro-fanen)"))) { O.tab = "var"; O.side = true; }
     gEnd();
   } else if (R == "cmp") {
-    gBegin("Sammenlign");
-    if (big(IC_GIT_COMPARE, cmp.on ? "Avslutt" : "Start", cmp.on)) { if (cmp.on) endCmp(); else startCmp(); }
+    gBegin(tr("Sammenlign"));
+    if (big(IC_GIT_COMPARE, cmp.on ? tr("Avslutt") : tr("Start"), cmp.on)) { if (cmp.on) endCmp(); else startCmp(); }
     gEnd();
-    gBegin("Forskjeller");
-    if (big(IC_CHEVRONS_UP, "Forrige", false, cmp.on, "Shift+F7")) goDiff(cmp.i < 0 ? -1 : cmp.i - 1);
-    if (big(IC_CHEVRONS_DOWN, "Neste", false, cmp.on, "F7")) goDiff(cmp.i + 1);
-    if (big(IC_ARROW_LEFT, "Kopier til\nvenstre", false, cmp.on)) copyDiff(0);
-    if (big(IC_ARROW_RIGHT, "Kopier til\nhøyre", false, cmp.on)) copyDiff(1);
+    gBegin(tr("Forskjeller"));
+    if (big(IC_CHEVRONS_UP, tr("Forrige"), false, cmp.on, "Shift+F7")) goDiff(cmp.i < 0 ? -1 : cmp.i - 1);
+    if (big(IC_CHEVRONS_DOWN, tr("Neste"), false, cmp.on, "F7")) goDiff(cmp.i + 1);
+    if (big(IC_ARROW_LEFT, tr("Kopier til\nvenstre"), false, cmp.on)) copyDiff(0);
+    if (big(IC_ARROW_RIGHT, tr("Kopier til\nhøyre"), false, cmp.on)) copyDiff(1);
     gEnd();
-    gBegin("Ignorer");
+    gBegin(tr("Ignorer"));
     col3Begin();
-    if (small(IC_LIST_ORDERED, "N-numre", cmp.n)) { cmp.n = !cmp.n; cmp.i = -1; doDiff(); }
-    if (small(IC_SPACE, "Mellomrom", cmp.ws)) { cmp.ws = !cmp.ws; cmp.i = -1; doDiff(); }
-    if (small(IC_MESSAGE_SQUARE, "Kommentarer", cmp.cm)) { cmp.cm = !cmp.cm; cmp.i = -1; doDiff(); }
+    if (small(IC_LIST_ORDERED, tr("N-numre"), cmp.n)) { cmp.n = !cmp.n; cmp.i = -1; doDiff(); }
+    if (small(IC_SPACE, tr("Mellomrom"), cmp.ws)) { cmp.ws = !cmp.ws; cmp.i = -1; doDiff(); }
+    if (small(IC_MESSAGE_SQUARE, tr("Kommentarer"), cmp.cm)) { cmp.cm = !cmp.cm; cmp.i = -1; doDiff(); }
     col3End();
     gEnd();
   } else if (R == "xfer") {
-    gBegin("Send");
-    if (big(IC_SEND, "Send til\nmaskin", false, true, "Kopier programmet til maskinens nettverksmappe")) openDlg("send", {{"dest", O.dests.empty() ? -1 : 0}});
-    if (big(IC_USB, "Send til\nmappe/USB", false, true, "Velg en mappe eller minnepinne")) openDlg("send", {{"dest", -1}});
+    gBegin(tr("Send"));
+    if (big(IC_SEND, tr("Send til\nmaskin"), false, true, tr("Kopier programmet til maskinens nettverksmappe"))) openDlg("send", {{"dest", O.dests.empty() ? -1 : 0}});
+    if (big(IC_USB, tr("Send til\nmappe/USB"), false, true, tr("Velg en mappe eller minnepinne"))) openDlg("send", {{"dest", -1}});
     gEnd();
-    gBegin("Hent");
-    if (big(IC_DOWNLOAD, "Åpne fra\nmaskin", false, !O.dests.empty())) ImGui::OpenPopup("fetch");
+    gBegin(tr("Hent"));
+    if (big(IC_DOWNLOAD, tr("Åpne fra\nmaskin"), false, !O.dests.empty())) ImGui::OpenPopup("fetch");
     if (ImGui::BeginPopup("fetch")) { for (size_t i = 0; i < O.dests.size(); i++) if (ImGui::MenuItem(O.dests[i].name.c_str(), O.dests[i].dir.c_str())) fetchFrom((int)i); ImGui::EndPopup(); }
-    if (big(IC_SERVER, "Filer på\nmaskinene", O.tab == "mach" && O.side)) { O.tab = "mach"; O.side = true; }
+    if (big(IC_SERVER, tr("Filer på\nmaskinene"), O.tab == "mach" && O.side)) { O.tab = "mach"; O.side = true; }
     gEnd();
-    gBegin("Oppsett");
-    if (big(IC_SETTINGS, "Maskin-\nmapper")) openDlg("dests");
+    gBegin(tr("Oppsett"));
+    if (big(IC_SETTINGS, tr("Maskin-\nmapper"))) openDlg("dests");
     gEnd();
   } else if (R == "view") {
-    gBegin("Tema");
+    gBegin(tr("Tema"));
     col3Begin();
-    if (small(IC_SUN, "Lyst", O.theme == "light")) { O.theme = "light"; applyTheme(); saveSettings(); }
-    if (small(IC_MOON, "Mørkt", O.theme == "dark")) { O.theme = "dark"; applyTheme(); saveSettings(); }
-    if (small(IC_SETTINGS, "Som systemet", O.theme == "auto")) { O.theme = "auto"; applyTheme(); saveSettings(); }
+    if (small(IC_SUN, tr("Lyst"), O.theme == "light")) { O.theme = "light"; applyTheme(); saveSettings(); }
+    if (small(IC_MOON, tr("Mørkt"), O.theme == "dark")) { O.theme = "dark"; applyTheme(); saveSettings(); }
+    if (small(IC_SETTINGS, tr("Som systemet"), O.theme == "auto")) { O.theme = "auto"; applyTheme(); saveSettings(); }
     col3End();
     gEnd();
-    gBegin("Kode");
-    if (big(IC_MINUS, "Mindre\nskrift")) { O.fs = std::max(9.f, O.fs - 1); saveSettings(); }
-    if (big(IC_PLUS, "Større\nskrift")) { O.fs = std::min(32.f, O.fs + 1); saveSettings(); }
-    if (big(IC_MAP, "Minikart", O.minimap, true, "Hele programmet i smått ved siden av koden, med feil, bokmerker og stoppunkter")) { O.minimap = !O.minimap; saveSettings(); }
+    gBegin(tr("Kode"));
+    if (big(IC_MINUS, tr("Mindre\nskrift"))) { O.fs = std::max(9.f, O.fs - 1); saveSettings(); }
+    if (big(IC_PLUS, tr("Større\nskrift"))) { O.fs = std::min(32.f, O.fs + 1); saveSettings(); }
+    if (big(IC_MAP, tr("Minikart"), O.minimap, true, tr("Hele programmet i smått ved siden av koden, med feil, bokmerker og stoppunkter"))) { O.minimap = !O.minimap; saveSettings(); }
     gEnd();
-    gBegin("Vindu");
-    if (big(IC_PANEL_LEFT, "Sidepanel", O.side)) { O.side = !O.side; saveSettings(); }
-    if (big(IC_COLUMNS_2, "Delt\nvindu", O.split)) setSplit(!O.split);
-    if (big(IC_PANEL_RIGHT, "Plott", O.plot)) { O.plot = !O.plot; saveSettings(); }
+    gBegin(tr("Vindu"));
+    if (big(IC_PANEL_LEFT, tr("Sidepanel"), O.side)) { O.side = !O.side; saveSettings(); }
+    if (big(IC_COLUMNS_2, tr("Delt\nvindu"), O.split)) setSplit(!O.split);
+    if (big(IC_PANEL_RIGHT, tr("Plott"), O.plot)) { O.plot = !O.plot; saveSettings(); }
     gEnd();
-    gBegin("Program");
-    if (big(IC_SETTINGS, "Innstil-\nlinger")) openDlg("settings");
-    if (big(IC_KEYBOARD, "Hurtig-\ntaster")) openDlg("keys");
-    if (big(IC_INFO, "Om")) openDlg("about");
+    gBegin(tr("Program"));
+    if (big(IC_SETTINGS, tr("Innstil-\nlinger"))) openDlg("settings");
+    if (big(IC_KEYBOARD, tr("Hurtig-\ntaster"))) openDlg("keys");
+    if (big(IC_INFO, tr("Om"))) openDlg("about");
     gEnd();
   }
   ImGui::NewLine();
@@ -465,36 +466,36 @@ void App::editorMenu() {
   if (!ImGui::BeginPopup("edctx")) return;
   auto& e = ed();
   Document* d = cur();
-  if (ImGui::MenuItem("Klipp ut", "Ctrl+X", false, e.hasSel())) { ImGui::SetClipboardText(e.selText().c_str()); e.insert(""); changed(d); }
-  if (ImGui::MenuItem("Kopier", "Ctrl+C", false, e.hasSel())) ImGui::SetClipboardText(e.selText().c_str());
-  if (ImGui::MenuItem("Lim inn", "Ctrl+V")) { const char* c = ImGui::GetClipboardText(); if (c) { std::string t = c; t.erase(std::remove(t.begin(), t.end(), '\r'), t.end()); e.insert(t); changed(d); } }
+  if (ImGui::MenuItem(tr("Klipp ut"), "Ctrl+X", false, e.hasSel())) { ImGui::SetClipboardText(e.selText().c_str()); e.insert(""); changed(d); }
+  if (ImGui::MenuItem(tr("Kopier"), "Ctrl+C", false, e.hasSel())) ImGui::SetClipboardText(e.selText().c_str());
+  if (ImGui::MenuItem(tr("Lim inn"), "Ctrl+V")) { const char* c = ImGui::GetClipboardText(); if (c) { std::string t = c; t.erase(std::remove(t.begin(), t.end(), '\r'), t.end()); e.insert(t); changed(d); } }
   ImGui::Separator();
-  if (ImGui::MenuItem("NC-assistent …", "F2")) openDlg("assist", {{"line", e.cur.line}});
-  if (ImGui::MenuItem("Syklusveiviser …", "F9")) cycleDlg();
-  if (ImGui::MenuItem("Gå til definisjon", "F12")) goDef(e.cur, true);
-  if (ImGui::BeginMenu("Sett inn kodesnutt")) { snipMenu(); ImGui::EndMenu(); }
+  if (ImGui::MenuItem(tr("NC-assistent …"), "F2")) openDlg("assist", {{"line", e.cur.line}});
+  if (ImGui::MenuItem(tr("Syklusveiviser …"), "F9")) cycleDlg();
+  if (ImGui::MenuItem(tr("Gå til definisjon"), "F12")) goDef(e.cur, true);
+  if (ImGui::BeginMenu(tr("Sett inn kodesnutt"))) { snipMenu(); ImGui::EndMenu(); }
   {
     const TextDoc::Fold* f = nullptr;
     for (auto& x : d->text.folds) if (e.cur.line >= x.a && e.cur.line <= x.b && (!f || x.a > f->a)) f = &x;
-    if (f && ImGui::MenuItem(d->text.folded.count(f->a) ? "Fold ut operasjonen" : "Brett sammen operasjonen")) { int a = f->a; d->text.toggleFold(a); e.setCursor({a, 0}); }
-    if (!d->text.folds.empty() && ImGui::MenuItem("Brett sammen alle")) d->text.foldAll(true);
-    if (!d->text.folded.empty() && ImGui::MenuItem("Fold ut alle")) d->text.foldAll(false);
+    if (f && ImGui::MenuItem(d->text.folded.count(f->a) ? tr("Fold ut operasjonen") : tr("Brett sammen operasjonen"))) { int a = f->a; d->text.toggleFold(a); e.setCursor({a, 0}); }
+    if (!d->text.folds.empty() && ImGui::MenuItem(tr("Brett sammen alle"))) d->text.foldAll(true);
+    if (!d->text.folded.empty() && ImGui::MenuItem(tr("Fold ut alle"))) d->text.foldAll(false);
   }
   ImGui::Separator();
-  if (ImGui::MenuItem("Spill av hit")) {
+  if (ImGui::MenuItem(tr("Spill av hit"))) {
     if (sim) { auto& m = *sim->m; for (int k = 0; k < (int)m.tl.size(); k++) if (m.tl[k] == e.cur.line && m.td[k] == d->id) { stop(); setT(k + 1, true); break; } }
   }
-  if (ImGui::MenuItem("Simuler merket kode", nullptr, selSim, e.hasSel() || selSim)) { selSim = !selSim; applySel(); }
-  if (ImGui::MenuItem("Feilsøk herfra", "F11", false, sim != nullptr)) {
+  if (ImGui::MenuItem(tr("Simuler merket kode"), nullptr, selSim, e.hasSel() || selSim)) { selSim = !selSim; applySel(); }
+  if (ImGui::MenuItem(tr("Feilsøk herfra"), "F11", false, sim != nullptr)) {
     if (sim) { auto& m = *sim->m; for (int k = 0; k < (int)m.tl.size(); k++) if (m.tl[k] == e.cur.line && m.td[k] == d->id) { stop(); setT(k + 1, true); break; } }
     dbgOn = true; dbgFocus = true;
   }
-  if (ImGui::MenuItem(d->bps.count(e.cur.line) ? "Fjern stoppunkt" : "Sett stoppunkt")) { if (d->bps.count(e.cur.line)) d->bps.erase(e.cur.line); else d->bps.insert(e.cur.line); }
+  if (ImGui::MenuItem(d->bps.count(e.cur.line) ? tr("Fjern stoppunkt") : tr("Sett stoppunkt"))) { if (d->bps.count(e.cur.line)) d->bps.erase(e.cur.line); else d->bps.insert(e.cur.line); }
   ImGui::Separator();
-  if (ImGui::MenuItem(d->text.marks.count(e.cur.line) ? "Fjern bokmerke" : "Sett bokmerke", "Ctrl+B")) toggleMark();
-  if (ImGui::MenuItem("Flytt, speil og roter …")) openDlg("xform");
-  if (ImGui::MenuItem("Blokkhopp av/på", "Ctrl+/")) toggleSkip();
-  if (ImGui::MenuItem("Kommenter av/på")) toggleComment();
+  if (ImGui::MenuItem(d->text.marks.count(e.cur.line) ? tr("Fjern bokmerke") : tr("Sett bokmerke"), "Ctrl+B")) toggleMark();
+  if (ImGui::MenuItem(tr("Flytt, speil og roter …"))) openDlg("xform");
+  if (ImGui::MenuItem(tr("Blokkhopp av/på"), "Ctrl+/")) toggleSkip();
+  if (ImGui::MenuItem(tr("Kommenter av/på"))) toggleComment();
   ImGui::EndPopup();
 }
 
@@ -509,10 +510,10 @@ void App::applySel() {
     if (it == sim->lineMap.end()) continue;
     for (int s : it->second) { s0 = std::min(s0, s); s1 = std::max(s1, s); }
   }
-  if (s1 < 0) { msg("De merkede linjene gir ingen bevegelse"); selSim = false; return; }
+  if (s1 < 0) { msg(tr("De merkede linjene gir ingen bevegelse")); selSim = false; return; }
   plot.setFilter(3, 0, s0, s1 + 1);
   plot.refresh();
-  msg("Viser banen for linje " + std::to_string(a + 1) + "–" + std::to_string(b + 1));
+  msg(tr("Viser banen for linje ") + std::to_string(a + 1) + "–" + std::to_string(b + 1));
 }
 
 /* ---------- Stoppbetingelser ---------- */
@@ -538,19 +539,19 @@ bool App::stopHit(int t, std::string& why) {
   auto& m = *sim->m;
   if (t <= 0 || t > (int)m.tl.size()) return false;
   int line = m.tl[t - 1], doc = m.td[t - 1];
-  for (auto& d : docs) if (d->id == doc && d->bps.count(line)) { why = "Stoppunkt på linje " + std::to_string(line + 1); return true; }
+  for (auto& d : docs) if (d->id == doc && d->bps.count(line)) { why = tr("Stoppunkt på linje ") + std::to_string(line + 1); return true; }
   int s0 = m.stepEnd(t - 1), s1 = m.stepEnd(t);
-  if (O.stopM0) for (auto& ix : m.all) if (ix->docId == doc && line < (int)ix->bl.size()) { auto& b = *ix->bl[line]; if (b.hasM(0) || b.hasM(1)) { why = std::string(b.hasM(0) ? "M0" : "M1") + " på linje " + std::to_string(line + 1); return true; } }
+  if (O.stopM0) for (auto& ix : m.all) if (ix->docId == doc && line < (int)ix->bl.size()) { auto& b = *ix->bl[line]; if (b.hasM(0) || b.hasM(1)) { why = std::string(b.hasM(0) ? "M0" : "M1") + tr(" på linje ") + std::to_string(line + 1); return true; } }
   Document* cd = nullptr;
   for (auto& d : docs) if (d->id == doc) cd = d.get();
   for (int i = s0; i < s1; i++) {
     const Step& s = m.steps[i];
-    if (O.stopLim && s.lim) { why = "Utenfor endebegrensningen på linje " + std::to_string(line + 1); return true; }
-    if (O.stopTool && i > 0 && s.ti != m.steps[i - 1].ti) { why = "Verktøyskifte på linje " + std::to_string(line + 1); return true; }
-    if (O.stopZ && s.t == 0 && !s.ref && m.pts[s.b * 3 + 2] < O.stopZv - 1e-6) { why = "Ilgang under Z" + fmt(O.stopZv, 3) + " på linje " + std::to_string(line + 1); return true; }
-    if (O.stopStock && matActive() && i < (int)solidRun->mark.size() && (solidRun->mark[(size_t)i] & 8)) { why = "Verktøyet går inn i kjoks eller bakker på linje " + std::to_string(line + 1); return true; }
-    if (O.stopStock && matActive() && bodyHits.count(i)) { why = "Hals eller holder i materialet på linje " + std::to_string(line + 1); return true; }
-    if (O.stopStock && s.t == 0 && cd && cd->stock && cd->stock->on && (matActive() ? matHits.count(i) > 0 : rapidInStock(m, s, *cd->stock))) { why = std::string(matActive() ? "Ilgang gjennom restmaterialet" : "Ilgang gjennom råemnet") + " på linje " + std::to_string(line + 1); return true; }
+    if (O.stopLim && s.lim) { why = tr("Utenfor endebegrensningen på linje ") + std::to_string(line + 1); return true; }
+    if (O.stopTool && i > 0 && s.ti != m.steps[i - 1].ti) { why = tr("Verktøyskifte på linje ") + std::to_string(line + 1); return true; }
+    if (O.stopZ && s.t == 0 && !s.ref && m.pts[s.b * 3 + 2] < O.stopZv - 1e-6) { why = tr("Ilgang under Z") + fmt(O.stopZv, 3) + tr(" på linje ") + std::to_string(line + 1); return true; }
+    if (O.stopStock && matActive() && i < (int)solidRun->mark.size() && (solidRun->mark[(size_t)i] & 8)) { why = tr("Verktøyet går inn i kjoks eller bakker på linje ") + std::to_string(line + 1); return true; }
+    if (O.stopStock && matActive() && bodyHits.count(i)) { why = tr("Hals eller holder i materialet på linje ") + std::to_string(line + 1); return true; }
+    if (O.stopStock && s.t == 0 && cd && cd->stock && cd->stock->on && (matActive() ? matHits.count(i) > 0 : rapidInStock(m, s, *cd->stock))) { why = std::string(matActive() ? tr("Ilgang gjennom restmaterialet") : tr("Ilgang gjennom råemnet")) + tr(" på linje ") + std::to_string(line + 1); return true; }
   }
   return false;
 }
@@ -562,14 +563,14 @@ void App::reportDlg() {
   bool open = dlgState.value("_o", true);
   dlgState["_o"] = false;
   ImVec2 c = ImGui::GetMainViewport()->GetCenter();
-  if (open) ImGui::OpenPopup("Simuleringsrapport");
+  if (open) ImGui::OpenPopup(tr("Simuleringsrapport"));
   ImGui::SetNextWindowPos(c, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
   ImGui::SetNextWindowSize(ImVec2(720 * scale, 560 * scale), ImGuiCond_Appearing);
-  if (!ImGui::BeginPopupModal("Simuleringsrapport", nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
+  if (!ImGui::BeginPopupModal(tr("Simuleringsrapport"), nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
   auto close = [&] { ImGui::CloseCurrentPopup(); dlg.clear(); };
   struct R { int kind; int line, doc; std::string msg; };
   static std::vector<R> rows; static std::string built; static int cnt[6];
-  const char* KN[6] = {"Feil i simuleringen", "Utenfor endebegrensning", "Ilgang gjennom emnet", "Ilgang under Z-grensen", "Mating uten F", "Advarsler"};
+  const char* KN[6] = {tr("Feil i simuleringen"), tr("Utenfor endebegrensning"), tr("Ilgang gjennom emnet"), tr("Ilgang under Z-grensen"), tr("Mating uten F"), tr("Advarsler")};
   std::string bk = sim ? json{sim->gen, O.stopZ, O.stopZv, cutKey, cur()->stock ? json{cur()->stock->on, cur()->stock->d, cur()->stock->l, cur()->stock->z, cur()->stock->id} : json()}.dump() : "";
   if (sim && built != bk) {
     built = bk;
@@ -581,18 +582,18 @@ void App::reportDlg() {
     Document* d = cur();
     for (int i = 0; i < (int)m.steps.size(); i++) {
       const Step& s = m.steps[i];
-      if (s.lim) add(1, s.line, s.doc, limNames(s.lim) + " utenfor endebegrensningen");
-      if (d->stock && d->stock->on && matActive() && bodyHits.count(i)) add(2, s.line, s.doc, "Halsen eller holderen på verktøyet går inn i materialet");
-      if (s.t == 0 && d->stock && d->stock->on && (matActive() ? matHits.count(i) > 0 : rapidInStock(m, s, *d->stock))) add(2, s.line, s.doc, matActive() ? "Ilgang går gjennom restmaterialet" : "Ilgang går gjennom råemnet (bortfrest materiale regnes ikke med)");
-      if (O.stopZ && s.t == 0 && !s.ref && m.pts[s.b * 3 + 2] < O.stopZv - 1e-6) add(3, s.line, s.doc, "Ilgang til Z" + fmt(m.pts[s.b * 3 + 2], 3));
-      if (s.t > 0 && s.t < 4 && s.len > 1e-6 && s.rate <= 0) add(4, s.line, s.doc, "Matebevegelse uten F eller turtall");
+      if (s.lim) add(1, s.line, s.doc, limNames(s.lim) + tr(" utenfor endebegrensningen"));
+      if (d->stock && d->stock->on && matActive() && bodyHits.count(i)) add(2, s.line, s.doc, tr("Halsen eller holderen på verktøyet går inn i materialet"));
+      if (s.t == 0 && d->stock && d->stock->on && (matActive() ? matHits.count(i) > 0 : rapidInStock(m, s, *d->stock))) add(2, s.line, s.doc, matActive() ? tr("Ilgang går gjennom restmaterialet") : tr("Ilgang går gjennom råemnet (bortfrest materiale regnes ikke med)"));
+      if (O.stopZ && s.t == 0 && !s.ref && m.pts[s.b * 3 + 2] < O.stopZv - 1e-6) add(3, s.line, s.doc, tr("Ilgang til Z") + fmt(m.pts[s.b * 3 + 2], 3));
+      if (s.t > 0 && s.t < 4 && s.len > 1e-6 && s.rate <= 0) add(4, s.line, s.doc, tr("Matebevegelse uten F eller turtall"));
     }
     std::stable_sort(rows.begin(), rows.end(), [](auto& a, auto& b) { return a.line < b.line; });
   }
   static int kf = -1;
-  ImGui::TextWrapped("Gjennomgang av hele simuleringen. Klikk på en rad for å gå til linjen.");
-  if (!cur()->stock) ImGui::TextDisabled("Legg inn emne (Plott → Emne) for å kontrollere ilgang gjennom materialet.");
-  if (!O.stopZ) ImGui::TextDisabled("Slå på «Ilgang under Z» under Stoppbetingelser for å kontrollere ilgang mot delen.");
+  ImGui::TextWrapped("%s", tr("Gjennomgang av hele simuleringen. Klikk på en rad for å gå til linjen."));
+  if (!cur()->stock) ImGui::TextDisabled("%s", tr("Legg inn emne (Plott → Emne) for å kontrollere ilgang gjennom materialet."));
+  if (!O.stopZ) ImGui::TextDisabled("%s", tr("Slå på «Ilgang under Z» under Stoppbetingelser for å kontrollere ilgang mot delen."));
   for (int k = 0; k < 6; k++) {
     std::string l = std::string(KN[k]) + " " + std::to_string(cnt[k]);
     if (k) ImGui::SameLine();
@@ -609,7 +610,7 @@ void App::reportDlg() {
     shown++;
     ImGui::PushID((int)i);
     ImGui::PushStyleColor(ImGuiCol_Text, r.kind == 5 ? TH.warn : TH.err);
-    std::string l = "linje " + std::to_string(r.line + 1);
+    std::string l = tr("linje ") + std::to_string(r.line + 1);
     bool c = ImGui::Selectable(l.c_str(), false, ImGuiSelectableFlags_SpanAllColumns);
     ImGui::PopStyleColor();
     ImGui::SameLine(110 * scale); ImGui::TextDisabled("%s", KN[r.kind]);
@@ -617,9 +618,9 @@ void App::reportDlg() {
     if (c) { Document* dd = nullptr; for (auto& x : docs) if (x->id == r.doc) dd = x.get(); gotoLine(r.line, dd); }
     ImGui::PopID();
   }
-  if (!shown) ImGui::TextDisabled("Ingenting å melde.");
+  if (!shown) ImGui::TextDisabled("%s", tr("Ingenting å melde."));
   ImGui::EndChild();
-  if (ImGui::Button("Lukk") || ImGui::IsKeyPressed(ImGuiKey_Escape)) close();
+  if (ImGui::Button(tr("Lukk")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) close();
   ImGui::EndPopup();
 }
 
@@ -630,7 +631,7 @@ void App::assistDlg() {
   if (open) ImGui::OpenPopup("NC-assistent");
   ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
   ImGui::SetNextWindowSize(ImVec2(720 * scale, 0), ImGuiCond_Appearing);
-  if (!ImGui::BeginPopupModal("NC-assistent", nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
+  if (!ImGui::BeginPopupModal(tr("NC-assistent"), nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
   auto close = [&] { ImGui::CloseCurrentPopup(); dlg.clear(); };
   Document* d = cur();
   int line = std::max(0, std::min(dlgState.value("line", ed().cur.line), (int)d->text.lines.size() - 1));
@@ -652,10 +653,10 @@ void App::assistDlg() {
     }
   }
   ImGui::PushFont(fMono, 0);
-  ImGui::TextWrapped("Linje %d:  %s", line + 1, text.c_str());
+  ImGui::TextWrapped(tr("Linje %d:  %s"), line + 1, text.c_str());
   ImGui::PopFont();
   bool macro = !b.st.asg.empty() || b.ifE >= 0 || b.whileE >= 0 || b.st.go.has || b.endN >= 0 || b.hasOut;
-  if (macro) ImGui::TextColored(col4(TH.warn), "Linjen har makrouttrykk. Bare adressene kan endres her.");
+  if (macro) ImGui::TextColored(col4(TH.warn), "%s", tr("Linjen har makrouttrykk. Bare adressene kan endres her."));
   if (b.err()) ImGui::TextColored(col4(TH.err), "%s", b.err()->msg.c_str());
   // forklaring av G- og M-koder i blokken
   for (auto& w : ws) {
@@ -668,9 +669,9 @@ void App::assistDlg() {
   }
   ImGui::Separator();
   if (ImGui::BeginTable("aw", 4, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg)) {
-    ImGui::TableSetupColumn("Adresse", ImGuiTableColumnFlags_WidthFixed, 70 * scale);
-    ImGui::TableSetupColumn("Verdi", ImGuiTableColumnFlags_WidthFixed, 150 * scale);
-    ImGui::TableSetupColumn("Betydning", ImGuiTableColumnFlags_WidthStretch);
+    ImGui::TableSetupColumn(tr("Adresse"), ImGuiTableColumnFlags_WidthFixed, 70 * scale);
+    ImGui::TableSetupColumn(tr("Verdi"), ImGuiTableColumnFlags_WidthFixed, 150 * scale);
+    ImGui::TableSetupColumn(tr("Betydning"), ImGuiTableColumnFlags_WidthStretch);
     ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 30 * scale);
     ImGui::TableHeadersRow();
     for (size_t i = 0; i < ws.size(); i++) {
@@ -684,24 +685,24 @@ void App::assistDlg() {
       std::string desc;
       char L = w.L.back();
       if ((L == 'G' || L == 'M') && w.L.size() == 1) { double v = parseNum(w.v); if (!isNil(v)) { auto e = lang::code(std::string(1, L) + jsNum(L == 'G' ? g10(v) / 10.0 : v), d->ctl); if (e) desc = (*e)[1].get<std::string>(); } }
-      if (desc.empty()) desc = w.L.size() > 1 ? (L == 'C' ? "Fas i hjørnet" : L == 'R' ? "Radius i hjørnet" : "") : lang::adr(L);
+      if (desc.empty()) desc = w.L.size() > 1 ? (L == 'C' ? tr("Fas i hjørnet") : L == 'R' ? tr("Radius i hjørnet") : "") : lang::adr(L);
       ImGui::AlignTextToFramePadding(); ImGui::TextWrapped("%s", desc.c_str());
       ImGui::TableNextColumn();
       if (ImGui::SmallButton("×")) w.del = true;
-      if (ImGui::IsItemHovered()) ImGui::SetTooltip("Fjern adressen");
+      if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Fjern adressen"));
       ImGui::PopID();
     }
     ImGui::EndTable();
   }
   // legg til adresse
-  ImGui::TextDisabled("Legg til");
+  ImGui::TextDisabled("%s", tr("Legg til"));
   ImGui::SameLine();
   ImGui::SetNextItemWidth(60 * scale);
   if (ImGui::BeginCombo("##aL", addL.c_str())) { for (const char* c = "GXYZUVWABCIJKRFSTMHDPQLE"; *c; c++) if (ImGui::Selectable((std::string(1, *c) + "  " + lang::adr(*c)).c_str(), addL[0] == *c)) addL = std::string(1, *c); ImGui::EndCombo(); }
   ImGui::SameLine(); ImGui::SetNextItemWidth(120 * scale);
-  ImGui::InputTextWithHint("##aV", "verdi", &addV);
+  ImGui::InputTextWithHint("##aV", tr("verdi"), &addV);
   ImGui::SameLine();
-  if (ImGui::Button("Legg til") && !trim(addV).empty()) { WItem it; it.L = addL; it.v = trim(addV); ws.push_back(it); addV.clear(); }
+  if (ImGui::Button(tr("Legg til")) && !trim(addV).empty()) { WItem it; it.L = addL; it.v = trim(addV); ws.push_back(it); addV.clear(); }
   ImGui::Separator();
   auto build = [&]() {
     std::string t = text;
@@ -723,7 +724,7 @@ void App::assistDlg() {
     return trimEnd(t);
   };
   std::string res = build();
-  ImGui::TextDisabled("Resultat");
+  ImGui::TextDisabled("%s", tr("Resultat"));
   ImGui::PushFont(fMono, 0); ImGui::TextWrapped("%s", res.c_str()); ImGui::PopFont();
   auto apply = [&] {
     if (res == text) return;
@@ -732,16 +733,16 @@ void App::assistDlg() {
     e.insert(res);
     changed(d);
   };
-  if (ImGui::Button("Forrige linje")) { apply(); dlgState["line"] = std::max(0, line - 1); ed().setCursor({std::max(0, line - 1), 0}); }
+  if (ImGui::Button(tr("Forrige linje"))) { apply(); dlgState["line"] = std::max(0, line - 1); ed().setCursor({std::max(0, line - 1), 0}); }
   ImGui::SameLine();
-  if (ImGui::Button("Neste linje")) { apply(); int n = std::min((int)d->text.lines.size() - 1, line + 1); dlgState["line"] = n; ed().setCursor({n, 0}); }
+  if (ImGui::Button(tr("Neste linje"))) { apply(); int n = std::min((int)d->text.lines.size() - 1, line + 1); dlgState["line"] = n; ed().setCursor({n, 0}); }
   ImGui::SameLine();
-  if (ImGui::Button("Syklusveiviser")) { close(); cycleDlg(); ImGui::EndPopup(); return; }
+  if (ImGui::Button(tr("Syklusveiviser"))) { close(); cycleDlg(); ImGui::EndPopup(); return; }
   ImGui::SameLine(ImGui::GetContentRegionMax().x - 170 * scale);
-  if (ImGui::Button("Avbryt") || ImGui::IsKeyPressed(ImGuiKey_Escape)) close();
+  if (ImGui::Button(tr("Avbryt")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) close();
   ImGui::SameLine();
   ImGui::PushStyleColor(ImGuiCol_Button, TH.ch); ImGui::PushStyleColor(ImGuiCol_Text, TH.chi); ImGui::PushStyleColor(ImGuiCol_ButtonHovered, TH.chh);
-  if (ImGui::Button("Bruk")) { apply(); close(); }
+  if (ImGui::Button(tr("Bruk"))) { apply(); close(); }
   ImGui::PopStyleColor(3);
   ImGui::EndPopup();
 }
@@ -771,7 +772,7 @@ std::vector<SheetRow> sheetRows(App& a) {
   for (auto& i : a.sim->ana->items) {
     if (i.k != "tool") continue;
     SheetRow s;
-    s.T = i.title; s.desc = i.sub; s.line = i.line;
+    s.T = i.title; s.desc = subText(i); s.line = i.line;
     s.S = isNil(i.S) ? "" : fmt(i.S); s.F = isNil(i.F) ? "" : fmt(i.F);
     auto t = byLine.find(i.line);
     s.z = t != byLine.end() && t->second->zmin < 1e299 ? fmt(t->second->zmin, 3) : "";
@@ -793,11 +794,11 @@ bool App::writeSheet(const std::string& path, const std::string& png) {
   for (auto& i : sim->ana->items) if (i.k == "wcs") { std::string t = i.title; wcs.insert(t); }
   std::time_t now = std::time(nullptr);
   char date[64];
-  std::strftime(date, sizeof date, "%d.%m.%Y %H:%M", std::localtime(&now));
+  std::strftime(date, sizeof date, tr("%d.%m.%Y %H:%M"), std::localtime(&now));
   std::string st = "–";
-  if (d->stock) { auto& s = *d->stock; st = s.cyl ? "Sylinder ø" + fmt(s.d) + (s.id > 0 ? " / ø" + fmt(s.id) : "") + " × " + fmt(s.l) + ", forkant Z" + fmt(s.z) : "Blokk X " + fmt(s.x0) + "–" + fmt(s.x1) + ", Y " + fmt(s.y0) + "–" + fmt(s.y1) + ", Z " + fmt(s.z0) + "–" + fmt(s.z1); }
+  if (d->stock) { auto& s = *d->stock; st = s.cyl ? tr("Sylinder ø") + fmt(s.d) + (s.id > 0 ? " / ø" + fmt(s.id) : "") + " × " + fmt(s.l) + tr(", forkant Z") + fmt(s.z) : tr("Blokk X ") + fmt(s.x0) + "–" + fmt(s.x1) + ", Y " + fmt(s.y0) + "–" + fmt(s.y1) + ", Z " + fmt(s.z0) + "–" + fmt(s.z1); }
   std::string title = sim->ana->ix->progs.empty() ? "" : sim->ana->ix->progs[0].title;
-  std::string h = R"(<!DOCTYPE html><html lang="no"><head><meta charset="utf-8"><title>Oppsettark )" + esc(d->name) + R"(</title><style>
+  std::string h = R"(<!DOCTYPE html>)" + std::string(i18n::en ? "<html lang=\"en\">" : "<html lang=\"no\">") + R"(<head><meta charset="utf-8"><title>)" + tr("Oppsettark") + " " + esc(d->name) + R"(</title><style>
 body{font:13px/1.45 "Segoe UI",Arial,sans-serif;color:#1a1f24;margin:24px}h1{font-size:22px;margin:0 0 2px}h2{font-size:15px;margin:22px 0 6px;border-bottom:2px solid #1f5fae;padding-bottom:3px}
 .sub{color:#5a6570;margin-bottom:14px}.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px 18px}.k{color:#5a6570;font-size:11px;text-transform:uppercase;letter-spacing:.04em}.v{font-weight:600}
 table{border-collapse:collapse;width:100%}th,td{border:1px solid #c9d0d8;padding:5px 7px;text-align:left;vertical-align:top}th{background:#eef2f7;font-size:12px}td.n{text-align:right;font-variant-numeric:tabular-nums}
@@ -805,46 +806,47 @@ table{border-collapse:collapse;width:100%}th,td{border:1px solid #c9d0d8;padding
 </style></head><body>)";
   h += "<h1>" + esc(d->name) + "</h1><div class=sub>" + esc(title) + "</div><div class=grid>";
   auto kv = [&](const std::string& k, const std::string& v) { h += "<div><div class=k>" + esc(k) + "</div><div class=v>" + esc(v) + "</div></div>"; };
-  kv("Maskin", ctlName(d->ctl)); kv("Beregnet tid", dur(m.time)); kv("Verktøy", std::to_string(rows.size())); kv("Dato", date);
-  kv("Emne", st); kv("Nullpunkt", wcs.empty() ? "–" : join(std::vector<std::string>(wcs.begin(), wcs.end()), ", ")); kv("Linjer", std::to_string(d->text.lines.size())); kv("Fil", d->path.empty() ? d->name : d->path);
+  kv(tr("Maskin"), ctlName(d->ctl)); kv(tr("Beregnet tid"), dur(m.time)); kv(trc("Verktøy|flere", "Verktøy"), std::to_string(rows.size())); kv(tr("Dato"), date);
+  kv(tr("Emne"), st); kv(trc("Nullpunkt|flere", "Nullpunkt"), wcs.empty() ? "–" : join(std::vector<std::string>(wcs.begin(), wcs.end()), ", ")); kv(tr("Linjer"), std::to_string(d->text.lines.size())); kv(tr("Fil"), d->path.empty() ? d->name : d->path);
   loadJobs();
   if (jobs.contains(jobKey(d)) && jobs[jobKey(d)].is_object()) {
-    static const char* JN[7][2] = {{"kunde", "Kunde"}, {"tegning", "Tegning"}, {"rev", "Revisjon"}, {"ordre", "Ordre / jobb"}, {"antall", "Antall"}, {"materiale", "Materiale"}, {"programmerer", "Programmerer"}};
+    const char* JN[7][2] = {{"kunde", tr("Kunde")}, {"tegning", tr("Tegning")}, {"rev", tr("Revisjon")}, {"ordre", tr("Ordre / jobb")}, {"antall", tr("Antall")}, {"materiale", tr("Materiale")}, {"programmerer", tr("Programmerer")}};
     auto& J = jobs[jobKey(d)];
     for (auto& f : JN) if (J.contains(f[0]) && J[f[0]].is_string()) kv(f[1], J[f[0]].get<std::string>());
-    if (J.contains("merknad") && J["merknad"].is_string()) { h += "</div><div class=sub style='margin-top:10px'><b>Merknad:</b> " + esc(J["merknad"].get<std::string>()) + "</div><div class=grid>"; }
+    if (J.contains("merknad") && J["merknad"].is_string()) { h += "</div><div class=sub style='margin-top:10px'><b>" + std::string(tr("Merknad")) + ":</b> " + esc(J["merknad"].get<std::string>()) + "</div><div class=grid>"; }
   }
-  h += "</div><h2>Verktøy</h2><table><tr><th class=ok>✓</th><th>Verktøy</th><th>Beskrivelse</th><th>S</th><th>F</th><th>Min Z</th><th>Tid</th><th>Linje</th></tr>";
+  auto heads = [&](const char* title, std::initializer_list<const char*> cols) { h += std::string("<h2>") + title + "</h2><table><tr>"; for (auto c : cols) h += std::string(c == cols.begin()[0] && !std::strcmp(c, "✓") ? "<th class=ok>" : "<th>") + c + "</th>"; h += "</tr>"; };
+  h += "</div>"; heads(trc("Verktøy|flere", "Verktøy"), {"✓", tr("Verktøy"), tr("Beskrivelse"), "S", "F", "Min Z", tr("Tid"), tr("Linje")});
   for (auto& r : rows) h += "<tr><td></td><td><b>" + esc(r.T) + "</b></td><td>" + esc(r.desc) + "</td><td class=n>" + esc(r.S) + "</td><td class=n>" + esc(r.F) + "</td><td class=n>" + esc(r.z) + "</td><td class=n>" + esc(r.tid) + "</td><td class=n>" + std::to_string(r.line + 1) + "</td></tr>";
   h += "</table>";
-  h += "<h2>Tid</h2><table><tr><th>Del</th><th>Tid</th></tr>";
-  auto tr = [&](const char* n, double t) { if (t > 0) h += std::string("<tr><td>") + n + "</td><td class=n>" + esc(dur(t)) + "</td></tr>"; };
-  tr("Mating", m.tsum.cut); tr("Ilgang", m.tsum.rapid); tr("Gjenging", m.tsum.thread);
-  for (int k = 0; k < TK_N; k++) tr(TIME_KIND_NAMES[k], m.tsum.kind[k]);
+  heads(tr("Tid"), {tr("Del"), tr("Tid")});
+  auto row = [&](const char* n, double t) { if (t > 0) h += std::string("<tr><td>") + n + "</td><td class=n>" + esc(dur(t)) + "</td></tr>"; };
+  row(tr("Mating"), m.tsum.cut); row(tr("Ilgang"), m.tsum.rapid); row(tr("Gjenging"), m.tsum.thread);
+  for (int k = 0; k < TK_N; k++) row(tr(TIME_KIND_NAMES[k]), m.tsum.kind[k]);
   h += "</table>";
-  if (!img.empty()) h += "<h2>Bane</h2><img src=\"" + img + "\">";
-  h += "<h2>Merknader</h2><div style=\"border:1px solid #c9d0d8;height:90px\"></div><div class=foot>Laget med ChipHappens " + std::string(date) + "</div></body></html>";
+  if (!img.empty()) h += std::string("<h2>") + tr("Bane") + "</h2><img src=\"" + img + "\">";
+  h += std::string("<h2>") + tr("Merknader") + "</h2><div style=\"border:1px solid #c9d0d8;height:90px\"></div><div class=foot>" + tr("Laget med ChipHappens ") + std::string(date) + "</div></body></html>";
   std::string err;
-  if (!files::writeAtomic(path, h, &err)) { msg("Lagring feilet: " + err, 9); return false; }
+  if (!files::writeAtomic(path, h, &err)) { msg(tr("Lagring feilet: ") + err, 9); return false; }
   return true;
 }
 
 void App::sheetDlg() {
   bool open = dlgState.value("_o", true);
   dlgState["_o"] = false;
-  if (open) ImGui::OpenPopup("Oppsettark");
+  if (open) ImGui::OpenPopup(tr("Oppsettark"));
   ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
   ImGui::SetNextWindowSize(ImVec2(860 * scale, 560 * scale), ImGuiCond_Appearing);
-  if (!ImGui::BeginPopupModal("Oppsettark", nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
+  if (!ImGui::BeginPopupModal(tr("Oppsettark"), nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
   auto close = [&] { ImGui::CloseCurrentPopup(); dlg.clear(); };
-  if (!sim) { ImGui::TextUnformatted("Simuleringen er ikke ferdig."); if (ImGui::Button("Lukk")) close(); ImGui::EndPopup(); return; }
+  if (!sim) { ImGui::TextUnformatted(tr("Simuleringen er ikke ferdig.")); if (ImGui::Button(tr("Lukk"))) close(); ImGui::EndPopup(); return; }
   auto rows = sheetRows(*this);
   Document* d = cur();
-  ImGui::PushFont(fUiB, 0); ImGui::Text("%s  –  %s  –  ca. %s", d->name.c_str(), ctlName(d->ctl).c_str(), dur(sim->m->time).c_str()); ImGui::PopFont();
-  ImGui::TextDisabled("Oppsettarket lagres som en nettside med verktøyliste, nullpunkter, emne, tider og bilde av plottet. Åpne den i nettleseren for å skrive ut.");
+  ImGui::PushFont(fUiB, 0); ImGui::Text(tr("%s  –  %s  –  ca. %s"), d->name.c_str(), ctlName(d->ctl).c_str(), dur(sim->m->time).c_str()); ImGui::PopFont();
+  ImGui::TextDisabled("%s", tr("Oppsettarket lagres som en nettside med verktøyliste, nullpunkter, emne, tider og bilde av plottet. Åpne den i nettleseren for å skrive ut."));
   ImGui::BeginChild("st", ImVec2(0, -ImGui::GetFrameHeightWithSpacing() - 6), ImGuiChildFlags_Borders);
   if (ImGui::BeginTable("sr", 7, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_BordersInnerV)) {
-    for (auto c : {"Verktøy", "Beskrivelse", "S", "F", "Min Z", "Tid", "Linje"}) ImGui::TableSetupColumn(c);
+    for (auto c : {tr("Verktøy"), tr("Beskrivelse"), "S", "F", tr("Min Z"), tr("Tid"), tr("Linje")}) ImGui::TableSetupColumn(c);
     ImGui::TableHeadersRow();
     for (size_t i = 0; i < rows.size(); i++) {
       auto& r = rows[i];
@@ -864,11 +866,11 @@ void App::sheetDlg() {
   }
   ImGui::EndChild();
   ImGui::PushStyleColor(ImGuiCol_Button, TH.ch); ImGui::PushStyleColor(ImGuiCol_Text, TH.chi); ImGui::PushStyleColor(ImGuiCol_ButtonHovered, TH.chh);
-  bool html = ImGui::Button("Lagre og åpne oppsettark …");
+  bool html = ImGui::Button(tr("Lagre og åpne oppsettark …"));
   ImGui::PopStyleColor(3);
   if (html) {
     std::string base = d->name.substr(0, d->name.rfind('.'));
-    std::string p = pfd::save_file("Lagre oppsettark", (d->path.empty() ? "" : files::dirName(d->path) + "/") + base + "-oppsett.html", {"Nettside", "*.html"}, pfd::opt::force_overwrite).result();
+    std::string p = pfd::save_file(tr("Lagre oppsettark"), (d->path.empty() ? "" : files::dirName(d->path) + "/") + base + tr("-oppsett.html"), {tr("Nettside"), "*.html"}, pfd::opt::force_overwrite).result();
     if (!p.empty()) {
       sheetPath = p; sheetPng = cfgDir + "/oppsett-plott.png";
       plot.savePng(sheetPng);
@@ -877,17 +879,17 @@ void App::sheetDlg() {
     }
   }
   ImGui::SameLine();
-  if (ImGui::Button("Lagre verktøyliste som CSV …")) {
-    std::string p = pfd::save_file("Lagre verktøyliste", d->name + "-verktoy.csv", {"CSV", "*.csv"}).result();
+  if (ImGui::Button(tr("Lagre verktøyliste som CSV …"))) {
+    std::string p = pfd::save_file(tr("Lagre verktøyliste"), d->name + tr("-verktoy.csv"), {"CSV", "*.csv"}).result();
     if (!p.empty()) {
-      std::string o = "Verktøy;Beskrivelse;S;F;Min Z;Tid;Linje\r\n";
+      std::string o = tr("Verktøy;Beskrivelse;S;F;Min Z;Tid;Linje\r\n");
       for (auto& r : rows) o += r.T + ";" + r.desc + ";" + r.S + ";" + r.F + ";" + r.z + ";" + r.tid + ";" + std::to_string(r.line + 1) + "\r\n";
       std::string err;
-      msg(files::writeAtomic(p, "\xEF\xBB\xBF" + o, &err) ? "Verktøylisten er lagret" : "Lagring feilet: " + err);
+      msg(files::writeAtomic(p, "\xEF\xBB\xBF" + o, &err) ? tr("Verktøylisten er lagret") : tr("Lagring feilet: ") + err);
     }
   }
   ImGui::SameLine(ImGui::GetContentRegionMax().x - 60 * scale);
-  if (ImGui::Button("Lukk") || ImGui::IsKeyPressed(ImGuiKey_Escape)) close();
+  if (ImGui::Button(tr("Lukk")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) close();
   ImGui::EndPopup();
 }
 
@@ -902,7 +904,7 @@ void App::openExternal(const std::string& path) {
   for (char c : path) { if (c == '\'') q += "'\\''"; else q += c; }
   q += "'";
   std::string cmd = "xdg-open " + q + " >/dev/null 2>&1 &";
-  if (std::system(cmd.c_str()) != 0) msg("Åpne filen selv: " + path, 9);
+  if (std::system(cmd.c_str()) != 0) msg(tr("Åpne filen selv: ") + path, 9);
 #endif
 }
 
@@ -916,7 +918,7 @@ void App::timelineDlg() {
     ok = false; msgT.clear(); zoom = 1; pan = 0;
     if (sim && sim->m->twoHeads) {
       tl = timeline(sim->m.get(), 1, sim->m.get(), 2);
-      tl.lane[0].name = "Øvre (G109 L1)"; tl.lane[1].name = "Nedre (G109 L2)";
+      tl.lane[0].name = tr("Øvre (G109 L1)"); tl.lane[1].name = tr("Nedre (G109 L2)");
       docs2[0] = docs2[1] = cur()->id;
       ok = true;
     } else if (sim && O.split && panes[0].d != panes[1].d) {
@@ -930,17 +932,17 @@ void App::timelineDlg() {
       tl.lane[0].name = cur()->name; tl.lane[1].name = o->name;
       docs2[0] = cur()->id; docs2[1] = o->id;
       ok = true;
-    } else msgT = "Programmet har bare én kanal. For to revolvere på Integrex brukes G109 L1/L2 i samme program. For to kanaler på NTX: vis kanal 2 i den andre ruten (Delt vindu) og åpne tidslinjen igjen.";
-    ImGui::OpenPopup("Tidslinje for kanaler");
+    } else msgT = tr("Programmet har bare én kanal. For to revolvere på Integrex brukes G109 L1/L2 i samme program. For to kanaler på NTX: vis kanal 2 i den andre ruten (Delt vindu) og åpne tidslinjen igjen.");
+    ImGui::OpenPopup(tr("Tidslinje for kanaler"));
   }
   ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
   ImGui::SetNextWindowSize(ImVec2(std::min(1200 * scale, ImGui::GetIO().DisplaySize.x * 0.92f), 0), ImGuiCond_Appearing);
-  if (!ImGui::BeginPopupModal("Tidslinje for kanaler", nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
+  if (!ImGui::BeginPopupModal(tr("Tidslinje for kanaler"), nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
   auto close = [&] { ImGui::CloseCurrentPopup(); dlg.clear(); };
-  if (!ok) { ImGui::PushTextWrapPos(600 * scale); ImGui::TextUnformatted(msgT.c_str()); ImGui::PopTextWrapPos(); if (ImGui::Button("Lukk") || ImGui::IsKeyPressed(ImGuiKey_Escape)) close(); ImGui::EndPopup(); return; }
+  if (!ok) { ImGui::PushTextWrapPos(600 * scale); ImGui::TextUnformatted(msgT.c_str()); ImGui::PopTextWrapPos(); if (ImGui::Button(tr("Lukk")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) close(); ImGui::EndPopup(); return; }
   double sum = tl.lane[0].busy + tl.lane[1].busy;
-  ImGui::PushFont(fUiB, 0); ImGui::Text("Total tid: %s", dur(tl.total).c_str()); ImGui::PopFont();
-  ImGui::SameLine(); ImGui::TextDisabled("  (etter hverandre ville tatt %s, samtidig sparer %s)", dur(sum).c_str(), dur(std::max(0.0, sum - tl.total)).c_str());
+  ImGui::PushFont(fUiB, 0); ImGui::Text(tr("Total tid: %s"), dur(tl.total).c_str()); ImGui::PopFont();
+  ImGui::SameLine(); ImGui::TextDisabled(tr("  (etter hverandre ville tatt %s, samtidig sparer %s)"), dur(sum).c_str(), dur(std::max(0.0, sum - tl.total)).c_str());
   for (auto& w : tl.warn) ImGui::TextColored(col4(TH.err), "%s", w.c_str());
   // tegning
   float W = ImGui::GetContentRegionAvail().x, laneH = 40 * scale, top = 26 * scale;
@@ -988,9 +990,9 @@ void App::timelineDlg() {
   dl->PopClipRect();
   if (hit) {
     ImGui::BeginTooltip();
-    if (hit->kind == 1) ImGui::Text("Venter %s på %s", dur(hit->t1 - hit->t0).c_str(), hit->code.c_str());
-    else ImGui::Text("T%s fra linje %d: %s", fmt(hit->T).c_str(), hit->line + 1, dur(hit->t1 - hit->t0).c_str());
-    ImGui::TextDisabled("Start %s", dur(hit->t0).c_str());
+    if (hit->kind == 1) ImGui::Text(tr("Venter %s på %s"), dur(hit->t1 - hit->t0).c_str(), hit->code.c_str());
+    else ImGui::Text(tr("T%s fra linje %d: %s"), fmt(hit->T).c_str(), hit->line + 1, dur(hit->t1 - hit->t0).c_str());
+    ImGui::TextDisabled(tr("Start %s"), dur(hit->t0).c_str());
     ImGui::EndTooltip();
     if (ImGui::IsMouseReleased(0) && !ImGui::IsMouseDragging(0, 4)) {
       Document* dd = nullptr; for (auto& x : docs) if (x->id == docs2[hitLane]) dd = x.get();
@@ -998,9 +1000,9 @@ void App::timelineDlg() {
       close(); ImGui::EndPopup(); gotoLine(ln, dd); return;
     }
   }
-  ImGui::TextDisabled("Hjul: zoom. Dra: flytt. Klikk på en blokk for å gå til linjen.");
+  ImGui::TextDisabled("%s", tr("Hjul: zoom. Dra: flytt. Klikk på en blokk for å gå til linjen."));
   if (ImGui::BeginTable("tls", 4, ImGuiTableFlags_SizingStretchSame | ImGuiTableFlags_RowBg)) {
-    for (auto c : {"Kanal", "I arbeid", "Venter", "Ferdig etter"}) ImGui::TableSetupColumn(c);
+    for (auto c : {tr("Kanal"), tr("I arbeid"), tr("Venter"), tr("Ferdig etter")}) ImGui::TableSetupColumn(c);
     ImGui::TableHeadersRow();
     for (int k = 0; k < 2; k++) {
       ImGui::TableNextRow();
@@ -1012,15 +1014,15 @@ void App::timelineDlg() {
     ImGui::EndTable();
   }
   int bott = tl.lane[0].end > tl.lane[1].end + 1e-9 ? 0 : tl.lane[1].end > tl.lane[0].end + 1e-9 ? 1 : -1;
-  if (bott >= 0) ImGui::TextWrapped("Flaskehals: %s. Den andre kanalen venter totalt %s.", tl.lane[bott].name.c_str(), dur(tl.lane[1 - bott].idle).c_str());
-  if (ImGui::Button("Lukk") || ImGui::IsKeyPressed(ImGuiKey_Escape)) close();
+  if (bott >= 0) ImGui::TextWrapped(tr("Flaskehals: %s. Den andre kanalen venter totalt %s."), tl.lane[bott].name.c_str(), dur(tl.lane[1 - bott].idle).c_str());
+  if (ImGui::Button(tr("Lukk")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) close();
   ImGui::EndPopup();
 }
 
 /* ---------- Overføring ---------- */
 void App::fetchFrom(int i) {
   if (i < 0 || i >= (int)O.dests.size()) return;
-  auto r = pfd::open_file("Åpne fra " + O.dests[i].name, O.dests[i].dir + "/", {"Alle filer", "*"}, pfd::opt::multiselect).result();
+  auto r = pfd::open_file(tr("Åpne fra ") + O.dests[i].name, O.dests[i].dir + "/", {tr("Alle filer"), "*"}, pfd::opt::multiselect).result();
   if (!r.empty()) openFiles(r);
 }
 
@@ -1051,44 +1053,44 @@ void App::destDlg() {
   bool open = dlgState.value("_o", true);
   dlgState["_o"] = false;
   static std::vector<Dest> L;
-  if (open) { L = O.dests; ImGui::OpenPopup("Maskinmapper"); }
+  if (open) { L = O.dests; ImGui::OpenPopup(tr("Maskinmapper")); }
   ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
   ImGui::SetNextWindowSize(ImVec2(760 * scale, 520 * scale), ImGuiCond_Appearing);
-  if (!ImGui::BeginPopupModal("Maskinmapper", nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
+  if (!ImGui::BeginPopupModal(tr("Maskinmapper"), nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
   auto close = [&] { ImGui::CloseCurrentPopup(); dlg.clear(); };
-  ImGui::TextWrapped("Hver maskin har en mappe som programmene kopieres til: en nettverksdeling (f.eks. \\\\MAZAK1\\PROGRAM eller /mnt/mazak1) eller en minnepinne.");
+  ImGui::TextWrapped("%s", tr("Hver maskin har en mappe som programmene kopieres til: en nettverksdeling (f.eks. \\\\MAZAK1\\PROGRAM eller /mnt/mazak1) eller en minnepinne."));
   ImGui::BeginChild("dl", ImVec2(0, -ImGui::GetFrameHeightWithSpacing() - 6), ImGuiChildFlags_Borders);
   int del = -1;
   for (size_t i = 0; i < L.size(); i++) {
     auto& d = L[i];
     ImGui::PushID((int)i);
-    ImGui::SetNextItemWidth(220 * scale); ImGui::InputTextWithHint("##n", "Navn, f.eks. Integrex 1", &d.name);
-    ImGui::SameLine(); ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 140 * scale); ImGui::InputTextWithHint("##d", "Mappe", &d.dir);
-    ImGui::SameLine(); if (ImGui::Button("Bla …")) { auto r = pfd::select_folder("Velg mappe for " + d.name, d.dir).result(); if (!r.empty()) d.dir = r; }
-    ImGui::SameLine(); if (ImGui::Button("Fjern")) del = (int)i;
-    ImGui::TextDisabled("Filnavn"); ImGui::SameLine();
-    ImGui::RadioButton("Samme navn", &d.nameMode, 0); ImGui::SameLine(); ImGui::RadioButton("O-nummer", &d.nameMode, 1);
-    ImGui::SameLine(); ImGui::TextDisabled("  Endelse"); ImGui::SameLine(); ImGui::SetNextItemWidth(70 * scale); ImGui::InputTextWithHint("##e", "beholde", &d.ext);
-    ImGui::TextDisabled("Linjeskift"); ImGui::SameLine(); ImGui::SetNextItemWidth(110 * scale);
-    const char* E[3][2] = {{"keep", "Som filen"}, {"crlf", "CRLF"}, {"lf", "LF"}};
-    std::string ce = "Som filen"; for (auto& x : E) if (d.eol == x[0]) ce = x[1];
+    ImGui::SetNextItemWidth(220 * scale); ImGui::InputTextWithHint("##n", tr("Navn, f.eks. Integrex 1"), &d.name);
+    ImGui::SameLine(); ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - 140 * scale); ImGui::InputTextWithHint("##d", tr("Mappe"), &d.dir);
+    ImGui::SameLine(); if (ImGui::Button(tr("Bla …"))) { auto r = pfd::select_folder(tr("Velg mappe for ") + d.name, d.dir).result(); if (!r.empty()) d.dir = r; }
+    ImGui::SameLine(); if (ImGui::Button(tr("Fjern"))) del = (int)i;
+    ImGui::TextDisabled("%s", tr("Filnavn")); ImGui::SameLine();
+    ImGui::RadioButton(tr("Samme navn"), &d.nameMode, 0); ImGui::SameLine(); ImGui::RadioButton(tr("O-nummer"), &d.nameMode, 1);
+    ImGui::SameLine(); ImGui::TextDisabled("%s", tr("  Endelse")); ImGui::SameLine(); ImGui::SetNextItemWidth(70 * scale); ImGui::InputTextWithHint("##e", tr("beholde"), &d.ext);
+    ImGui::TextDisabled("%s", tr("Linjeskift")); ImGui::SameLine(); ImGui::SetNextItemWidth(110 * scale);
+    const char* E[3][2] = {{"keep", tr("Som filen")}, {"crlf", "CRLF"}, {"lf", "LF"}};
+    std::string ce = tr("Som filen"); for (auto& x : E) if (d.eol == x[0]) ce = x[1];
     if (ImGui::BeginCombo("##eol", ce.c_str())) { for (auto& x : E) if (ImGui::Selectable(x[1], d.eol == x[0])) d.eol = x[0]; ImGui::EndCombo(); }
-    ImGui::SameLine(); ImGui::TextDisabled("  Tegnsett"); ImGui::SameLine(); ImGui::SetNextItemWidth(140 * scale);
-    const char* C[3][2] = {{"keep", "Som filen"}, {"latin1", "ANSI (Latin-1)"}, {"utf8", "UTF-8"}};
-    std::string cc = "Som filen"; for (auto& x : C) if (d.enc == x[0]) cc = x[1];
+    ImGui::SameLine(); ImGui::TextDisabled("%s", tr("  Tegnsett")); ImGui::SameLine(); ImGui::SetNextItemWidth(140 * scale);
+    const char* C[3][2] = {{"keep", tr("Som filen")}, {"latin1", tr("ANSI (Latin-1)")}, {"utf8", "UTF-8"}};
+    std::string cc = tr("Som filen"); for (auto& x : C) if (d.enc == x[0]) cc = x[1];
     if (ImGui::BeginCombo("##enc", cc.c_str())) { for (auto& x : C) if (ImGui::Selectable(x[1], d.enc == x[0])) d.enc = x[0]; ImGui::EndCombo(); }
-    ImGui::SameLine(); ImGui::Checkbox("Kontroller før sending", &d.check);
-    if (auto q = diskStat(d.dir); !d.dir.empty() && q.known && !q.exists) ImGui::TextColored(col4(TH.warn), "Mappen finnes ikke eller er ikke tilgjengelig nå.");
+    ImGui::SameLine(); ImGui::Checkbox(tr("Kontroller før sending"), &d.check);
+    if (auto q = diskStat(d.dir); !d.dir.empty() && q.known && !q.exists) ImGui::TextColored(col4(TH.warn), "%s", tr("Mappen finnes ikke eller er ikke tilgjengelig nå."));
     ImGui::Separator();
     ImGui::PopID();
   }
   if (del >= 0) L.erase(L.begin() + del);
-  if (ImGui::Button("+ Legg til maskin")) { Dest d; d.name = "Maskin " + std::to_string(L.size() + 1); d.ext = ""; L.push_back(d); }
+  if (ImGui::Button(tr("+ Legg til maskin"))) { Dest d; d.name = tr("Maskin ") + std::to_string(L.size() + 1); d.ext = ""; L.push_back(d); }
   ImGui::EndChild();
-  if (ImGui::Button("Avbryt") || ImGui::IsKeyPressed(ImGuiKey_Escape)) close();
+  if (ImGui::Button(tr("Avbryt")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) close();
   ImGui::SameLine();
   ImGui::PushStyleColor(ImGuiCol_Button, TH.ch); ImGui::PushStyleColor(ImGuiCol_Text, TH.chi); ImGui::PushStyleColor(ImGuiCol_ButtonHovered, TH.chh);
-  if (ImGui::Button("Lagre")) { O.dests = L; saveSettings(); close(); msg("Maskinmappene er lagret"); }
+  if (ImGui::Button(tr("Lagre"))) { O.dests = L; saveSettings(); close(); msg(tr("Maskinmappene er lagret")); }
   ImGui::PopStyleColor(3);
   ImGui::EndPopup();
 }
@@ -1107,7 +1109,7 @@ void sendDialog(App& a) {
     errs = warns = 0;
     for (auto& p : a.allProbs()) { if (p.sev == "feil") errs++; else if (p.sev == "advarsel") warns++; }
     init = true;
-    ImGui::OpenPopup("Send til maskin");
+    ImGui::OpenPopup(tr("Send til maskin"));
   }
   auto mkName = [&]() {
     std::string n = d->name;
@@ -1123,44 +1125,44 @@ void sendDialog(App& a) {
   if (init) { name = mkName(); init = false; }
   ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
   ImGui::SetNextWindowSize(ImVec2(640 * a.scale, 0), ImGuiCond_Appearing);
-  if (!ImGui::BeginPopupModal("Send til maskin", nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
+  if (!ImGui::BeginPopupModal(tr("Send til maskin"), nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
   auto close = [&] { ImGui::CloseCurrentPopup(); a.dlg.clear(); };
-  ImGui::TextDisabled("Program"); ImGui::SameLine(110 * a.scale); ImGui::TextUnformatted(d->name.c_str());
-  ImGui::TextDisabled("Til"); ImGui::SameLine(110 * a.scale);
+  ImGui::TextDisabled("%s", tr("Program")); ImGui::SameLine(110 * a.scale); ImGui::TextUnformatted(d->name.c_str());
+  ImGui::TextDisabled("%s", tr("Til")); ImGui::SameLine(110 * a.scale);
   ImGui::SetNextItemWidth(-1);
-  std::string cur = di >= 0 ? a.O.dests[di].name : "Valgt mappe eller minnepinne";
+  std::string cur = di >= 0 ? a.O.dests[di].name : tr("Valgt mappe eller minnepinne");
   if (ImGui::BeginCombo("##to", cur.c_str())) {
     for (size_t i = 0; i < a.O.dests.size(); i++) if (ImGui::Selectable((a.O.dests[i].name + "   " + a.O.dests[i].dir).c_str(), di == (int)i)) { di = (int)i; dir = a.O.dests[i].dir; name = mkName(); }
-    if (ImGui::Selectable("Valgt mappe eller minnepinne", di < 0)) { di = -1; name = d->name; }
+    if (ImGui::Selectable(tr("Valgt mappe eller minnepinne"), di < 0)) { di = -1; name = d->name; }
     ImGui::EndCombo();
   }
-  ImGui::TextDisabled("Mappe"); ImGui::SameLine(110 * a.scale);
+  ImGui::TextDisabled("%s", tr("Mappe")); ImGui::SameLine(110 * a.scale);
   ImGui::SetNextItemWidth(-80 * a.scale); ImGui::InputText("##dir", &dir);
-  ImGui::SameLine(); if (ImGui::Button("Bla …")) { auto r = pfd::select_folder("Velg mappe eller minnepinne", dir).result(); if (!r.empty()) dir = r; }
-  ImGui::TextDisabled("Filnavn"); ImGui::SameLine(110 * a.scale);
+  ImGui::SameLine(); if (ImGui::Button(tr("Bla …"))) { auto r = pfd::select_folder(tr("Velg mappe eller minnepinne"), dir).result(); if (!r.empty()) dir = r; }
+  ImGui::TextDisabled("%s", tr("Filnavn")); ImGui::SameLine(110 * a.scale);
   ImGui::SetNextItemWidth(-1); ImGui::InputText("##nm", &name);
   std::string target = dir.empty() ? "" : dir + (dir.back() == '/' || dir.back() == '\\' ? "" : "/") + name;
   const DiskAns qd = diskStat(dir), qt = diskStat(target);
   const bool wait = !qd.known || (qd.exists && !qt.known);
   bool dirOk = !dir.empty() && !wait && qd.exists, exists = dirOk && qt.exists;
-  if (a.O.dests.empty()) ImGui::TextDisabled("Tips: legg inn maskinene under Overføring → Maskinmapper.");
-  if (wait) ImGui::TextDisabled("Ser etter mappen …");
-  else if (!dir.empty() && !dirOk) ImGui::TextColored(col4(TH.err), "Mappen finnes ikke eller er ikke tilgjengelig (nettverk eller minnepinne frakoblet?).");
+  if (a.O.dests.empty()) ImGui::TextDisabled("%s", tr("Tips: legg inn maskinene under Overføring → Maskinmapper."));
+  if (wait) ImGui::TextDisabled("%s", tr("Ser etter mappen …"));
+  else if (!dir.empty() && !dirOk) ImGui::TextColored(col4(TH.err), "%s", tr("Mappen finnes ikke eller er ikke tilgjengelig (nettverk eller minnepinne frakoblet?)."));
   bool check = di < 0 || a.O.dests[di].check;
-  if (check && errs) ImGui::TextColored(col4(TH.err), "Programmet har %d feil i Kontroll. Kontroller dem før du sender.", errs);
-  else if (check && warns) ImGui::TextColored(col4(TH.warn), "Programmet har %d advarsler i Kontroll.", warns);
-  if (d->text.dirty()) ImGui::TextColored(col4(TH.warn), "Programmet har endringer som ikke er lagret. Det som står i editoren blir sendt.");
+  if (check && errs) ImGui::TextColored(col4(TH.err), tr("Programmet har %d feil i Kontroll. Kontroller dem før du sender."), errs);
+  else if (check && warns) ImGui::TextColored(col4(TH.warn), tr("Programmet har %d advarsler i Kontroll."), warns);
+  if (d->text.dirty()) ImGui::TextColored(col4(TH.warn), "%s", tr("Programmet har endringer som ikke er lagret. Det som står i editoren blir sendt."));
   if (exists) {
     int64_t t = qt.mt;
-    std::time_t tt = (std::time_t)t; char b[64]; std::strftime(b, sizeof b, "%d.%m.%Y %H:%M", std::localtime(&tt));
-    ImGui::TextColored(col4(TH.warn), "%s finnes fra før (endret %s) og blir erstattet.", name.c_str(), b);
+    std::time_t tt = (std::time_t)t; char b[64]; std::strftime(b, sizeof b, tr("%d.%m.%Y %H:%M"), std::localtime(&tt));
+    ImGui::TextColored(col4(TH.warn), tr("%s finnes fra før (endret %s) og blir erstattet."), name.c_str(), b);
   }
   ImGui::Separator();
-  if (ImGui::Button("Avbryt") || ImGui::IsKeyPressed(ImGuiKey_Escape)) close();
+  if (ImGui::Button(tr("Avbryt")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) close();
   ImGui::SameLine();
   ImGui::BeginDisabled(!dirOk || trim(name).empty());
   ImGui::PushStyleColor(ImGuiCol_Button, TH.ch); ImGui::PushStyleColor(ImGuiCol_Text, TH.chi); ImGui::PushStyleColor(ImGuiCol_ButtonHovered, TH.chh);
-  bool go = ImGui::Button(exists ? "Erstatt og send" : errs && check ? "Send likevel" : "Send");
+  bool go = ImGui::Button(exists ? tr("Erstatt og send") : errs && check ? tr("Send likevel") : tr("Send"));
   ImGui::PopStyleColor(3);
   ImGui::EndDisabled();
   if (go) {
@@ -1170,8 +1172,8 @@ void sendDialog(App& a) {
     int lost = 0;
     if (enc == "latin1") t = utf8ToLatin1(t, &lost);
     std::string err;
-    if (files::writeAtomic(target, t, &err)) { a.msg("Sendt til " + (di >= 0 ? a.O.dests[di].name : dir) + ": " + name + (lost ? ". " + std::to_string(lost) + " tegn finnes ikke i tegnsettet og ble til «?»" : ""), 8); close(); }
-    else a.msg("Sending feilet: " + err, 10);
+    if (files::writeAtomic(target, t, &err)) { a.msg(tr("Sendt til ") + (di >= 0 ? a.O.dests[di].name : dir) + ": " + name + (lost ? ". " + std::to_string(lost) + tr(" tegn finnes ikke i tegnsettet og ble til «?»") : ""), 8); close(); }
+    else a.msg(tr("Sending feilet: ") + err, 10);
   }
   ImGui::EndPopup();
 }
@@ -1180,9 +1182,9 @@ void sendDialog(App& a) {
 void App::machinesTab() {
   if (O.dests.empty()) {
     ImGui::PushTextWrapPos(0);
-    ImGui::TextDisabled("Ingen maskiner er satt opp. Legg inn nettverksmappen eller minnepinnen for hver maskin, så kan du se filene her og sende programmer med ett klikk.");
+    ImGui::TextDisabled("%s", tr("Ingen maskiner er satt opp. Legg inn nettverksmappen eller minnepinnen for hver maskin, så kan du se filene her og sende programmer med ett klikk."));
     ImGui::PopTextWrapPos();
-    if (ImGui::Button("Legg til maskinmappe …")) openDlg("dests");
+    if (ImGui::Button(tr("Legg til maskinmappe …"))) openDlg("dests");
     return;
   }
   struct FI { std::string name, path; uintmax_t size; int64_t mt; };
@@ -1191,7 +1193,7 @@ void App::machinesTab() {
   static std::map<std::string, std::shared_ptr<Listing>> lists;
   static std::string q;
   ImGui::SetNextItemWidth(-1);
-  ImGui::InputTextWithHint("##mq", "Filtrer filer", &q);
+  ImGui::InputTextWithHint("##mq", tr("Filtrer filer"), &q);
   for (size_t i = 0; i < O.dests.size(); i++) {
     auto& D = O.dests[i];
     ImGui::PushID((int)i);
@@ -1200,12 +1202,12 @@ void App::machinesTab() {
       auto& Lp = lists[D.dir];
       if (!Lp) Lp = std::make_shared<Listing>();
       auto L = Lp;
-      if (ImGui::SmallButton("Send hit")) openDlg("send", {{"dest", (int)i}});
+      if (ImGui::SmallButton(tr("Send hit"))) openDlg("send", {{"dest", (int)i}});
       ImGui::SameLine();
       bool busy; double when;
       { std::lock_guard<std::mutex> g(L->mu); busy = L->busy; when = L->when; }
-      bool refresh = (ImGui::SmallButton("Oppdater") || ImGui::GetTime() - when > 15) && !busy;
-      ImGui::SameLine(); ImGui::TextDisabled("%s%s", D.dir.c_str(), busy ? "  (leser …)" : "");
+      bool refresh = (ImGui::SmallButton(tr("Oppdater")) || ImGui::GetTime() - when > 15) && !busy;
+      ImGui::SameLine(); ImGui::TextDisabled("%s%s", D.dir.c_str(), busy ? tr("  (leser …)") : "");
       if (refresh) {
         { std::lock_guard<std::mutex> g(L->mu); L->busy = true; L->when = ImGui::GetTime(); }
         std::string dir = D.dir;
@@ -1213,7 +1215,7 @@ void App::machinesTab() {
           std::vector<FI> v; std::string err;
           std::error_code ec;
           fs::path p = fs::u8path(dir);
-          if (!fs::is_directory(p, ec)) err = "Ikke tilgjengelig";
+          if (!fs::is_directory(p, ec)) err = tr("Ikke tilgjengelig");
           else for (fs::directory_iterator it(p, ec), e; !ec && it != e; it.increment(ec)) {
             if (!it->is_regular_file(ec)) continue;
             FI f; f.name = it->path().filename().u8string(); f.path = it->path().u8string(); f.size = it->file_size(ec); f.mt = files::mtime(f.path);
@@ -1223,7 +1225,7 @@ void App::machinesTab() {
           std::sort(v.begin(), v.end(), [](auto& a, auto& b) { return a.mt > b.mt; });
           std::lock_guard<std::mutex> g(L->mu);
           L->v = std::move(v); L->err = err; L->busy = false;
-        }, [L](const char* why) { std::lock_guard<std::mutex> g(L->mu); L->busy = false; L->v.clear(); L->err = std::string("Mappen kan ikke leses: ") + why; });
+        }, [L](const char* why) { std::lock_guard<std::mutex> g(L->mu); L->busy = false; L->v.clear(); L->err = std::string(tr("Mappen kan ikke leses: ")) + why; });
       }
       std::vector<FI> files_; std::string err_;
       { std::lock_guard<std::mutex> g(L->mu); files_ = L->v; err_ = L->err; }
@@ -1232,17 +1234,17 @@ void App::machinesTab() {
       for (auto& f : files_) {
         if (!q.empty() && !containsI(f.name, q)) continue;
         if (++n > 300) { ImGui::TextDisabled("…"); break; }
-        std::time_t tt = (std::time_t)f.mt; char b[32]; std::strftime(b, sizeof b, "%d.%m %H:%M", std::localtime(&tt));
+        std::time_t tt = (std::time_t)f.mt; char b[32]; std::strftime(b, sizeof b, tr("%d.%m %H:%M"), std::localtime(&tt));
         ImGui::PushID(f.path.c_str());
         if (ImGui::Selectable(f.name.c_str())) openFiles({f.path});
         ImGui::SameLine(ImGui::GetContentRegionMax().x - 150 * scale);
         ImGui::TextDisabled("%s  %s kB", b, thousands((long long)(f.size + 1023) / 1024).c_str());
         ImGui::PopID();
       }
-      if (files_.empty() && err_.empty()) ImGui::TextDisabled(busy ? "Leser mappen …" : "Mappen er tom");
+      if (files_.empty() && err_.empty()) ImGui::TextDisabled("%s", busy ? tr("Leser mappen …") : tr("Mappen er tom"));
     }
     ImGui::PopID();
   }
   ImGui::Spacing();
-  if (ImGui::Button("Maskinmapper …")) openDlg("dests");
+  if (ImGui::Button(tr("Maskinmapper …"))) openDlg("dests");
 }

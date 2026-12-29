@@ -1,5 +1,7 @@
 #include "analyze.h"
+#include "i18n.h"
 
+#include <cstring>
 #include <algorithm>
 #include <functional>
 #include <regex>
@@ -58,7 +60,7 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs) {
     for (auto& [n, l] : ls) if (l.size() > 1) {
       std::string w;
       for (size_t k = 0; k < l.size(); k++) { if (k) w += ", "; w += std::to_string(l[k] + 1); }
-      prob(l[1], "advarsel", "N" + std::to_string(n) + " finnes flere steder (linje " + w + ")");
+      prob(l[1], "advarsel", "N" + std::to_string(n) + tr(" finnes flere steder (linje ") + w + ")");
     }
   }
   {
@@ -66,7 +68,7 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs) {
     for (auto& p : ix.progs) if (p.o.has) {
       bool dup = false;
       for (auto& q : ds) if (q == p.o) dup = true;
-      if (dup) prob(p.start, "feil", progName(p, ix) + " er definert to ganger");
+      if (dup) prob(p.start, "feil", progName(p, ix) + tr(" er definert to ganger"));
       ds.push_back(p.o);
     }
   }
@@ -113,11 +115,11 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs) {
       }
       if ((tc || b.hasM(6)) && Tw.size() > 1) { nextT = tx(Tw[1]); hasNext = true; }
       const Word *bw = w('B'), *dw = w('D');
-      std::string ex = tc ? "B" + (bw ? tx(bw) : std::string("-90")) + (dw && dw->hasStatic() && dw->v ? ", dreieverktøy " + jsNum(dw->v) : std::string(", roterende")) : "";
+      std::string ex = tc ? "B" + (bw ? tx(bw) : std::string("-90")) + (dw && dw->hasStatic() && dw->v ? N_(", dreieverktøy ") + jsNum(dw->v) : std::string(N_(", roterende"))) : "";
       std::string nm;
       if (doc.lathe && !(md.g361 && atc) && T && T->hasStatic() && T->v >= 100 && !T->dec) nm = "T" + pad4(dll(T->v));
       else nm = "T" + lastT;
-      if (tc && !tSince) prob(i, "advarsel", "G361 uten T siden forrige skifte: samme verktøy blir stående");
+      if (tc && !tSince) prob(i, "advarsel", tr("G361 uten T siden forrige skifte: samme verktøy blir stående"));
       tSince = false;
       std::string c1 = cmt(i);
       if (c1.empty()) c1 = tid(i);
@@ -130,25 +132,25 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs) {
       double lt = parseNum(lastT);
       it->tn = doc.lathe && lt >= 100 ? std::floor(lt / 100) : lt;
     }
-    for (double m : b.M) if (isWait(m, ctl)) add("wait", i, "M" + jsNum(m), "Ventekode");
-    if (md.tail) for (double m : b.M) for (auto& t : doc.tail) if (t.first == m) add("tail", i, "M" + jsNum(m) + (t.second ? " bakdokke frem" : " bakdokke tilbake"), trim(text));
-    if (md.g109 && b.st.words.size() == 1 && b.st.words[0].L == 'P' && !b.st.words[0].comma && b.G.empty()) add("wait", i, "P" + tx(&b.st.words[0]), "Ventekode");
-    if (b.hasG(1090)) { auto l = w('L'); add("wait", i, "G109 L" + tx(l), l && l->hasStatic() && l->v == 2 ? "Nedre revolver" : "Øvre verktøyspindel"); }
+    for (double m : b.M) if (isWait(m, ctl)) add("wait", i, "M" + jsNum(m), tr("Ventekode"));
+    if (md.tail) for (double m : b.M) for (auto& t : doc.tail) if (t.first == m) add("tail", i, "M" + jsNum(m) + (t.second ? tr(" bakdokke frem") : tr(" bakdokke tilbake")), trim(text));
+    if (md.g109 && b.st.words.size() == 1 && b.st.words[0].L == 'P' && !b.st.words[0].comma && b.G.empty()) add("wait", i, "P" + tx(&b.st.words[0]), tr("Ventekode"));
+    if (b.hasG(1090)) { auto l = w('L'); add("wait", i, "G109 L" + tx(l), l && l->hasStatic() && l->v == 2 ? tr("Nedre revolver") : tr("Øvre verktøyspindel")); }
     if (md.mt) {
-      if (b.hasG(109) && b.st.words.size() > 2) prob(i, "advarsel", "G10.9 må stå alene i blokken");
+      if (b.hasG(109) && b.st.words.size() > 2) prob(i, "advarsel", tr("G10.9 må stå alene i blokken"));
       for (int g : b.G) if (g >= 681 && g <= 683) add("wcs", i, "G" + jsNum(g / 10.0), trim(text));
     }
     if (md.g361) {
-      if (b.hasG(430)) for (auto& x : b.st.words) if (!x.comma && !hasLetter("GHETBKDN", x.L)) { prob(i, "advarsel", "G43 H må stå alene i blokken på NTX (alarm PS0127)"); break; }
-      if (tc) for (auto& x : b.st.words) if (x.L != 'G' && !x.comma && x.hasStatic() && x.v && !x.dec) prob(i, "advarsel", "G361: " + std::string(1, x.L) + jsNum(x.v) + " mangler desimalpunkt");
+      if (b.hasG(430)) for (auto& x : b.st.words) if (!x.comma && !hasLetter("GHETBKDN", x.L)) { prob(i, "advarsel", tr("G43 H må stå alene i blokken på NTX (alarm PS0127)")); break; }
+      if (tc) for (auto& x : b.st.words) if (x.L != 'G' && !x.comma && x.hasStatic() && x.v && !x.dec) prob(i, "advarsel", "G361: " + std::string(1, x.L) + jsNum(x.v) + tr(" mangler desimalpunkt"));
     }
     if (b.n >= 0) add("n", i, "N" + std::to_string(b.n), trim(text.substr(std::min<size_t>(b.nAt[1], text.size()))));
     if (b.hasM(0) || b.hasM(1)) {
       std::string c;
       for (size_t k = 0; k < b.cm.size(); k++) { if (k) c += ' '; c += b.cm[k].t; }
-      add("stop", i, b.hasM(0) ? "M00 stopp" : "M01 valgfri stopp", c);
+      add("stop", i, b.hasM(0) ? tr("M00 stopp") : tr("M01 valgfri stopp"), c);
     }
-    if (b.hasM(30) || b.hasM(2)) add("stop", i, std::string("M") + (b.hasM(30) ? "30" : "02") + " programslutt");
+    if (b.hasM(30) || b.hasM(2)) add("stop", i, std::string("M") + (b.hasM(30) ? "30" : "02") + tr(" programslutt"));
     const Word* pw = w('P');
     std::string call = b.hasG(650) ? "G65" : b.hasG(660) ? "G66" : b.hasM(98) ? "M98" : "";
     if (!call.empty() && pw) {
@@ -164,10 +166,10 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs) {
       }
     }
     const Word* sq = b.hasM(98) && !pw ? (w('H') ? w('H') : w('Q')) : nullptr;
-    if (b.hasM(98) && !pw && !sq) prob(i, "feil", "M98 mangler P eller H");
+    if (b.hasM(98) && !pw && !sq) prob(i, "feil", tr("M98 mangler P eller H"));
     if (sq) {
       add("call", i, "M98 → N" + tx(sq), trim(text));
-      if (sq->hasStatic() && pr && !pr->labels.count(dll(sq->v))) prob(i, "feil", "M98 H" + jsNum(sq->v) + ": N" + jsNum(sq->v) + " finnes ikke i programmet");
+      if (sq->hasStatic() && pr && !pr->labels.count(dll(sq->v))) prob(i, "feil", "M98 H" + jsNum(sq->v) + ": N" + jsNum(sq->v) + tr(" finnes ikke i programmet"));
     }
     for (int g : b.G) if (g >= 540 && g <= 590) add("wcs", i, "G" + jsNum(g / 10.0) + (g == 541 && pw ? " P" + tx(pw) : std::string()), trim(text));
     if (b.empty && !b.cm.empty()) {  // OPERATION 12: TEKST
@@ -188,8 +190,8 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs) {
     }
     if (!b.cm.empty() && b.empty) add("cm", i, joinCm(b));
     if (b.st.go.has) {
-      add("jump", i, "GOTO " + (b.st.go.f < 0 ? jsNum(b.st.go.v) : std::string("(beregnet)")), trim(text));
-      if (b.st.go.f < 0 && pr && !pr->labels.count(dll(b.st.go.v))) prob(i, "feil", "GOTO " + jsNum(b.st.go.v) + ": N" + jsNum(b.st.go.v) + " finnes ikke i programmet");
+      add("jump", i, "GOTO " + (b.st.go.f < 0 ? jsNum(b.st.go.v) : std::string(tr("(beregnet)"))), trim(text));
+      if (b.st.go.f < 0 && pr && !pr->labels.count(dll(b.st.go.v))) prob(i, "feil", "GOTO " + jsNum(b.st.go.v) + ": N" + jsNum(b.st.go.v) + tr(" finnes ikke i programmet"));
     }
     if (b.whileE >= 0) add("jump", i, "DO" + std::to_string(b.doN), trim(text));
     bool cy = !md.mt;
@@ -198,7 +200,7 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs) {
       if (x.comma || !x.hasStatic() || x.dec || x.v == 0 || !hasLetter("XYZUVWIJKR", x.L)) continue;
       if (x.L == 'K' && cycK(b)) continue;
       if (x.L == 'R' && md.mazatrol && !b.M.empty()) continue;
-      prob(i, "advarsel", std::string(1, x.L) + jsNum(x.v) + " mangler desimalpunkt – kan bli " + jsNum(x.v / 1000) + " på maskinen", x.s, x.e);
+      prob(i, "advarsel", std::string(1, x.L) + jsNum(x.v) + tr(" mangler desimalpunkt – kan bli ") + jsNum(x.v / 1000) + tr(" på maskinen"), x.s, x.e);
     }
     {  // O brukt for 0: (?<![A-Z])[GMTNXYZ]O(?=[\d.\s]|$)
       std::string c = strip(text).code;
@@ -210,7 +212,7 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs) {
         char n = k + 2 < c.size() ? c[k + 2] : 0;
         if (!n || isDig(n) || n == '.' || n == ' ' || n == '\t') bad = true;
       }
-      if (bad) prob(i, "advarsel", "Bokstaven O brukt der null (0) er ventet?");
+      if (bad) prob(i, "advarsel", tr("Bokstaven O brukt der null (0) er ventet?"));
     }
     for (auto& r : b.refs) {
       bool loc = !r.n.str && r.n.n >= 1 && r.n.n <= 33;
@@ -224,17 +226,17 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs) {
   for (auto& [k, l] : miss) {
     std::string w;
     for (size_t j = 0; j < l.size() && j < 12; j++) { if (j) w += ", "; w += std::to_string(l[j] + 1); }
-    prob(l[0], "info", "Programmet O" + k + " er ikke åpnet. Kalles på linje " + w + (l.size() > 12 ? " …" : ""));
+    prob(l[0], "info", tr("Programmet O") + k + tr(" er ikke åpnet. Kalles på linje ") + w + (l.size() > 12 ? " …" : ""));
   }
   std::vector<int> pc;
   for (int i = 0; i < (int)doc.lines.size(); i++) { auto& t = doc.lines[i]; size_t k = 0; while (k < t.size() && (t[k] == ' ' || t[k] == '\t')) k++; if (k < t.size() && t[k] == '%') pc.push_back(i); }
-  if (!md.mazatrol && pc.size() == 1) prob(0, "info", "Bare ett %-tegn – filer til styringen har normalt % først og sist");
+  if (!md.mazatrol && pc.size() == 1) prob(0, "info", tr("Bare ett %-tegn – filer til styringen har normalt % først og sist"));
   if (pc.size() >= 2) {
     int e = pc[1];
     for (int j = e + 1; j < (int)doc.lines.size(); j++) {
       std::string t = trim(doc.lines[j]);
       if (!t.empty() && t[0] == '%') t = trim(t.substr(1));
-      if (!t.empty()) { prob(j, "advarsel", "Koden etter % på linje " + std::to_string(e + 1) + " blir normalt ikke lest inn i styringen"); break; }
+      if (!t.empty()) { prob(j, "advarsel", tr("Koden etter % på linje ") + std::to_string(e + 1) + tr(" blir normalt ikke lest inn i styringen")); break; }
     }
   }
   return A;
@@ -529,32 +531,38 @@ Values values(const std::vector<std::string>& ls, char L, char op, double val, b
 }
 }  // namespace ops
 
+std::string subText(const Item& it) {
+  std::string s = it.sub;
+  if (it.k != "tool" || !i18n::en) return s;
+  for (const char* t : {N_(", dreieverktøy "), N_(", roterende")}) if (auto p = s.rfind(t); p != std::string::npos) s.replace(p, std::strlen(t), tr(t));
+  return s;
+}
 std::string varInfo(const VK& k) {
-  if (k.str) return "Navngitt variabel";
+  if (k.str) return tr("Navngitt variabel");
   long long n = k.n;
   static const char* argN[34] = {nullptr, "A", "B", "C", "I", "J", "K", "D", "E", "F", nullptr, "H", nullptr, "M", nullptr, nullptr, nullptr, "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"};
-  if (n == 0) return "Tom (null)";
-  if (n <= 33) return std::string("Lokal") + (n >= 1 && n < 27 && argN[n] ? std::string(", argument ") + argN[n] : std::string());
-  if (n < 100) return "Finnes ikke";
-  if (n < 200) return "Felles, nullstilles ved av";
-  if (n < 500) return "Felles (avhenger av styring)";
-  if (n < 1000) return "Felles, permanent";
-  static const std::map<long long, const char*> S = {{3000, "Alarm"}, {3001, "Timer, ms"}, {3002, "Timer, timer"}, {3003, "Enkeltblokk-kontroll"}, {3004, "Sperr overstyring"}, {3005, "Innstillinger"}, {3006, "Stopp med melding"}, {3011, "Dato"}, {3012, "Klokke"}, {3901, "Ferdige deler"}, {3902, "Antall deler som kreves"}, {4001, "Modal bevegelse"}, {4002, "Modalt plan"}, {4003, "G90/G91"}, {4005, "G94/G95"}, {4006, "G20/G21"}, {4007, "G40–G42"}, {4008, "G43/G49"}, {4010, "G98/G99"}, {4012, "Aktivt nullpunkt"}, {4107, "Modal D"}, {4109, "Modal F"}, {4111, "Modal H"}, {4113, "Modal M"}, {4114, "Modalt N"}, {4115, "Programnummer"}, {4119, "Modal S"}, {4120, "Modal T"}, {4130, "Aktiv G54.1 P"}};
+  if (n == 0) return tr("Tom (null)");
+  if (n <= 33) return std::string(tr("Lokal")) + (n >= 1 && n < 27 && argN[n] ? std::string(tr(", argument ")) + argN[n] : std::string());
+  if (n < 100) return tr("Finnes ikke");
+  if (n < 200) return tr("Felles, nullstilles ved av");
+  if (n < 500) return tr("Felles (avhenger av styring)");
+  if (n < 1000) return tr("Felles, permanent");
+  static const std::map<long long, const char*> S = {{3000, N_("Alarm")}, {3001, N_("Timer, ms")}, {3002, N_("Timer, timer")}, {3003, N_("Enkeltblokk-kontroll")}, {3004, N_("Sperr overstyring")}, {3005, N_("Innstillinger")}, {3006, N_("Stopp med melding")}, {3011, N_("Dato")}, {3012, N_("Klokke")}, {3901, N_("Ferdige deler")}, {3902, N_("Antall deler som kreves")}, {4001, N_("Modal bevegelse")}, {4002, N_("Modalt plan")}, {4003, "G90/G91"}, {4005, "G94/G95"}, {4006, "G20/G21"}, {4007, "G40–G42"}, {4008, "G43/G49"}, {4010, "G98/G99"}, {4012, N_("Aktivt nullpunkt")}, {4107, N_("Modal D")}, {4109, N_("Modal F")}, {4111, N_("Modal H")}, {4113, N_("Modal M")}, {4114, N_("Modalt N")}, {4115, N_("Programnummer")}, {4119, N_("Modal S")}, {4120, N_("Modal T")}, {4130, N_("Aktiv G54.1 P")}};
   auto it = S.find(n);
-  if (it != S.end()) return it->second;
+  if (it != S.end()) return tr(it->second);
   const char* ax = "XYZABC";
   static const char* WCS[] = {"EXT", "G54", "G55", "G56", "G57", "G58", "G59"};
   if (n >= 5001 && n <= 5086) {
     int g = int((n - 5001) / 20), a = int((n - 5001) % 20);
-    static const char* GN[] = {"Sluttpunkt", "Maskinposisjon", "Nåværende posisjon", "Målt posisjon (G31)", "Verktøylengde"};
+    const char* GN[] = {tr("Sluttpunkt"), tr("Maskinposisjon"), tr("Nåværende posisjon"), tr("Målt posisjon (G31)"), tr("Verktøylengde")};
     if (a < 6) return std::string(GN[g]) + " " + ax[a];
   }
-  if (n >= 5201 && n <= 5326) { int a = int((n - 5201) % 20); if (a < 6) return std::string("Nullpunkt ") + WCS[(n - 5201) / 20] + " " + ax[a]; }
-  if (n >= 7001 && n <= 7956) { int a = int((n - 7001) % 20); if (a < 6) return "Nullpunkt G54.1 P" + std::to_string((n - 7001) / 20 + 1) + " " + ax[a]; }
-  if (n >= 1000 && n < 1200) return "Inn-/utgang mot PLS";
-  if ((n >= 2000 && n < 3000) || (n >= 10000 && n < 14000)) return "Verktøykorreksjon";
-  if (n >= 4000 && n < 4400) return "Modal informasjon";
-  return "Systemvariabel";
+  if (n >= 5201 && n <= 5326) { int a = int((n - 5201) % 20); if (a < 6) return std::string(tr("Nullpunkt ")) + WCS[(n - 5201) / 20] + " " + ax[a]; }
+  if (n >= 7001 && n <= 7956) { int a = int((n - 7001) % 20); if (a < 6) return tr("Nullpunkt G54.1 P") + std::to_string((n - 7001) / 20 + 1) + " " + ax[a]; }
+  if (n >= 1000 && n < 1200) return tr("Inn-/utgang mot PLS");
+  if ((n >= 2000 && n < 3000) || (n >= 10000 && n < 14000)) return tr("Verktøykorreksjon");
+  if (n >= 4000 && n < 4400) return tr("Modal informasjon");
+  return tr("Systemvariabel");
 }
 
 }  // namespace nc

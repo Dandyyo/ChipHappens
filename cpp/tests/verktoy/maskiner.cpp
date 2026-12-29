@@ -5,6 +5,7 @@
 
 #include "../../gen/embedded.h"
 #include "../../src/engine/analyze.h"
+#include "../../src/engine/i18n.h"
 #include "../../src/engine/machine.h"
 #include "../../src/ui/lang.h"
 
@@ -12,9 +13,11 @@ using namespace nc;
 static int n = 0, bad = 0;
 static void ok(const std::string& t, bool r, const std::string& w = "") { n++; if (!r) { bad++; std::printf("FEIL %s %s\n", t.c_str(), w.c_str()); } }
 
-int main() {
+// maskiner [en]: samme kontroll med engelsk valgt, så oversatte eksempler og snutter også kjøres
+int main(int argc, char**) {
   auto data = nlohmann::json::parse(std::string((const char*)data_json));
   lang::init(data);
+  if (argc > 1) { lang::english((const char*)en_json); i18n::en = true; }
   std::set<std::string> ids, names;
   int ver = 1;
   for (auto& m : machines()) {
@@ -29,7 +32,7 @@ int main() {
     ok(c + ": har egne koder i oppslaget", !m.ref.empty() && hode, m.ref);
     for (auto g : {"G0", "G1", "G54", "G40", "M30"}) ok(c + ": oppslag " + g, lang::code(g, c).has_value());
     bool eks = false;
-    for (auto& s : data["samples"]) eks = eks || detect(splitLines(s["text"].get<std::string>()), "auto") == c;
+    for (auto& s : data["samples"]) eks = eks || detect(splitLines(i18n::comments(s["text"].get<std::string>())), "auto") == c;
     ok(c + ": har et eksempel som kjennes igjen", eks);
     ok(c + ": har kodesnutter", !m.snippets.empty());
     auto run = [&](const std::string& txt) {
@@ -41,7 +44,7 @@ int main() {
       for (auto& p : analyze(d, {&d}).probs) if (p.sev == "feil") e += p.msg + "; ";
       return std::pair<std::string, double>(e, k.time);
     };
-    for (auto& [nm, s] : m.snippets) { auto r = run("%\nO1\n" + s + (s.find("M30") == std::string::npos ? "\nM30" : "") + "\n%"); ok(c + ": snutten «" + nm + "»", r.first.empty(), r.first); }
+    for (auto& [nm, s] : m.snippets) { auto r = run("%\nO1\n" + i18n::comments(s) + (s.find("M30") == std::string::npos ? "\nM30" : "") + "\n%"); ok(c + ": snutten «" + nm + "»", r.first.empty(), r.first); }
     auto r = run("%\nO1\nG21 G90\nG0 X100. Z5.\nG1 Z-50. F0.2\nG0 X200. Z100.\nM30\n%");
     ok(c + ": enkelt program gir en rimelig tid", r.first.empty() && std::isfinite(r.second) && r.second > 0, r.first);
   }

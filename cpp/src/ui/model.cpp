@@ -8,6 +8,7 @@
 #include <thread>
 
 #include "background.h"
+#include "../engine/i18n.h"
 
 using V = StlModel::V;
 namespace {
@@ -61,7 +62,7 @@ bool StlModel::load(const std::string& d, std::string& err) {
   if (d.size() >= 84) std::memcpy(&n, d.data() + 80, 4);
   if (step) { if (!loadStep(d, p, info, err)) return false; }
   else if (d.size() >= 84 && (uint64_t)n * 50 + 84 <= d.size() && n > 0 && ((uint64_t)n * 50 + 84 == d.size() || d.compare(0, 5, "solid") != 0)) {
-    if (n > MAXT) { err = "Modellen har over 4 millioner trekanter. Eksporter den grovere."; return false; }
+    if (n > MAXT) { err = tr("Modellen har over 4 millioner trekanter. Eksporter den grovere."); return false; }
     p.reserve((size_t)n * 3);
     for (uint32_t i = 0; i < n; i++) { float f[9]; std::memcpy(f, d.data() + 84 + (size_t)i * 50 + 12, 36); add({f[0], f[1], f[2]}, {f[3], f[4], f[5]}, {f[6], f[7], f[8]}); }
   } else {
@@ -76,10 +77,10 @@ bool StlModel::load(const std::string& d, std::string& err) {
       for (int a = 0; a < 3 && ok; a++) { v[a] = std::strtof(s, &e); ok = e != s; s = e; }
       if (!ok) continue;
       q[k++] = v;
-      if (k == 3) { add(q[0], q[1], q[2]); k = 0; if (p.size() > MAXT * 3) { err = "Modellen har over 4 millioner trekanter. Eksporter den grovere."; p.clear(); return false; } }
+      if (k == 3) { add(q[0], q[1], q[2]); k = 0; if (p.size() > MAXT * 3) { err = tr("Modellen har over 4 millioner trekanter. Eksporter den grovere."); p.clear(); return false; } }
     }
   }
-  if (p.empty()) { err = "Fant ingen trekanter. Filen må være STEP eller STL."; return false; }
+  if (p.empty()) { err = tr("Fant ingen trekanter. Filen må være STEP eller STL."); return false; }
   lo = hi = p[0];
   for (auto& v : p) for (int k = 0; k < 3; k++) { lo[k] = std::min(lo[k], v[k]); hi[k] = std::max(hi[k], v[k]); }
   return true;

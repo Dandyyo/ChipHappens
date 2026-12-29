@@ -1,0 +1,88 @@
+lang en
+open @EKS@/eksempel-integrex.eia
+ro
+guess
+matsim 1
+ro
+pos 60
+ro
+tab ref
+refopen Integrex
+wait 5
+shot @UT@/e-ref.png
+tab var
+wait 5
+shot @UT@/e-var.png
+tab mach
+wait 5
+shot @UT@/e-mach.png
+tab prob
+open tests/gui/kontroller.nc
+ro
+lim - - - - -100 - -30 120 0 180
+ro
+probhas B 150 is outside
+shot @UT@/e-prob.png
+lang nb
+ro
+probhas B 150 er utenfor
+lang en
+ro
+probhas B 150 is outside
+pick eksempel-integrex.eia
+ro
+tab nav
+calcwin 0
+wait 6
+shot @UT@/e-calc0.png
+calcwin 1
+wait 6
+shot @UT@/e-calc1.png
+calcwin 2
+wait 6
+shot @UT@/e-calc2.png
+quit
+=== ny start
+ro
+; språket og grensene huskes
+pick kontroller.nc
+ro
+probhas B 150 is outside
+nolim
+open @EKS@/eksempel-quickturn.nc
+ro
+guess
+matsim 1
+ro
+chuck 1 12 1
+ro
+chuckwin 1
+wait 6
+shot @UT@/e-chuck.png
+chuckwin 0
+load 0 150
+ro
+shot @UT@/e-load.png
+toolwin
+toolcat drill
+wait 6
+shot @UT@/e-cat.png
+dbg
+dbgstep 1
+watch #100
+wait 5
+shot @UT@/e-dbg.png
+section 1
+meas 1
+wait 4
+shot @UT@/e-meas.png
+sheet @UT@/ark.html
+wait 20
+lang nb
+ro
+lang en
+ro
+dlg settings
+wait 5
+shot @UT@/e-set.png
+quit

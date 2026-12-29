@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "../../third_party/json/json.hpp"
+#include "../engine/i18n.h"
 #include "../engine/timing.h"
 #include "fixture.h"
 #include "loads.h"
@@ -32,12 +33,14 @@ struct LimSet {
 
 std::map<std::string, std::array<double, 3>> smaxDefaults();  // fra maskintabellen
 
+inline const char* const TAIL_STD = N_("M21=frem, M22=tilbake");
+
 struct Settings {
   bool calc = true, skip = true;
   double hx = 0, hy = 0, hz = 200;
-  std::string links, tail = "M21=frem, M22=tilbake";
+  std::string links, tail = TAIL_STD;
   float fs = 14, ui = 1.0f;
-  std::string eol = "crlf", mach = "auto", theme = "auto";
+  std::string eol = "crlf", mach = "auto", theme = "auto", lang = "nb";
   std::map<std::string, std::string> start;     // startverdier: "500" -> "1.5"
   std::map<std::string, std::string> view{{"m", "4"}, {"d", "4"}};
   bool side = true, plot = true, split = false, rap = true, tcpT = false;
@@ -78,6 +81,7 @@ struct Settings {
   nc::TimeCfg tm(const std::string& ctl) const { auto it = time.find(ctl); return it == time.end() ? nc::timeDefaults(ctl) : it->second; }
 };
 
+void setLanguage(Settings& o, const std::string& l);  // «nb» eller «en». Oversetter også standardsnuttene når de er urørt
 void readSettings(const json& j, Settings& o);  // felt som mangler eller har feil type, beholder verdien fra før
 json writeSettings(const Settings& o);
 json timeJson(const nc::TimeCfg& c);

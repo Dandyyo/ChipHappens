@@ -11,13 +11,14 @@
 #include "files.h"
 #include "lang.h"
 #include "theme.h"
+#include "../engine/i18n.h"
 
 using namespace nc;
 
 std::string dur(double t) {
   long long s = std::llround(t * 60);
   char b[64];
-  if (s >= 3600) std::snprintf(b, sizeof b, "%lld t %lld min", s / 3600, s % 3600 / 60);
+  if (s >= 3600) std::snprintf(b, sizeof b, tr("%lld t %lld min"), s / 3600, s % 3600 / 60);
   else if (s >= 60) std::snprintf(b, sizeof b, "%lld min %lld s", s / 60, s % 60);
   else std::snprintf(b, sizeof b, "%lld s", s);
   return b;
@@ -34,15 +35,32 @@ void App::loadSettings() {
   std::string t;
   if (!files::read(cfgDir + "/settings.json", t)) return;
   json j = json::parse(t, nullptr, false);
-  if (j.is_object()) { readSettings(j, O); return; }
+  if (j.is_object()) {
+    O.lang = "nb";  // innstillinger fra før engelsk fantes
+    readSettings(j, O);
+    i18n::en = O.lang == "en";
+    return;
+  }
   if (trim(t).empty()) return;
   // ødelagt fil: ta vare på den, for neste lagring skriver over
   files::writeAtomic(cfgDir + "/settings.odelagt.json", t);
-  startMsg = "Innstillingene kunne ikke leses og er satt til standard. Den gamle filen ligger som settings.odelagt.json.";
+  startMsg = tr("Innstillingene kunne ikke leses og er satt til standard. Den gamle filen ligger som settings.odelagt.json.");
+}
+// Meldinger som er laget på det gamle språket, ligger i mellomlagrene. Alt regnes derfor på nytt
+void App::setLang(const std::string& l) {
+  gen++;
+  if (worker.joinable()) worker.join();
+  setLanguage(O, l);
+  clearParseCache(); clearIndexCache();
+  simCache.clear(); simOrder.clear(); cutKey.clear(); posKey.clear(); modelKey.clear();
+  msgText.clear(); findInfo.clear(); allInfo.clear(); dbgMsg.clear();
+  measClear();
+  refresh(true);
+  if (cmp.on) doDiff();
 }
 void App::saveSettings() {
   std::string err;
-  if (!files::writeAtomic(cfgDir + "/settings.json", dumpSafe(writeSettings(O), 1), &err, false)) msg("Innstillingene kunne ikke lagres: " + err, 9);
+  if (!files::writeAtomic(cfgDir + "/settings.json", dumpSafe(writeSettings(O), 1), &err, false)) msg(tr("Innstillingene kunne ikke lagres: ") + err, 9);
 }
 void App::saveSession() {
   json j;
@@ -61,7 +79,7 @@ void App::saveSession() {
   j["p"] = {idx(panes[0].d), idx(panes[1].d)};
   j["act"] = act;
   std::string err;
-  if (!files::writeAtomic(cfgDir + "/session.json", dumpSafe(j), &err, false)) msg("Økten kunne ikke mellomlagres: " + err, 9);
+  if (!files::writeAtomic(cfgDir + "/session.json", dumpSafe(j), &err, false)) msg(tr("Økten kunne ikke mellomlagres: ") + err, 9);
 }
 void App::loadSession() {
   std::string t;
@@ -80,7 +98,7 @@ void App::loadSession() {
         text = decodeText(raw, enc);
         fromDisk = true;
       } else continue;
-      Document* d = addDoc(x.value("name", "uten navn.nc"), text, path, enc, x.value("eol", ""), x.contains("ctl") && x["ctl"].is_string() ? x["ctl"].get<std::string>() : "");
+      Document* d = addDoc(x.value("name", tr("uten navn.nc")), text, path, enc, x.value("eol", ""), x.contains("ctl") && x["ctl"].is_string() ? x["ctl"].get<std::string>() : "");
       if (x.value("dirty", false)) d->text.setDirty();
       // tiden fra da filen ble lest: er den endret på disken siden, skal lagring spørre
       if (!fromDisk && !path.empty() && x.contains("mtime") && x["mtime"].is_number_integer()) d->mtime = x["mtime"].get<int64_t>();
@@ -90,8 +108,8 @@ void App::loadSession() {
       if (x.contains("model") && x["model"].is_object()) { ModelRef r = modelFrom(x["model"]); if (!r.path.empty()) d->model = r; }
     } catch (...) { continue; }  // ødelagt oppføring i øktfilen
   }
-  if (!gone.empty()) startMsg = "Fant ikke igjen: " + join(gone, ", ") + ". Er filen flyttet, eller nettverket eller minnepinnen frakoblet?";
-  if (docs.empty()) for (auto& s : data["samples"]) addDoc(s["name"], s["text"], "", "utf8", "", "", true);
+  if (!gone.empty()) startMsg = tr("Fant ikke igjen: ") + join(gone, ", ") + tr(". Er filen flyttet, eller nettverket eller minnepinnen frakoblet?");
+  if (docs.empty()) for (auto& s : data["samples"]) addDoc(tr(s["name"].get<std::string>()), i18n::comments(s["text"]), "", "utf8", "", "", true);
   int p0 = 0, p1 = 1;
   if (j.is_object() && j.contains("p") && j["p"].is_array() && j["p"].size() == 2 && j["p"][0].is_number_integer() && j["p"][1].is_number_integer()) { p0 = j["p"][0].get<int>(); p1 = j["p"][1].get<int>(); }
   p0 = std::max(0, std::min(p0, (int)docs.size() - 1)); p1 = std::max(0, std::min(p1, (int)docs.size() - 1));
@@ -109,7 +127,7 @@ nc::Doc App::engineDoc(const Document& d) const {
     std::string w = lower((*it)[2].str());
     long mnum = std::strtol((*it)[1].str().c_str(), nullptr, 10);
     if (mnum < 0 || mnum > 9999) continue;
-    e.tail.push_back({(int)mnum, startsWith(w, "frem") || startsWith(w, "fram") || startsWith(w, "inn") || startsWith(w, "på")});
+    e.tail.push_back({(int)mnum, tailIn(w)});
   }
   return e;
 }
@@ -148,7 +166,7 @@ void App::pick(int i, Document* d) {
 void App::removeDoc(Document* d) {
   for (int i = 0; i < 2; i++) if (panes[i].d == d) panes[i].d = nullptr;
   docs.erase(std::remove_if(docs.begin(), docs.end(), [&](auto& x) { return x.get() == d; }), docs.end());
-  if (docs.empty()) addDoc("ny.nc", "%\n\n%", "", "utf8", "", "", true);
+  if (docs.empty()) addDoc(tr("ny.nc"), "%\n\n%", "", "utf8", "", "", true);
   for (int i = 0; i < 2; i++) if (!panes[i].d) {
     Document* o = panes[1 - i].d;
     Document* n = nullptr;
@@ -188,12 +206,12 @@ void App::openFiles(const std::vector<std::string>& paths) {
     for (auto& d : docs) if (!d->path.empty() && d->path == p) ex = d.get();
     if (ex) { last = ex; continue; }
     std::string raw;
-    if (!files::read(p, raw)) { msg("Kan ikke åpne " + files::baseName(p)); continue; }
+    if (!files::read(p, raw)) { msg(tr("Kan ikke åpne ") + files::baseName(p)); continue; }
     // en CAD-modell er ikke et program: legg den i sammenligningen
     const auto dot = p.rfind('.');
     const std::string ext = dot == std::string::npos ? "" : lower(p.substr(dot));
     if (isStep(raw) || ext == ".stl") { mod = p; continue; }
-    if (raw.substr(0, 4000).find('\0') != std::string::npos) { msg(files::baseName(p) + " er ikke en tekstfil"); continue; }
+    if (raw.substr(0, 4000).find('\0') != std::string::npos) { msg(files::baseName(p) + tr(" er ikke en tekstfil")); continue; }
     std::string enc, text = decodeText(raw, enc);
     last = addDoc(files::baseName(p), text, p, enc);
     addRecent(p);
@@ -201,7 +219,7 @@ void App::openFiles(const std::vector<std::string>& paths) {
   }
   // fjern tomt «ny.nc» når noe annet er åpnet
   if (last) {
-    for (auto& d : docs) if (d->name == "ny.nc" && !d->text.dirty() && d.get() != last) {
+    for (auto& d : docs) if (d->name == tr("ny.nc") && !d->text.dirty() && d.get() != last) {
       std::string t = d->text.text();
       t.erase(std::remove_if(t.begin(), t.end(), [](char c) { return c == '%' || c == '\n' || c == ' '; }), t.end());
       if (t.empty()) { Document* x = d.get(); for (int i = 0; i < 2; i++) if (panes[i].d == x) panes[i].d = nullptr; docs.erase(std::remove_if(docs.begin(), docs.end(), [&](auto& y) { return y.get() == x; }), docs.end()); break; }
@@ -212,16 +230,16 @@ void App::openFiles(const std::vector<std::string>& paths) {
       Document* other = docs[docs.size() - 2].get();
       show(1 - act, other);
     }
-    if (n == 1) msg("Åpnet " + last->name);
+    if (n == 1) msg(tr("Åpnet ") + last->name);
   }
   if (!mod.empty() && cur()) {
     modelWin = true;
     openModel(mod);
-    msg(files::baseName(mod) + " er lagt inn som modell for " + cur()->name + (O.matSim ? "" : ". Slå på «Solid emne» for å se avviket."), 8);
+    msg(files::baseName(mod) + tr(" er lagt inn som modell for ") + cur()->name + (O.matSim ? "" : tr(". Slå på «Solid emne» for å se avviket.")), 8);
   }
 }
 void App::openDialog() {
-  auto r = pfd::open_file("Åpne NC-program", "", {"NC-programmer", "*.nc *.NC *.eia *.EIA *.txt *.TXT *.tap *.TAP *.cnc *.min *.mpf *.MPF *.gcode *.ngc *.ptp *.pim", "Alle filer", "*"}, pfd::opt::multiselect).result();
+  auto r = pfd::open_file(tr("Åpne NC-program"), "", {tr("NC-programmer"), "*.nc *.NC *.eia *.EIA *.txt *.TXT *.tap *.TAP *.cnc *.min *.mpf *.MPF *.gcode *.ngc *.ptp *.pim", tr("Alle filer"), "*"}, pfd::opt::multiselect).result();
   if (!r.empty()) openFiles(r);
 }
 bool App::save(Document* d, bool as) {
@@ -232,7 +250,7 @@ bool App::save(Document* d, bool as) {
     static const std::regex ext("\\.(nc|txt|tap|cnc|min|eia|mpf|gcode|ngc|ptp|pim)$", std::regex::icase);
     if (!std::regex_search(def, ext)) def += ".nc";
     if (!d->path.empty()) def = files::dirName(d->path) + "/" + def;
-    path = pfd::save_file("Lagre som", def, {"NC-programmer", "*.nc *.eia *.txt *.tap *.min *.mpf", "Alle filer", "*"}, pfd::opt::force_overwrite).result();
+    path = pfd::save_file(tr("Lagre som"), def, {tr("NC-programmer"), "*.nc *.eia *.txt *.tap *.min *.mpf", tr("Alle filer"), "*"}, pfd::opt::force_overwrite).result();
     if (path.empty()) return false;
   } else if (d->mtime >= 0 && files::exists(path) && files::mtime(path) != d->mtime) {
     json st = {{"doc", d->id}};
@@ -248,19 +266,19 @@ bool App::save(Document* d, bool as) {
     Document tmp; tmp.path = path; tmp.name = files::baseName(path);
     if (files::exists(path) && files::read(path, old)) histSave(&tmp, old, true);
   }
-  if (!files::writeAtomic(path, t, &err)) { msg("Lagring feilet: " + err, 9); return false; }
+  if (!files::writeAtomic(path, t, &err)) { msg(tr("Lagring feilet: ") + err, 9); return false; }
   { Document tmp; tmp.path = path; tmp.name = files::baseName(path); histSave(&tmp, t, false); }
   d->path = path; d->name = files::baseName(path); d->mtime = files::mtime(path);
   d->text.markClean();
   addRecent(path);
   saveSession();
-  if (lost) msg("Lagret " + d->name + ". " + std::to_string(lost) + " tegn finnes ikke i filens tegnsett og ble til «?»", 10);
-  else msg("Lagret " + d->name);
+  if (lost) msg(tr("Lagret ") + d->name + ". " + std::to_string(lost) + tr(" tegn finnes ikke i filens tegnsett og ble til «?»"), 10);
+  else msg(tr("Lagret ") + d->name);
   return true;
 }
 void App::newDoc() {
   static int n = 1;
-  Document* d = addDoc("ny" + std::to_string(n++) + ".nc", "%\nO0001 (NYTT PROGRAM)\nG21 G90 G17 G40 G49 G80\n\nM30\n%", "", "utf8", "", "", true);
+  Document* d = addDoc(std::string(tr("ny")) + std::to_string(n++) + ".nc", i18n::comments("%\nO0001 (NYTT PROGRAM)\nG21 G90 G17 G40 G49 G80\n\nM30\n%"), "", "utf8", "", "", true);
   pick(act, d);
   ed().setCursor({3, 0});
   ed().focused = true;
@@ -318,14 +336,14 @@ void App::refresh(bool force) {
   auto r = std::make_shared<SimResult>();
   r->gen = g; r->docId = d->id; r->key = key;
   for (auto& x : docs) r->snap.push_back(std::make_unique<nc::Doc>(engineDoc(*x)));
-  simStatus = "Regner …";
+  simStatus = tr("Regner …");
   worker = std::thread([this, r, o]() mutable {
     auto t0 = std::chrono::steady_clock::now();
     try {
       std::vector<const nc::Doc*> dp;
       const nc::Doc* md = nullptr;
       for (auto& x : r->snap) { dp.push_back(x.get()); if (x->id == r->docId) md = x.get(); }
-      if (!md) throw std::runtime_error("dokumentet finnes ikke");
+      if (!md) throw std::runtime_error(tr("dokumentet finnes ikke"));
       r->ana = std::make_shared<Analysis>(analyze(*md, dp));
       auto m = std::make_shared<Machine>(dp, r->docId, o);
       while (!m->done) {
@@ -335,7 +353,7 @@ void App::refresh(bool force) {
       m->finish();
       for (size_t i = 0; i < m->steps.size(); i++) r->lineMap[{m->steps[i].doc, m->steps[i].line}].push_back((int)i);
       r->m = m;
-    } catch (const std::bad_alloc&) { r->m.reset(); r->ana.reset(); r->error = "ikke nok minne til å simulere programmet"; }
+    } catch (const std::bad_alloc&) { r->m.reset(); r->ana.reset(); r->error = tr("ikke nok minne til å simulere programmet"); }
     catch (const std::exception& e) { r->error = e.what(); }
     r->ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
     std::lock_guard<std::mutex> l(mu);
@@ -358,7 +376,7 @@ void App::pollSim() {
   }
   if (!r) return;
   if (worker.joinable()) worker.join();
-  if (!r->m) { simStatus = "Feil: " + r->error; return; }
+  if (!r->m) { simStatus = tr("Feil: ") + r->error; return; }
   std::string k = std::to_string(r->docId);
   simCache[k] = r;
   simOrder.erase(std::remove(simOrder.begin(), simOrder.end(), k), simOrder.end());
@@ -384,7 +402,7 @@ void App::ready() {
   if (newD) plot.fit();
   plot.setPos((int)m->steps.size());
   if (selSim) applySel();
-  simStatus = thousands(m->count) + " blokker, " + thousands((long long)m->steps.size()) + " bevegelser, ca. " + dur(m->time);
+  simStatus = thousands(m->count) + tr(" blokker, ") + thousands((long long)m->steps.size()) + tr(" bevegelser, ca. ") + dur(m->time);
   cursorMoved();
 }
 void App::plotExtra() {
@@ -446,7 +464,7 @@ const std::vector<nc::Prob>& App::allProbs() {
   for (auto& p : sim->ana->probs) { r.push_back(p); k.insert({p.doc, p.line}); }
   for (auto p : sim->m->probs) {
     bool twice = false;  // meldinger analysen også gir
-    for (const char* t : {"Linjen kan ikke", "GOTO", "Finner ikke program", "M98"}) twice = twice || startsWith(p.msg, t);
+    for (const char* t : {tr("Linjen kan ikke"), "GOTO", tr("Finner ikke program"), "M98"}) twice = twice || startsWith(p.msg, t);
     if (twice && k.count({p.doc, p.line})) continue;
     p.run = true;
     r.push_back(p);
@@ -488,7 +506,7 @@ void App::hopTool(int k) {
     if (k > 0 && i.line > l) { n = i.line; break; }
     if (k < 0 && i.line < l) n = i.line;
   }
-  if (n < 0) msg(k > 0 ? "Ingen flere verktøyskifter" : "Ingen tidligere verktøyskifter");
+  if (n < 0) msg(k > 0 ? tr("Ingen flere verktøyskifter") : tr("Ingen tidligere verktøyskifter"));
   else gotoLine(n);
 }
 bool App::goDef(Pos c, bool click) {
@@ -502,7 +520,7 @@ bool App::goDef(Pos c, bool click) {
   auto lab = [&](double v) -> bool {
     if (!p) return false;
     auto it = p->labels.find((long long)v);
-    if (it == p->labels.end()) { msg("N" + jsNum(v) + " finnes ikke"); return true; }
+    if (it == p->labels.end()) { msg("N" + jsNum(v) + tr(" finnes ikke")); return true; }
     gotoLine(it->second[0]);
     return true;
   };
@@ -520,7 +538,7 @@ bool App::goDef(Pos c, bool click) {
         auto ix = index(e);
         for (auto& q : ix->progs) if ((q.o.has && !q.o.str && q.o.n == (long long)w->v) || (!q.o.has && q.hasFo && q.fo == (long long)w->v)) { gotoLine(q.start, d); return true; }
       }
-      msg("O" + jsNum(w->v) + " er ikke åpnet");
+      msg("O" + jsNum(w->v) + tr(" er ikke åpnet"));
       return true;
     }
   }
@@ -555,13 +573,13 @@ std::string App::describe(Document* d, Pos q) {
   std::string out;
   const std::string& t = d->text.lines[q.line];
   if (sim && sim->docId == d->id)
-    for (auto& x : allProbs()) if (x.doc == d->id && x.line == q.line && x.sev != "info") out += std::string(x.sev == "feil" ? "Feil: " : "Advarsel: ") + x.msg + "\n";
+    for (auto& x : allProbs()) if (x.doc == d->id && x.line == q.line && x.sev != "info") out += std::string(x.sev == "feil" ? tr("Feil: ") : tr("Advarsel: ")) + x.msg + "\n";
   auto bp = parse(t);
   const Block& b = *bp;
   for (auto& r : b.refs) if (q.col >= r.s && q.col < r.e) {
     bool f;
     double v = varVal(r.n, d, q.line, f);
-    out += (r.n.str ? r.n.name : "#" + std::to_string(r.n.n)) + " = " + (f ? fmt(v) : std::string("ikke satt")) + "\n" + varInfo(r.n);
+    out += (r.n.str ? r.n.name : "#" + std::to_string(r.n.n)) + " = " + (f ? fmt(v) : std::string(tr("ikke satt"))) + "\n" + varInfo(r.n);
     return out;
   }
   for (auto& w : b.st.words) if (q.col >= w.s && q.col < w.e) {
@@ -602,21 +620,21 @@ bool findAll(const std::vector<std::string>& L, const std::string& q, bool cs, b
     std::string pat = q;
     if (!re) { std::string x; for (char c : pat) { if (std::strchr(".^$|()[]{}*+?\\", c)) x += '\\'; x += c; } pat = x; }
     r = std::regex(pat, cs ? std::regex::ECMAScript : std::regex::ECMAScript | std::regex::icase);
-  } catch (...) { err = "Ugyldig uttrykk"; return false; }
+  } catch (...) { err = tr("Ugyldig uttrykk"); return false; }
   try {
   for (int l = 0; l < (int)L.size(); l++)
     for (std::sregex_iterator it(L[l].begin(), L[l].end(), r), e; it != e; ++it) {
       if (!it->length(0)) break;
       out.push_back({l, (int)it->position(0), (int)it->length(0)});
     }
-  } catch (const std::regex_error&) { err = "Uttrykket er for tungt å søke med"; out.clear(); return false; }
+  } catch (const std::regex_error&) { err = tr("Uttrykket er for tungt å søke med"); out.clear(); return false; }
   return true;
 }
 void App::findGo(int k) {
   std::vector<std::array<int, 3>> fm;
   std::string err;
   if (!findAll(cur()->text.lines, findQ, findCase, findRe, fm, err)) { findInfo = err; return; }
-  if (fm.empty()) { findInfo = findQ.empty() ? "" : "Ingen treff"; return; }
+  if (fm.empty()) { findInfo = findQ.empty() ? "" : tr("Ingen treff"); return; }
   Pos c = k > 0 ? ed().selB() : ed().selA();
   int i = -1;
   if (k > 0) { for (size_t j = 0; j < fm.size(); j++) if (fm[j][0] > c.line || (fm[j][0] == c.line && fm[j][1] >= c.col)) { i = (int)j; break; } if (i < 0) i = 0; }
@@ -624,7 +642,7 @@ void App::findGo(int k) {
   auto& m = fm[i];
   ed().selectRange({m[0], m[1]}, {m[0], m[1] + m[2]});
   ed().center(m[0]);
-  findInfo = std::to_string(i + 1) + " av " + std::to_string(fm.size());
+  findInfo = std::to_string(i + 1) + tr(" av ") + std::to_string(fm.size());
 }
 void App::findReplace(bool all) {
   std::vector<std::array<int, 3>> fm;
@@ -637,7 +655,7 @@ void App::findReplace(bool all) {
   if (all) {
     auto L = cur()->text.lines;
     for (auto it = fm.rbegin(); it != fm.rend(); ++it) { auto& m = *it; std::string s = L[m[0]].substr(m[1], m[2]); L[m[0]] = L[m[0]].substr(0, m[1]) + rep(s) + L[m[0]].substr(m[1] + m[2]); }
-    applyLines(L, std::to_string(fm.size()) + " erstattet");
+    applyLines(L, std::to_string(fm.size()) + tr(" erstattet"));
     return;
   }
   std::string s = ed().selText();
@@ -647,7 +665,7 @@ void App::findReplace(bool all) {
 
 /* ---------- Sammenligning ---------- */
 void App::startCmp() {
-  if (docs.size() < 2) { msg("Åpne to programmer for å sammenligne"); return; }
+  if (docs.size() < 2) { msg(tr("Åpne to programmer for å sammenligne")); return; }
   if (!O.split) setSplit(true);
   if (panes[0].d == panes[1].d) for (auto& d : docs) if (d.get() != cur()) { show(1 - act, d.get()); break; }
   cmp.on = true; cmp.i = -1; cmp.plotWas = O.plot;
@@ -742,7 +760,7 @@ void App::copyDiff(int to) {
 
 /* ---------- Tekstoperasjoner ---------- */
 void App::applyLines(const std::vector<std::string>& ls, const std::string& m) {
-  if (ls == cur()->text.lines) { msg("Ingen endringer"); return; }
+  if (ls == cur()->text.lines) { msg(tr("Ingen endringer")); return; }
   Pos c = ed().cur;
   cur()->text.replaceAll(ls, c);
   ed().cur = ed().anchor = cur()->text.clamp(c);
@@ -810,20 +828,20 @@ void App::waitCheck() {
   bool one = !A[2].empty() || a == b;
   auto& L = A[1];
   auto R = one ? A[2] : waits(engineDoc(*b))[1];
-  if (L.empty() && R.empty()) { msg("Fant ingen ventekoder. Velg Integrex eller NTX som maskintype og vis de to kanalene i delt vindu.", 8); return; }
+  if (L.empty() && R.empty()) { msg(tr("Fant ingen ventekoder. Velg Integrex eller NTX som maskintype og vis de to kanalene i delt vindu."), 8); return; }
   std::vector<std::string> x, y;
   for (auto& w : L) x.push_back(w.m);
   for (auto& w : R) y.push_back(w.m);
   auto D = diff(x, y);
   json st;
-  st["names"] = one ? json{"Øvre (G109 L1)", "Nedre (G109 L2)"} : json{a->name, b->name};
+  st["names"] = one ? json{tr("Øvre (G109 L1)"), tr("Nedre (G109 L2)")} : json{a->name, b->name};
   st["n"] = L.size();
   json rows = json::array();
   for (auto& d : D) {
     std::string l, r;
-    for (int i = d[0]; i < d[1]; i++) l += (l.empty() ? "" : ", ") + L[i].m + " (linje " + std::to_string(L[i].line + 1) + ")";
-    for (int i = d[2]; i < d[3]; i++) r += (r.empty() ? "" : ", ") + R[i].m + " (linje " + std::to_string(R[i].line + 1) + ")";
-    rows.push_back({l.empty() ? "mangler" : l, r.empty() ? "mangler" : r});
+    for (int i = d[0]; i < d[1]; i++) l += (l.empty() ? "" : ", ") + L[i].m + tr(" (linje ") + std::to_string(L[i].line + 1) + ")";
+    for (int i = d[2]; i < d[3]; i++) r += (r.empty() ? "" : ", ") + R[i].m + tr(" (linje ") + std::to_string(R[i].line + 1) + ")";
+    rows.push_back({l.empty() ? tr("mangler") : l, r.empty() ? tr("mangler") : r});
   }
   st["rows"] = rows;
   openDlg("waits", st);
@@ -854,5 +872,5 @@ void App::syncWait(const std::string& m, int line) {
   auto& L = d == a ? W[3 - h] : (!W[1].empty() ? W[1] : W[2]);
   int k = 0;
   for (auto& x : L) if (x.m == m && ++k == n) { p.ed.setCursor({x.line, 0}); p.ed.center(x.line); return; }
-  msg(m + " finnes ikke i den andre kanalen");
+  msg(m + tr(" finnes ikke i den andre kanalen"));
 }

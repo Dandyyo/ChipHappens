@@ -66,6 +66,11 @@ def motor():
     return k == 0, u.strip()
 
 
+def sprak():
+    k, u = kjor([sys.executable, 'tests/sprak.py'], 'sprak')
+    return k == 0, siste(u) if k == 0 else u
+
+
 def motor_privat():
     if not os.path.exists(EIA): raise Hopp('mangler privat program')
     os.makedirs(f'{UT}/priv', exist_ok=True)
@@ -155,7 +160,7 @@ def gui(skript, win=False):
 
 
 enkle = {  # navn: hva den viser. Regnet for hånd, uten filer
-    'nytt': (), 'skjaredata': (), 'maal': (), 'kjoks': (), 'belastning': (), 'stikk': (), 'fortegn': (), 'innstillinger': (), 'maskiner': (),
+    'nytt': (), 'skjaredata': (), 'maal': (), 'kjoks': (), 'belastning': (), 'stikk': (), 'fortegn': (), 'innstillinger': (), 'maskiner': (), 'engelsk': (),
 }
 
 
@@ -165,6 +170,7 @@ def alle():
         T.append(('emne', 'eksempel-' + m, eksempel(fil, m, v)))
     T.append(('emne', 'avspilling', avspilling))
     T += [('regn', n, enkel(n, *a)) for n, a in enkle.items()]
+    T += [('regn', 'maskiner-engelsk', enkel('maskiner', 'en')), ('regn', 'sprak', sprak)]
     T += [('step', 'step', enkel('step', 'tests/step/fasit.txt')), ('step', 'step-tomme', enkel('step', 'tests/step/fasit.txt', TOM=1)),
           ('regn', 'minnefeil', enkel('minnefeil', f'{EKS}/eksempel-quickturn.nc', 'qt', 'tests/step/kule-hull.step'))]
     T += [('privat', 'kompensering', kompensering), ('privat', 'cad', cad(False)), ('privat', 'cad-tilpasset', cad(True)), ('privat', 'tid', tid_privat)]

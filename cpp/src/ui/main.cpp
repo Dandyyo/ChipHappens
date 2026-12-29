@@ -21,6 +21,7 @@
 #include "lang.h"
 #include "png.h"
 #include "theme.h"
+#include "../engine/i18n.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -94,7 +95,7 @@ void App::frameUI() {
   frame++;
   pollSim();
   if (sheetStage == 1) sheetStage = 2;
-  else if (sheetStage == 2) { sheetStage = 0; if (sim && writeSheet(sheetPath, sheetPng)) { if (testScript.empty()) openExternal(sheetPath); msg("Oppsettarket er lagret: " + files::baseName(sheetPath)); } }
+  else if (sheetStage == 2) { sheetStage = 0; if (sim && writeSheet(sheetPath, sheetPng)) { if (testScript.empty()) openExternal(sheetPath); msg(tr("Oppsettarket er lagret: ") + files::baseName(sheetPath)); } }
   if (!gDropped.empty()) { auto d = gDropped; gDropped.clear(); openFiles(d); }
   // avspilling
   if (playing && sim) {
@@ -111,7 +112,7 @@ void App::frameUI() {
         if (stopHit(t, why)) { hit = true; break; }
       }
       setT(t, true);
-      if (hit) { stop(); msg("Stoppet: " + why, 8); }
+      if (hit) { stop(); msg(tr("Stoppet: ") + why, 8); }
       if (t >= (int)m.tl.size()) stop();
     }
   }
@@ -194,7 +195,7 @@ void App::frameUI() {
   statusBar();
   dialogs();
   if (snipReq) { ImGui::OpenPopup("snipm"); snipReq = false; ImGui::SetNextWindowPos(ed().caretScreen); }
-  if (ImGui::BeginPopup("snipm")) { ImGui::TextDisabled("Sett inn kodesnutt"); ImGui::Separator(); snipMenu(); ImGui::EndPopup(); }
+  if (ImGui::BeginPopup("snipm")) { ImGui::TextDisabled("%s", tr("Sett inn kodesnutt")); ImGui::Separator(); snipMenu(); ImGui::EndPopup(); }
   ImGui::End();
   debugger();
   toolWindow();
@@ -235,6 +236,7 @@ void App::runTest() {
     if (cmd == "open") openFiles({arg});
     else if (cmd == "shot") { gPending.push_back({arg, ImVec4(0, 0, 0, 0)}); wait = 1; return; }
     else if (cmd == "plotshot") { gPending.push_back({arg, ImVec4(gPlotMin.x, gPlotMin.y, gPlotMax.x, gPlotMax.y)}); wait = 1; return; }
+    else if (cmd == "lang") setLang(arg);
     else if (cmd == "dlg") { if (arg == "cycle") cycleDlg(); else openDlg(arg); wait = 4; return; }
     else if (cmd == "meas") { measMode(std::atoi(arg.c_str())); wait = 2; return; }
     else if (cmd == "click") { char ax[8] = ""; double a = 0, b = 0; if (std::sscanf(arg.c_str(), "%7s %lf %lf", ax, &a, &b) == 3) plot.clickAt(ax, a, b); wait = 3; return; }
@@ -391,6 +393,16 @@ static bool onScreen(int x, int y, int w) {
   return false;
 }
 
+// Norsk når systemet er på norsk, ellers engelsk
+static std::string systemLang() {
+#ifdef _WIN32
+  return PRIMARYLANGID(GetUserDefaultUILanguage()) == LANG_NORWEGIAN ? "nb" : "en";
+#else
+  for (const char* k : {"LC_ALL", "LC_MESSAGES", "LANG"}) if (const char* v = std::getenv(k); v && *v) { const std::string l = lower(v).substr(0, 2); return l == "nb" || l == "nn" || l == "no" ? "nb" : "en"; }
+  return "en";
+#endif
+}
+
 int main(int argc, char** argv) {
   std::vector<std::string> args;
 #ifdef _WIN32
@@ -420,15 +432,17 @@ int main(int argc, char** argv) {
   App app;
   gApp = &app;
   app.cfgDir = files::configDir();
+  lang::english((const char*)en_json);
+  bool test = std::find(args.begin(), args.end(), "--test") != args.end();
+  if (!test) setLanguage(app.O, systemLang());  // første start. Er det lagret innstillinger, bestemmer de
   app.loadSettings();
   glfwWindowHint(GLFW_MAXIMIZED, app.O.winMax ? GLFW_TRUE : GLFW_FALSE);
-  bool test = std::find(args.begin(), args.end(), "--test") != args.end();
   if (test) { app.O.winW = 1500; app.O.winH = 920; }
   GLFWwindow* win = glfwCreateWindow(app.O.winW, app.O.winH, "ChipHappens", nullptr, nullptr);
   if (!win) {
-    std::fprintf(stderr, "Kunne ikke lage OpenGL 3.3-vindu\n");
+    std::fprintf(stderr, "%s\n", tr("ChipHappens trenger OpenGL 3.3. Oppdater grafikkdriveren."));
 #ifdef _WIN32
-    MessageBoxW(nullptr, L"ChipHappens trenger OpenGL 3.3. Oppdater grafikkdriveren.", L"ChipHappens", MB_ICONERROR);
+    MessageBoxW(nullptr, i18n::en ? L"ChipHappens needs OpenGL 3.3. Update the graphics driver." : L"ChipHappens trenger OpenGL 3.3. Oppdater grafikkdriveren.", L"ChipHappens", MB_ICONERROR);
 #endif
     return 1;
   }

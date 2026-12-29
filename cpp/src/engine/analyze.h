@@ -54,6 +54,7 @@ struct Values { std::vector<std::string> lines; int n = 0, skip = 0; };
 Values values(const std::vector<std::string>& ls, char L, char op, double val, bool calc, int from, int to);
 }  // namespace ops
 
+std::string subText(const Item& i);     // Item::sub slik den vises. Selve sub er på norsk på alle språk, for den er nøkkel til verktøyene
 std::string varInfo(const VK& n);  // beskrivelse av variabel
 
 }  // namespace nc

@@ -8,6 +8,7 @@
 #include "imgui_internal.h"
 #include "syntax.h"
 #include "theme.h"
+#include "../engine/i18n.h"
 
 /* ---------- UTF-8-hjelp ---------- */
 int cellOf(const std::string& s, int b) {
@@ -389,7 +390,7 @@ void EditorView::draw(const char* label, ImVec2 size) {
     if (foldW > 0 && doc->folded.count(l)) {  // sammenbrettet: vis antall linjer
       const TextDoc::Fold* f = doc->foldAt(l);
       if (f) {
-        std::string t = " \xE2\x80\xA6 " + std::to_string(f->b - f->a) + " linjer ";
+        std::string t = " \xE2\x80\xA6 " + std::to_string(f->b - f->a) + tr(" linjer ");
         float x = org.x + (cellOf(s, (int)s.size()) + 1) * charW;
         ImVec2 tsz = ImGui::CalcTextSize(t.c_str());
         dl->AddRectFilled(ImVec2(x, y + 2), ImVec2(x + tsz.x, y + lh - 2), TH.curLine, 4);

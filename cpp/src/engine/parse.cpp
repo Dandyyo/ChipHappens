@@ -1,4 +1,5 @@
 #include "parse.h"
+#include "i18n.h"
 
 #include <algorithm>
 #include <cstring>
@@ -30,7 +31,7 @@ Strip strip(const std::string& text) {
     if (c == '(') {
       int e = cmEnd(text, i);
       if (e < 0) {
-        if (!r.bad) { r.bad = true; r.badE = {i, n, "Kommentaren mangler avsluttende )"}; }
+        if (!r.bad) { r.bad = true; r.badE = {i, n, tr("Kommentaren mangler avsluttende )")}; }
         r.cm.push_back({i, n, text.substr(i + 1)});
         r.code.append(n - i, ' ');
         break;
@@ -45,7 +46,7 @@ Strip strip(const std::string& text) {
       r.code.append(n - i, ' ');
       break;
     }
-    if (c == ')' && !r.bad) { r.bad = true; r.badE = {i, i + 1, "Uventet ) uten ("}; }
+    if (c == ')' && !r.bad) { r.bad = true; r.badE = {i, i + 1, tr("Uventet ) uten (")}; }
     r.code += c;
     i++;
   }
@@ -73,7 +74,7 @@ struct P {
   int at() const { return at(i); }
   bool eat(const char* t) { if (startsWith(s, t, i)) { i += (int)std::strlen(t); return true; } return false; }
   void need(const char* t) {
-    if (!eat(t)) fail(std::string("Forventet «") + t + "»" + (i < (int)s.size() ? std::string(", fant «") + s[i] + "»" : std::string(" før linjeslutt")));
+    if (!eat(t)) fail(std::string(tr("Forventet «")) + t + tr("»") + (i < (int)s.size() ? std::string(tr(", fant «")) + s[i] + tr("»") : std::string(tr(" før linjeslutt"))));
   }
   // ^(\d+\.?\d*|\.\d+)
   bool num(std::string& out) {
@@ -89,7 +90,7 @@ struct P {
     i = k;
     return true;
   }
-  int node(Node n) { if (b.nodes.size() > 5000) fail("Uttrykket er for langt"); b.nodes.push_back(n); return (int)b.nodes.size() - 1; }
+  int node(Node n) { if (b.nodes.size() > 5000) fail(tr("Uttrykket er for langt")); b.nodes.push_back(n); return (int)b.nodes.size() - 1; }
   int addRef(Ref r) { b.rf.push_back(std::move(r)); return (int)b.rf.size() - 1; }
   static bool nameCh(char c) { return isUp(c) || isDig(c) || c == '_'; }
   // Etter '#'
@@ -132,7 +133,7 @@ struct P {
     if (c == '[') { ind = true; i++; int e = expr(); need("]"); Ref r; r.kind = 3; r.sub = e; return addRef(r); }
     int k = i;
     while (k < (int)s.size() && k - i < 12 && isDig(s[k])) k++;
-    if (k == i) fail("Mangler variabelnummer etter #");
+    if (k == i) fail(tr("Mangler variabelnummer etter #"));
     long long n = toLL(s.substr(i, k - i));
     i = k;
     b.refs.push_back({VK{false, n, ""}, at(s0), at(i - 1) + 1, write});
@@ -140,7 +141,7 @@ struct P {
   }
   int depth = 0;  // uttrykk inni uttrykk. Uten en grense kan en ødelagt fil bruke opp stakken
   int prim() {
-    if (depth >= 100) fail("For mange klammer inni hverandre");
+    if (depth >= 100) fail(tr("For mange klammer inni hverandre"));
     struct D { int& d; explicit D(int& x) : d(x) { d++; } ~D() { d--; } } g(depth);
     return prim0();
   }
@@ -159,15 +160,15 @@ struct P {
       if (eat(",")) bb = expr();
       need("]");
       if (f == F_ATAN && bb < 0 && startsWith(s, "/[", i)) { i += 2; bb = expr(); need("]"); }
-      if (f == F_POW && bb < 0) fail("POW trenger to verdier: POW[a,b]");
+      if (f == F_POW && bb < 0) fail(tr("POW trenger to verdier: POW[a,b]"));
       Node n{Op::Func}; n.fn = (uint8_t)f; n.a = a; n.b = bb;
       return node(n);
     }
     int k = i;
     while (k < (int)s.size() && isUp(s[k])) k++;
-    if (k - i >= 2) fail("Ukjent funksjon «" + s.substr(i, k - i) + "»");
-    if (i < (int)s.size()) fail(std::string("Uventet tegn «") + s[i] + "» i uttrykk");
-    fail("Uttrykket er ikke fullført");
+    if (k - i >= 2) fail(tr("Ukjent funksjon «") + s.substr(i, k - i) + tr("»"));
+    if (i < (int)s.size()) fail(std::string(tr("Uventet tegn «")) + s[i] + tr("» i uttrykk"));
+    fail(tr("Uttrykket er ikke fullført"));
   }
   int mul() {
     int a = prim();
@@ -238,7 +239,7 @@ std::shared_ptr<Block> parse0(const std::string& text) {
   auto one = [&](int s0) {
     if (p.eat("#")) {
       int r = p.ref(true);
-      if (!p.eat("=")) fail("Forventet = etter variabelen");
+      if (!p.eat("=")) fail(tr("Forventet = etter variabelen"));
       int e = p.expr();
       cur->asg.push_back({r, e});
       p.eat(",");
@@ -246,7 +247,7 @@ std::shared_ptr<Block> parse0(const std::string& text) {
     }
     if (p.eat("GOTO")) {
       Word w;
-      if (!p.val(w)) fail("GOTO mangler N-nummer");
+      if (!p.val(w)) fail(tr("GOTO mangler N-nummer"));
       cur->go.has = true; cur->go.f = w.f; cur->go.sg = w.sg; cur->go.v = w.v;
       b.gotoAt[0] = p.at(s0); b.gotoAt[1] = p.at(p.i - 1) + 1;
       return;
@@ -255,7 +256,7 @@ std::shared_ptr<Block> parse0(const std::string& text) {
       if (!startsWith(p.s, io, p.i)) continue;
       int a = p.at();
       auto z = st.code.rfind(']');
-      if (z == std::string::npos || (int)z < a) fail(std::string(io, 5) + " mangler ]");
+      if (z == std::string::npos || (int)z < a) fail(std::string(io, 5) + tr(" mangler ]"));
       std::string t = text.substr(a + 5, z + 1 - (a + 5));
       // fjern innledende \s*[ og avsluttende ]
       size_t k = 0;
@@ -296,7 +297,7 @@ std::shared_ptr<Block> parse0(const std::string& text) {
     if (c == '/') { p.i++; return; }
     if (!isUp(c)) {
       errAt = p.at();
-      fail(c == ']' ? "Uventet ] uten [" : c == '=' ? "Uventet = (bruk #nr=verdi)" : std::string("Uventet tegn «") + (c ? std::string(1, c) : std::string(",")) + "»");
+      fail(c == ']' ? tr("Uventet ] uten [") : c == '=' ? tr("Uventet = (bruk #nr=verdi)") : std::string(tr("Uventet tegn «")) + (c ? std::string(1, c) : std::string(",")) + tr("»"));
     }
     p.i++;
     Word w;
@@ -312,7 +313,7 @@ std::shared_ptr<Block> parse0(const std::string& text) {
     if (!ok) {
       std::string wd = run(s0);
       errAt = p.at(s0);
-      fail(wd.size() > 1 ? "Ukjent ord «" + wd + "»" : std::string("Adressen ") + L + " mangler verdi");
+      fail(wd.size() > 1 ? tr("Ukjent ord «") + wd + tr("»") : std::string(tr("Adressen ")) + L + tr(" mangler verdi"));
     }
     w.L = L; w.comma = comma; w.s = p.at(s0); w.e = p.at(p.i - 1) + 1;
     cur->words.push_back(w);
@@ -325,7 +326,7 @@ std::shared_ptr<Block> parse0(const std::string& text) {
         note(e);
         p.i = std::max(p.i, s0 + 1);
         std::string w = run(s0);
-        if (w.size() > 1 && startsWith(b.errs.back().msg, "Ukjent ord")) p.i = std::max(p.i, s0 + (int)w.size());
+        if (w.size() > 1 && startsWith(b.errs.back().msg, tr("Ukjent ord"))) p.i = std::max(p.i, s0 + (int)w.size());
         while (p.i < (int)p.s.size() && !(isUp(p.s[p.i]) || p.s[p.i] == '#')) p.i++;
       }
     }
@@ -391,9 +392,9 @@ std::shared_ptr<Block> parse0(const std::string& text) {
             cur = &b.st;
           }
         }
-        if (!b.ifb && b.st.asg.empty() && b.st.words.empty() && !b.st.go.has) fail("THEN mangler en setning");
+        if (!b.ifb && b.st.asg.empty() && b.st.words.empty() && !b.st.go.has) fail(tr("THEN mangler en setning"));
       } else if (startsWith(p.s, "GOTO", p.i)) stmt(false);
-      else fail("IF [..] må følges av GOTO eller THEN");
+      else fail(tr("IF [..] må følges av GOTO eller THEN"));
     } else if (startsWith(p.s, "ELSE", p.i)) {
       p.i += 4; b.isElse = true;
       if (p.i < (int)p.s.size()) { b.elseIn = true; stmt(false); }
@@ -405,12 +406,12 @@ std::shared_ptr<Block> parse0(const std::string& text) {
       p.need("]");
       p.need("DO");
       std::string n;
-      if (!p.num(n)) fail("DO mangler nummer");
+      if (!p.num(n)) fail(tr("DO mangler nummer"));
       b.doN = dll(std::strtod(n.c_str(), nullptr));
-      if (p.i < (int)p.s.size()) fail("Uventet kode etter DO");
+      if (p.i < (int)p.s.size()) fail(tr("Uventet kode etter DO"));
     } else if (p.eat("DO")) {
       std::string n;
-      if (!p.num(n)) fail("DO mangler nummer");
+      if (!p.num(n)) fail(tr("DO mangler nummer"));
       b.doN = dll(std::strtod(n.c_str(), nullptr));
       Node t{Op::True};
       b.whileE = p.node(t);
@@ -464,10 +465,10 @@ double Block::eval(int ni, Ctx& x) const {
     case Op::Var: return x.get(evalRef(n.ref, x));
     case Op::Neg: return -N0(eval(n.a, x));
     case Op::Mul: return N0(eval(n.a, x)) * N0(eval(n.b, x));
-    case Op::Div: { double a = N0(eval(n.a, x)), b = N0(eval(n.b, x)); if (b == 0) fail("Divisjon med null"); return a / b; }
+    case Op::Div: { double a = N0(eval(n.a, x)), b = N0(eval(n.b, x)); if (b == 0) fail(tr("Divisjon med null")); return a / b; }
     case Op::Add: return N0(eval(n.a, x)) + N0(eval(n.b, x));
     case Op::Sub: return N0(eval(n.a, x)) - N0(eval(n.b, x));
-    case Op::Mod: { double a = N0(eval(n.a, x)), b = N0(eval(n.b, x)); if (b == 0) fail("MOD med null"); return std::fmod(a, b); }
+    case Op::Mod: { double a = N0(eval(n.a, x)), b = N0(eval(n.b, x)); if (b == 0) fail(tr("MOD med null")); return std::fmod(a, b); }
     case Op::And: return double((int32_t)dll(N0(eval(n.a, x))) & (int32_t)dll(N0(eval(n.b, x))));
     case Op::Or: return double((int32_t)dll(N0(eval(n.a, x))) | (int32_t)dll(N0(eval(n.b, x))));
     case Op::Xor: return double((int32_t)dll(N0(eval(n.a, x))) ^ (int32_t)dll(N0(eval(n.b, x))));
@@ -485,24 +486,24 @@ double Block::eval(int ni, Ctx& x) const {
       switch (n.fn) {
         case F_SIN: r = std::sin(v * D2R); break;
         case F_COS: r = std::cos(v * D2R); break;
-        case F_TAN: if (std::fabs(std::cos(v * D2R)) < 1e-12) fail("TAN er udefinert ved " + fmt(v) + "°"); r = std::tan(v * D2R); break;
-        case F_ASIN: if (std::fabs(v) > 1 + 1e-9) fail("ASIN utenfor −1…1"); r = std::asin(std::max(-1.0, std::min(1.0, v))) * R2D; break;
-        case F_ACOS: if (std::fabs(v) > 1 + 1e-9) fail("ACOS utenfor −1…1"); r = std::acos(std::max(-1.0, std::min(1.0, v))) * R2D; break;
+        case F_TAN: if (std::fabs(std::cos(v * D2R)) < 1e-12) fail(tr("TAN er udefinert ved ") + fmt(v) + "°"); r = std::tan(v * D2R); break;
+        case F_ASIN: if (std::fabs(v) > 1 + 1e-9) fail(tr("ASIN utenfor −1…1")); r = std::asin(std::max(-1.0, std::min(1.0, v))) * R2D; break;
+        case F_ACOS: if (std::fabs(v) > 1 + 1e-9) fail(tr("ACOS utenfor −1…1")); r = std::acos(std::max(-1.0, std::min(1.0, v))) * R2D; break;
         case F_ATAN:
           if (n.b >= 0) { r = std::atan2(v, N0(eval(n.b, x))) * R2D; if (r < 0) r += 360; }
           else r = std::atan(v) * R2D;
           break;
-        case F_SQRT: case F_SQR: if (v < -1e-9) fail("SQRT av negativt tall"); r = std::sqrt(std::max(0.0, v)); break;
+        case F_SQRT: case F_SQR: if (v < -1e-9) fail(tr("SQRT av negativt tall")); r = std::sqrt(std::max(0.0, v)); break;
         case F_ABS: r = std::fabs(v); break;
         case F_ROUND: case F_RND: r = sgn(v) * jsRound(std::fabs(v)); break;
         case F_FIX: r = std::trunc(toFixed9(v)); break;
         case F_FUP: { double w = toFixed9(v); r = sgn(w) * std::ceil(std::fabs(w)); break; }
-        case F_LN: if (v <= 0) fail("LN av tall ≤ 0"); r = std::log(v); break;
+        case F_LN: if (v <= 0) fail(tr("LN av tall ≤ 0")); r = std::log(v); break;
         case F_EXP: r = std::exp(v); break;
         case F_POW: r = std::pow(v, N0(eval(n.b, x))); break;
         case F_BIN: r = bcd2bin(dll(std::trunc(v))); break;
         case F_BCD: r = bin2bcd(dll(std::trunc(v))); break;
-        case F_PRM: x.warn("PRM leser maskinparametere – simulatoren bruker 0"); r = 0; break;
+        case F_PRM: x.warn(tr("PRM leser maskinparametere – simulatoren bruker 0")); r = 0; break;
         default: r = v;
       }
       return std::fabs(r) < 1e-14 ? 0 : r;
