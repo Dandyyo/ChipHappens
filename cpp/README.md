@@ -1,7 +1,21 @@
-# ChipHappens 2.7 (C++)
+# ChipHappens 2.8 (C++)
 
 NC-editor for Mazak Integrex (SmoothAi), DMG Mori NTX, Fanuc dreiebenk med C/Y og Mazak QuickTurn med C/Y og bakdokke.
 Skrevet i C++17 med Dear ImGui, GLFW og OpenGL 3.3. Samme kode for Windows og Linux.
+
+## Nytt i 2.8.0
+
+- **Måling** i plottet og på emnet: avstand, diameter, vinkel og dybde. Pekeren fester seg til hjørner og kanter. (Plott > Mål)
+- **Klikk på en flate** på emnet, og markøren går til linjen som laget den.
+- **Kjoks og bakker**, av eller på: 8", 10", 12" og 15" med harde eller myke bakker, på begge spindler. Verktøy og holder kontrolleres mot dem. Målene er typiske og kan endres. Fresehodet og revolveren er ikke med i kontrollen.
+- **Belastning på verktøyet:** sponlykkelse, spontverrsnitt, avvirkning, sidesteg og dybde langs programmet, med liste over topper. Matingen endres ikke. (Verktøy og tid > Belastning)
+- **Kalkulator** for turtall, mating, sponlykkelse, mating for Ra, sidesteg for Ra med radiefres, avvirkning og effekt. Kan hente tall fra blokken ved markøren.
+- **Flere kontroller:** spindel feil vei for verktøyet, G96 uten turtallsgrense, S over maks, og H eller D som ikke passer til T.
+- **Endegrenser** for hver akse, som slås av og på hver for seg. Også Z, B og C.
+- **`,C` og `,R`** for fas og radius i hjørner.
+- **Endre kode:** flytt, speil, roter og skaler, bytt eller fjern adresser, R til I/J/K og tilbake, G90 til G91 og tilbake.
+- **Feilmerker på avspillingslinjen**, bokmerker, minikart og søk i alle åpne filer.
+- **Oppslag** er ryddet: Integrex-kategoriene er samlet, og alt er lukket fra start.
 
 ## Nytt i 2.7.0
 
@@ -100,9 +114,9 @@ Ideene er hentet fra OpenMill (MIT/Apache-2.0) og BlenderCAM/Fabex (GPL-3.0). Al
 - Overføring via mappe: maskinmapper på nettverk eller minnepinne, med navn etter O-nummer, filtype, linjeslutt (CRLF/LF) og tegnsett. Fanen «Maskiner» i sidepanelet viser filene i mappene og åpner dem med ett klikk.
 
 ## Kjøre
-- **Windows:** `ChipHappens-2.7.0-Windows.exe` er én fil uten installasjon. Krever OpenGL 3.3 (alle skjermkort fra de siste ti årene).
-- **Linux:** `ChipHappens-2.7.0-Linux.AppImage` (gjør den kjørbar). Kjører på distribusjoner med glibc 2.27 eller nyere (Ubuntu 18.04+, Debian 10+).
-  AppImage trenger libfuse2. Uten den: `./ChipHappens-2.7.0-Linux.AppImage --appimage-extract-and-run`, eller bruk `chiphappens` fra kildekoden.
+- **Windows:** `ChipHappens-2.8.0-Windows.exe` er én fil uten installasjon. Krever OpenGL 3.3 (alle skjermkort fra de siste ti årene).
+- **Linux:** `ChipHappens-2.8.0-Linux.AppImage` (gjør den kjørbar). Kjører på distribusjoner med glibc 2.27 eller nyere (Ubuntu 18.04+, Debian 10+).
+  AppImage trenger libfuse2. Uten den: `./ChipHappens-2.8.0-Linux.AppImage --appimage-extract-and-run`, eller bruk `chiphappens` fra kildekoden.
 - Fildialogene på Linux bruker zenity eller kdialog, som følger med vanlige skrivebord.
 
 Innstillinger og økt lagres i `%APPDATA%\ChipHappens` (Windows) eller `~/.config/chiphappens` (Linux), alltid med trygg lagring (midlertidig fil som byttes inn).

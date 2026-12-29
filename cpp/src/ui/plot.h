@@ -8,6 +8,7 @@
 
 #include "../engine/machine.h"
 #include "cutsim.h"
+#include "measure.h"
 #include "model.h"
 #include "solid.h"
 #include "toolmesh.h"
@@ -20,8 +21,9 @@ struct Stock {  // emne: sylinder langs Z eller blokk
   double x0 = 0, x1 = 0, y0 = 0, y1 = 0, z0 = 0, z1 = 0;
   // andre spindel: Z0 der ligger subL bak Z0 på hovedspindelen
   bool sub = true; double subL = 0, subC = 0; bool subMir = false;
+  Chuck ch[2]; bool chSet = false;  // oppspenning: hovedspindel og andre spindel
 };
-struct PlotLim { bool x = false, y = false, m = false; double x0, x1, y0, y1; double xs = 2; double hm[3] = {0, 0, 0}; };
+struct PlotLim { bool x = false, y = false, m = false; double x0, x1, y0, y1; bool z = false; double z0 = 0, z1 = 0; double xs = 2; double hm[3] = {0, 0, 0}; };
 
 class Plot {
  public:
@@ -63,6 +65,18 @@ class Plot {
   int solidPos = -1;                    // posisjonen nettet gjelder for
   std::optional<PlotLim> lim;
   std::function<void(int step)> onPick;
+  // måling og klikk på emnet. Punktene er i programmets koordinater på spindelen som vises.
+  int meas = 0;                 // 0 av, 1 avstand, 2 diameter, 3 vinkel, 4 dybde
+  int measN = 0;                // antall punkter som er valgt
+  bool measPath = true;         // fest også til banen
+  struct Click { SurfPick p; SurfPick main; int sp = 1; std::shared_ptr<const Solid> s; int pos = 0; };  // main: i hovedspindelens koordinater
+  std::function<void(const Click& c)> onSurface, onMeasure;
+  struct MeasDraw { std::vector<D3> pts, ring; std::vector<std::array<D3, 2>> lines; std::string label; D3 at{}; int sp = 0; } measDraw;
+  void clickAt(const std::string& ax, double a, double b);  // klikk på et punkt i en visning (prøver)
+  bool clickBusy() const { return pend.on; }
+  int solidSp() const;
+  D3 fromMain(const D3& p, int sp, bool dir = false) const;
+  D3 intoMain(const D3& p, int sp, bool dir = false) const;
   std::function<void(const std::string& txt)> onHover;
   bool glOk = false;
   std::string glInfo;
@@ -103,7 +117,13 @@ class Plot {
   std::shared_ptr<const StlModel> model; ModelRef modelRef;
   void pushJob();
   void drawSolid(View& v);
-  int solidSp() const;
+  std::shared_ptr<const Solid> snapshot();  // emnet slik det vises, tomt til det er klart
+  Click pickAt(const View& v, ImVec2 mp, const std::shared_ptr<const Solid>& s, double snapPx, double pathPx) const;
+  int pathAt(const View& v, ImVec2 mp, double px, D3& p, D3& dir, bool verts) const;
+  struct Pend { bool on = false; int view = 0; ImVec2 mp; double at = 0; } pend;
+  Click hov; int hovView = -1; ImVec2 hovMp{-1, -1}; float hovKey[6] = {}; const void* hovSnap = nullptr;
+  void drawMeas(View& v, ImDrawList* dl, ImVec2 o, int i);
+  void click(int i, ImVec2 mp); void runClick(); void hoverMeas(int i, ImVec2 mp, bool on); double snapFor(const View& v) const;
   // verktøyet i 3D
   unsigned tProg = 0, tVao = 0, tVbo = 0;
   std::string toolKeyGl; int tCount = 0, tGl = 0; double tReach = 0;
@@ -112,6 +132,8 @@ class Plot {
   void prepTool();
   void opRange(int& a, int& b) const;
   void drawTool3D(View& v, bool holder);
+  unsigned fVao[2] = {}, fVbo[2] = {}; int fCount[2] = {}; double fReach = 0; const void* fKey = nullptr;
+  void prepFixture(); void drawFixture(View& v);
   float tA[4][3] = {}; int tHit = 0;
   void drawLim(View& v, ImDrawList* dl, ImVec2 o);
   bool pass(const nc::Step& s) const;

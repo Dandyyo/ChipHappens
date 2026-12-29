@@ -121,6 +121,9 @@ void App::frameUI() {
     bool c = io.KeyCtrl || io.KeySuper, s = io.KeyShift;
     auto P = [](ImGuiKey k) { return ImGui::IsKeyPressed(k, false); };
     if (c && P(ImGuiKey_O)) openDialog();
+    else if (c && s && P(ImGuiKey_F)) { allFind = true; allFocus = true; if (ed().hasSel() && ed().selText().find('\n') == std::string::npos) allQ = ed().selText(); }
+    else if (c && P(ImGuiKey_B)) toggleMark();
+    else if (P(ImGuiKey_F8)) hopMark(s ? -1 : 1);
     else if (c && P(ImGuiKey_S)) save(cur(), s);
     else if (c && P(ImGuiKey_F)) { if (findOn && !ImGui::IsAnyItemActive()) findClose(); else findOpen(); }
     else if (c && P(ImGuiKey_H)) findOpen();
@@ -196,6 +199,11 @@ void App::frameUI() {
   debugger();
   toolWindow();
   modelWindow();
+  searchWindow();
+  calcWindow();
+  loadWindow();
+  chuckWindow();
+  measWindow();
   if (!testScript.empty()) runTest();
 }
 
@@ -224,6 +232,19 @@ void App::runTest() {
     else if (cmd == "shot") { gPending.push_back({arg, ImVec4(0, 0, 0, 0)}); wait = 1; return; }
     else if (cmd == "plotshot") { gPending.push_back({arg, ImVec4(gPlotMin.x, gPlotMin.y, gPlotMax.x, gPlotMax.y)}); wait = 1; return; }
     else if (cmd == "dlg") { if (arg == "cycle") cycleDlg(); else openDlg(arg); wait = 4; return; }
+    else if (cmd == "meas") { measMode(std::atoi(arg.c_str())); wait = 2; return; }
+    else if (cmd == "click") { char ax[8] = ""; double a = 0, b = 0; if (std::sscanf(arg.c_str(), "%7s %lf %lf", ax, &a, &b) == 3) plot.clickAt(ax, a, b); wait = 3; return; }
+    else if (cmd == "measis") { bool ok = !measOut.empty() && measOut[0].find(arg) != std::string::npos; std::fprintf(stderr, "%s måling: %s\n", ok ? "OK" : "AVVIK", measOut.empty() ? "ingen" : measOut[0].c_str()); }
+    else if (cmd == "lineis") { const int l = surfLast >= 0 && sim ? sim->m->steps[(size_t)surfLast].line + 1 : surfLast; std::fprintf(stderr, "%s flaten: linje %d, markøren på %d\n", l == std::atoi(arg.c_str()) && (l < 0 || ed().cur.line + 1 == l) ? "OK" : "AVVIK", l, ed().cur.line + 1); }
+    else if (cmd == "chuck") {  // spindel størrelse bakke [z], 0 = av
+      int k = 1, sz = 12, jw = 0; double z = NIL; const int q = std::sscanf(arg.c_str(), "%d %d %d %lf", &k, &sz, &jw, &z);
+      if (q >= 2 && cur()->stock) { auto& c = cur()->stock->ch[k == 2]; cur()->stock->chSet = true; c.on = sz > 0; if (sz > 0) { c.setSize(sz); c.setJaw(jw); c.z = q == 4 ? z : NIL; } cutUpdate(); }
+    }
+    else if (cmd == "load") { loadWin = true; int v = 0, want = -1; double f = 0; if (std::sscanf(arg.c_str(), "%d %lf %d", &v, &f, &want) >= 2 && v >= 0 && v < LOAD_N) { O.loadVal = v; O.loadF = f; loadPeaksUpdate(); } int c = 0; for (auto& q : cutL) c += q.in; std::fprintf(stderr, "belastning: %d topper, %d steg i inngrep\n", (int)loadPk.size(), c); if (want >= 0 && want != (int)loadPk.size()) std::fprintf(stderr, "AVVIK: ventet %d topper\n", want); }
+    else if (cmd == "chuckwin") chuckWin = arg != "0";
+    else if (cmd == "fixhits") { int n = solidRun ? (int)solidRun->fixHits.size() : -1, e = solidRun ? (int)solidRun->fixEst.size() : -1, w = -1; if (!arg.empty()) w = std::atoi(arg.c_str()); for (auto& p : fixProbs) std::fprintf(stderr, "  linje %d %s\n", p.line + 1, p.msg.c_str()); std::fprintf(stderr, "%s kjoks: %d treff, %d med anslåtte mål, front %.2f, spenn %.2f\n", w < 0 || w == n ? "OK" : "AVVIK", n, e, solidRun ? solidRun->fix[0].zf : 0, solidRun ? solidRun->fix[0].rg * 2 : 0); }
+    else if (cmd == "calcwin") { calcTab(std::atoi(arg.c_str())); }
+    else if (cmd == "calcfetch") { calcWin = true; calcFetch(); }
     else if (cmd == "close") { dlg.clear(); ImGui::CloseCurrentPopup(); wait = 2; return; }
     else if (cmd == "split") setSplit(arg == "1");
     else if (cmd == "cmp") { if (arg == "1") startCmp(); else endCmp(); }
@@ -236,7 +257,7 @@ void App::runTest() {
     else if (cmd == "pos") setT(std::atoi(arg.c_str()), true);
     else if (cmd == "find") { findOpen(); findQ = arg; findGo(1); }
     else if (cmd == "nofind") findClose();
-    else if (cmd == "lim") { auto p = splitLines(arg); LimSet L; std::vector<std::string> v; std::string c; for (char ch : arg + " ") { if (ch == ' ') { v.push_back(c); c.clear(); } else c += ch; } if (v.size() >= 4) { L.x0 = v[0] == "-" ? "" : v[0]; L.x1 = v[1] == "-" ? "" : v[1]; L.y0 = v[2] == "-" ? "" : v[2]; L.y1 = v[3] == "-" ? "" : v[3]; } O.lim[cur()->ctl] = L; refresh(); }
+    else if (cmd == "lim") { auto p = splitLines(arg); LimSet L; std::vector<std::string> v; std::string c; for (char ch : arg + " ") { if (ch == ' ') { v.push_back(c); c.clear(); } else c += ch; } for (int q = 0; q < 5 && q * 2 + 1 < (int)v.size(); q++) { *L.lo(q) = v[(size_t)q * 2] == "-" ? "" : v[(size_t)q * 2]; *L.hi(q) = v[(size_t)q * 2 + 1] == "-" ? "" : v[(size_t)q * 2 + 1]; } O.lim[cur()->ctl] = L; refresh(); }
     else if (cmd == "nolim") { O.lim.erase(cur()->ctl); refresh(); }
     else if (cmd == "stock") { Stock k; k.cyl = true; k.d = 120; k.l = 80; k.z = 1; double a = 0, b = 0, c = 0; if (std::sscanf(arg.c_str(), "%lf %lf %lf", &a, &b, &c) == 3) { k.d = a; k.l = b; k.z = c; } cur()->stock = k; plotExtra(); plot.fit(); }
     else if (cmd == "type") { ed().focused = true; ed().insert(arg); changed(cur()); }
@@ -302,6 +323,11 @@ void App::runTest() {
     else if (cmd == "comp") { O.showComp = arg != "0"; cutUpdate(); size_t n = 0; for (auto& c : plot.comp) n += c.st.size(); std::fprintf(stderr, "kompensert bane: %zu deler, %zu punkter\n", plot.comp.size(), n); }
     else if (cmd == "snip") { snipReq = true; }
     else if (cmd == "tools") { for (auto& t : tinfo) std::fprintf(stderr, "  %s r=%.3f type=%d %s [%s]\n", t.name.c_str(), t.geo.r, t.geo.kind, t.geo.src.c_str(), t.text.c_str()); }
+    else if (cmd == "mark") { ed().setCursor({std::atoi(arg.c_str()) - 1, 0}); toggleMark(); }
+    else if (cmd == "hopmark") { hopMark(std::atoi(arg.c_str())); std::fprintf(stderr, "bokmerke: linje %d av %zu\n", ed().cur.line + 1, cur()->text.marks.size()); }
+    else if (cmd == "searchall") { allFind = true; allQ = arg; searchAll(); std::fprintf(stderr, "søk i alle: %zu treff\n", allHits.size()); }
+    else if (cmd == "posmarks") { posMarksUpdate(); int e = 0; for (auto& q : posMarks) e += q.sev == 0; std::fprintf(stderr, "feilmerker: %zu, %d feil\n", posMarks.size(), e); }
+    else if (cmd == "probhas") { bool f = false; for (auto& p : allProbs()) f = f || p.msg.find(arg) != std::string::npos; std::fprintf(stderr, "%s kontroll: %s\n", f ? "OK" : "AVVIK", arg.c_str()); }
     else if (cmd == "quit") { quit = true; return; }
     wait = 3;
     return;

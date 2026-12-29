@@ -39,6 +39,10 @@ Skriptet GUI: `build/chiphappens --test skript.txt`. Kommandoene står i `src/ui
 - `src/ui/solid.*` – program til former som tas bort (`Runner`), dreieplatens stilling, holdere, treff, `guessStock`, `fitGroove`.
 - `src/ui/tools.*` – verktøy fra kommentarer, katalog, profiler og kropp. `refineTool` leser hele kommentarblokken.
 - `src/ui/cutsim.*` – G41/G42. `model.*` – CAD-modell, avvik og tilpasning. `toolmesh.*` – 3D-verktøy. `plot.*` – OpenGL.
+- `src/engine/xform.*` – endring av kode (flytt, speil, roter, skaler, R til I/J/K, G90/G91). Nye regler i motoren som JS-versjonen ikke har, står bak `!opt.legacyTime`.
+- `src/ui/checks.*` – spindelretning mot verktøy. `calc.h` – formlene i kalkulatoren. `measure.*` – måling og flate til linje.
+- `src/ui/fixture.*` – kjoks og bakker (`placeChuck`), treff i `Runner`. Anslåtte holdermål gir merknad (`fixEst`), ikke feil (`fixHits`).
+- `src/ui/loads.*` – belastning per steg ut fra fjernet volum og `SolidRun::cut` (så langt av steget som skar). `Prim::s0/s1/dir` sier hvor på steget en form ligger. Uten dem blir sidesteget for lite når steget starter i luft.
 - `src/ui/step.*` – STEP-leser uten bibliotek: teksten tolkes ved behov, hver kant deles i punkter én gang, og hver flate trianguleres i (u, v) med `cdt.*` (heltall, eksakt). Avvik høyst 0,005 mm. `NC_STEP_LOGG=1` skriver flater som ikke kunne leses.
 - `src/ui/background.h` – alle bakgrunnstråder går gjennom `bg::start`/`bg::each`/`bg::parallel`, som fanger unntak (tomt minne) i stedet for å la dem stoppe programmet. Bruk aldri `std::thread` direkte til nytt arbeid. `bgfail`/`bgcheck` i skriptet GUI prøver feilene.
 - `src/ui/app_*.cpp` – vinduer, bånd og innstillinger.
@@ -54,6 +58,8 @@ Skriptet GUI: `build/chiphappens --test skript.txt`. Kommandoene står i `src/ui
 - Fres uten oppgitt skjærlengde regnes å skjære i hele utstikket.
 - Treff med anslåtte holdermål er merknader, ikke feil.
 - STEP: løse flater ved siden av et legeme er måleplan og hjelpegeometri og tas ikke med. Noen systemer (OpenCASCADE) skriver kantløkkene baklengs på enkelte torusflater; `findTurned` retter det ut fra naboflatene.
+- Programindeksen i motoren huskes per `Doc` id og `ver`: tester må gi hver `Doc` sin egen `ver`.
+- `Step.dt` er i minutter.
 - Zig slår av grensesjekkene i libc++ på to steder (`_LIBCPP_HARDENING_MODE` og `_LIBCPP_ASSERTION_SEMANTIC_DEFAULT`); begge må settes. `nccli --grensetest` skal krasje, og byggeskriptene kontrollerer det.
 
 ## Fasit
@@ -66,4 +72,6 @@ Skriptet GUI: `build/chiphappens --test skript.txt`. Kommandoene står i `src/ui
 - STL-eksporten er stor (rundt 100 MB for testdelen) fordi plane flater ikke slås sammen.
 - Gjengefres tar hele ytterdiameteren som en sylinder, uten gjengeform.
 - Tidsmodellen er kalibrert bare for Integrex.
+- Kjoks og bakker har typiske mål (Kitagawa B-200 og katalogbakker), ikke målt på brukerens maskin. Fresehode og revolver er ikke med i kollisjonskontrollen.
+- Skjæredata i kalkulatoren (kc med mer) er typiske verdier.
 - STEP: filer med bare ferdige trekanter (AP242 «tessellated») kan ikke åpnes. Kanter som bare er gitt som PCURVE, og COMPOSITE-/avgrensede flater, leses ikke; antallet vises i modellvinduet.

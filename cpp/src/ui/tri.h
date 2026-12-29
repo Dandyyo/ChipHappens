@@ -98,6 +98,7 @@ struct Prim {
   int step = 0;
   float lo[3], hi[3];
   D3 p{}, q{}, v{0, 0, 1};   // start, slutt og akse
+  D3 dir{}; double s0 = 0, s1 = 0;  // bevegelsens retning, og hvor på steget formen ligger (mm)
   D3 nq{}; double top = 1e30;  // kapsel: øvre grense mot halsen
   double R = 0;
   double lim = 1e30, rm = 0;  // så langt opp verktøyet kan nå materiale, og største radius der
@@ -113,7 +114,9 @@ struct Prim {
   static Prim oblique(std::shared_ptr<const RevTool> t, const D3& a, const D3& b, const D3& v);
 };
 // vol per steg fra step0. hit og reach per teller: antall stråler, og hvor høyt langs verktøyaksen materialet står
-struct ApplyStat { std::vector<double> vol; std::vector<int> hit; std::vector<float> reach; int step0 = 0; };
+// m0, m1 og m2: fjernet lengde, og den samme ganget med høyden langs verktøyaksen og høyden i andre
+// cut: så langt av bevegelsen det faktisk ble skåret (mm)
+struct ApplyStat { std::vector<double> vol, m0, m1, m2, cut; std::vector<int> hit; std::vector<float> reach; int step0 = 0; };
 // Utfør en liste i rekkefølge, fordelt på kjernene
 void applyPrims(Solid& s, const std::vector<Prim>& p, ApplyStat* st = nullptr, const std::atomic<bool>* cancel = nullptr);
 // Fjern biter som henger løst og er mindre enn maxShare av volumet
@@ -134,5 +137,8 @@ class SolidMesher {
   struct Scratch;
   void block(const Solid& s, int b, Scratch& c);
 };
+// Ender innenfor r av p: posisjon, normal ut av materialet og farge
+struct SurfEnd { D3 p, n; uint8_t tag; int dir, a, b; };
+void nearEnds(const Solid& s, const D3& p, double r, std::vector<SurfEnd>& out, size_t cap = 20000);
 unsigned simThreads();
 extern double simCells;  // omtrent antall ruter i emnet (fin oppløsning: fire ganger så mange)

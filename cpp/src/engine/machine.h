@@ -18,9 +18,16 @@ namespace nc {
 using V3 = std::array<double, 3>;
 using M3 = std::array<V3, 3>;
 
-struct Limits {  // endebegrensninger: X (diameter på dreiemaskiner) og Y
-  bool x = false, y = false, m = false;  // m: maskinkoordinater
+struct Limits {  // endebegrensninger: X (diameter på dreiemaskiner), Y, Z, B og C
+  bool x = false, y = false, m = false;  // m: maskinkoordinater (gjelder X, Y og Z)
   double x0 = NIL, x1 = NIL, y0 = NIL, y1 = NIL;
+  bool z = false, b = false, c = false;
+  double z0 = NIL, z1 = NIL, b0 = NIL, b1 = NIL, c0 = NIL, c1 = NIL;
+};
+struct Checks {  // kontroller som kan skrus av og på
+  bool css = true;     // G96 uten turtallsgrense
+  bool comp = true;    // H og D som ikke passer til T
+  double smax[3] = {0, 0, 0};  // maskinens høyeste turtall: fres, hovedspindel, andre spindel (0 = ikke kontroller)
 };
 
 struct Opt {
@@ -38,12 +45,15 @@ struct Opt {
   double tc = 0, tf = 100;  // gammel: verktøyskifte (s) og matefaktor (%)
   double arcTol = 0.02;     // største avvik i radius for G2/G3 (mm)
   bool spinCheck = true;    // advar om mating mens ingen spindel går
+  Checks ck;
 };
 
 struct Step {
   uint8_t t = 0;      // 0 ilgang 1 mating 2 G2 3 G3 4 gjenge
   bool ref = false, tin = false;
-  uint8_t lim = 0;    // bitmaske X=1 Y=2
+  uint8_t lim = 0;    // bitmaske X=1 Y=2 Z=4 B=8 C=16
+  uint8_t dir = 0;    // 3 eller 4: siste dreieretning på spindelen som brukes (0 = ukjent)
+  bool corner = false;  // fas eller hjørneradius laget av ,C eller ,R
   int a = 0, b = 0;   // punktindekser
   int line = 0, doc = 0;
   double T = 0, F = 0, S = 0, len = 0, dt = 0;
@@ -195,6 +205,20 @@ struct Machine : Ctx {
   double roll(double t, double c, bool abs) const;
   void emit(int t, const std::vector<Pt>& list, bool ref = false, int ln = -1);
   uint8_t limit(const Pt& c, const V3& m1, bool ref);
+  uint8_t limitRot();
+  void limitHit(char ax, double val, double b0, double b1);
+  // ,C og ,R: hjørnet lages når neste bevegelse er kjent
+  struct Corner { bool on = false, rnd = false; double v = 0; V3 p0{}, p1{}; int line = 0, doc = 0, step = -1; } crn;
+  char cornerLast = 0;
+  void cornerEnd();
+  void corner(const V3& next);
+  void warnAt(int ln, int doc, const std::string& msg, const std::string& sev);
+  void checkSpeed(double rpm);
+  int sLine = -1, sDoc = 0;           // der S sist ble programmert
+  std::array<uint8_t, 3> spinDir{0, 0, 0};
+  struct Off { char L; double T, n; int line, doc; };
+  std::vector<Off> offs;              // H og D i bruk per verktøy
+  void checkOffsets();
   double tilt() const;
   bool vec(double a, V3& out) const;
   void swap(int h);

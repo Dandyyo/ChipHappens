@@ -1,0 +1,22 @@
+open tests/gui/kontroller.nc
+wait 12
+goto 13
+calcfetch
+wait 6
+shot @UT@/b1.png
+calcwin 0
+wait 4
+calcwin 1
+wait 4
+calcwin 2
+wait 4
+calcwin 3
+wait 4
+calcwin 4
+wait 6
+shot @UT@/b2.png
+sel 13 17
+dlg xform
+wait 8
+shot @UT@/b3.png
+quit

@@ -157,6 +157,36 @@ bool Solid::surfDist(const float p[3], const float n[3], double maxD, float& out
   }
   return f;
 }
+void nearEnds(const Solid& s, const D3& p, double r, std::vector<SurfEnd>& out, size_t cap) {
+  out.clear();
+  if (!s.ok) return;
+  for (int d = 0; d < 3; d++) {
+    const int ka = d == 2 ? 1 : 2, kb = d == 0 ? 1 : 0;
+    const int a0 = std::max(0, (int)std::ceil((p[ka] - r - s.o[ka]) / s.h)), a1 = std::min(s.n[ka] - 1, (int)std::floor((p[ka] + r - s.o[ka]) / s.h));
+    const int b0 = std::max(0, (int)std::ceil((p[kb] - r - s.o[kb]) / s.h)), b1 = std::min(s.n[kb] - 1, (int)std::floor((p[kb] + r - s.o[kb]) / s.h));
+    if (a1 < a0 || b1 < b0) continue;
+    int sd = 1;
+    while ((double)((a1 - a0) / sd + 1) * ((b1 - b0) / sd + 1) > (double)cap / 3) sd++;
+    for (int a = a0; a <= a1; a += sd) for (int b = b0; b <= b1; b += sd) {
+      const Solid::End* e = nullptr;
+      const Solid::Ray* q = s.ray(d, a, b, &e);
+      if (!q) continue;
+      const double da = s.o[ka] + a * s.h - p[ka], db = s.o[kb] + b * s.h - p[kb], m = r * r - da * da - db * db;
+      if (m < 0) continue;
+      for (int i = 0; i < 2 * q->n; i++) {
+        const double t = e[i].p - p[d];
+        if (t * t > m) continue;
+        float n[3];
+        dec(e[i].nt, n);
+        SurfEnd x;
+        x.p[ka] = p[ka] + da; x.p[kb] = p[kb] + db; x.p[d] = e[i].p;
+        for (float& c : n) if (std::fabs(c) < 4e-4f) c = 0;  // kodingen har ikke nøyaktig null
+        x.n = {n[0], n[1], n[2]}; x.tag = (uint8_t)(e[i].nt & 255); x.dir = d; x.a = a; x.b = b;
+        out.push_back(x);
+      }
+    }
+  }
+}
 double Solid::volume() const {
   double v = 0;
   for (auto& t : tiles) for (auto& r : t->ray) for (int k = 0; k < r.n; k++) v += t->pool[r.off + 2 * k + 1].p - t->pool[r.off + 2 * k].p;
@@ -704,11 +734,14 @@ void TurnRegion::exactR(double r, std::vector<Iv>& out) const {
 }
 
 /* ---------- Utføring ---------- */
+static bool strip0(Prim::Type t) { return t == Prim::STAMP || t == Prim::PRISM || t == Prim::OBLIQUE || t == Prim::CAPSULE; }
 void applyPrims(Solid& S, const std::vector<Prim>& prims, ApplyStat* st, const std::atomic<bool>* cancel) {
   if (!S.ok || prims.empty()) return;
-  struct Loc { std::vector<double> vol; std::vector<int> hit; std::vector<float> reach; std::vector<TurnRegion::Iv> tmp; std::vector<std::array<float, 2>> mat; };
+  struct Loc { std::vector<std::array<float, 2>> ext; std::vector<double> vol, m0, m1, m2; std::vector<int> hit; std::vector<float> reach; std::vector<TurnRegion::Iv> tmp; std::vector<std::array<float, 2>> mat; };
   std::vector<Loc> loc(simThreads());
-  if (st) for (auto& l : loc) { l.vol.assign(st->vol.size(), 0); l.hit.assign(st->hit.size(), 0); l.reach.assign(st->hit.size(), -1e30f); }
+  if (st) for (auto& l : loc) l.ext.assign(prims.size(), {1e30f, -1e30f});
+  if (st) { st->cut.assign(st->vol.size(), 0); st->m0.assign(st->vol.size(), 0); st->m1 = st->m2 = st->m0; }
+  if (st) for (auto& l : loc) { l.m0 = l.m1 = l.m2 = st->m0; l.vol.assign(st->vol.size(), 0); l.hit.assign(st->hit.size(), 0); l.reach.assign(st->hit.size(), -1e30f); }
   if (st) st->reach.assign(st->hit.size(), -1e30f);
   const double h = S.h;
   for (auto& p : prims) {
@@ -735,7 +768,10 @@ void applyPrims(Solid& S, const std::vector<Prim>& prims, ApplyStat* st, const s
       if (a0 > a1 || b0 > b1) continue;
       if (!P.test && !mine) { tp = &own(S.tiles[ti]); mine = true; }
       Solid::Tile& t = *tp;
-      double rem = 0;
+      double rem = 0, mo0 = 0, mo1 = 0, mo2 = 0;
+      const bool mom = st && !P.test && strip0(P.type);
+      const D3 mv = P.dir; const bool ml = mom && P.s1 > P.s0;  // delen av bevegelsen som skar
+      float e0 = 1e30f, e1 = -1e30f;
       int hits = 0;
       float reach = -1e30f;
       const int sd = P.test ? std::max(1, P.stride) : 1;
@@ -788,7 +824,15 @@ void applyPrims(Solid& S, const std::vector<Prim>& prims, ApplyStat* st, const s
             reach = std::max({reach, (float)(w + e0 * P.v[d]), (float)(w + e1 * P.v[d])});
             return;
           }
-          rem += cutRay(t, r, (float)x.t, (float)y.t, enc(-x.n[0], -x.n[1], -x.n[2], P.tag), enc(-y.n[0], -y.n[1], -y.n[2], P.tag));
+          float m0 = 0, m1 = 0;  // materialet på strålen før det fjernes
+          const bool mm = mom && std::fabs(P.v[d]) < 0.75 && overlap(t, r, (float)x.t, (float)y.t, m0, m1) > 0;
+          const double c = cutRay(t, r, (float)x.t, (float)y.t, enc(-x.n[0], -x.n[1], -x.n[2], P.tag), enc(-y.n[0], -y.n[1], -y.n[2], P.tag));
+          rem += c;
+          if (mm && c > 0) {  // stråler på tvers av aksen viser hvor høyt på verktøyet det skjæres
+            const double lo = m0, hi = m1, w = dot(O, P.v) + (lo + hi) / 2 * P.v[d], sp = c * P.v[d];
+            if (ml) { const double g = dot(O, mv) - dot(P.p, mv), x0 = g + lo * mv[d], x1 = g + hi * mv[d]; e0 = std::min(e0, (float)std::min(x0, x1)); e1 = std::max(e1, (float)std::max(x0, x1)); }
+            mo0 += c; mo1 += c * w; mo2 += c * (w * w + sp * sp / 12);
+          }
         };
         switch (P.type) {
           case Prim::STAMP: rayStamp(*P.tool, P.p, P.v, O, d, P.lim, act); break;
@@ -836,7 +880,7 @@ void applyPrims(Solid& S, const std::vector<Prim>& prims, ApplyStat* st, const s
       if (st) {
         size_t k = (size_t)(P.step - st->step0);
         if (P.test) { if (hits && (size_t)P.slot < lc.hit.size()) { lc.hit[P.slot] += hits; lc.reach[P.slot] = std::max(lc.reach[P.slot], reach); } }
-        else if (k < lc.vol.size()) lc.vol[k] += rem;
+        else if (k < lc.vol.size()) { if (e1 > e0) lc.ext[pi] = {std::min(lc.ext[pi][0], e0), std::max(lc.ext[pi][1], e1)}; lc.vol[k] += rem; lc.m0[k] += mo0; lc.m1[k] += mo1; lc.m2[k] += mo2; }
       }
     }
     // rydd lageret når mye plass er forlatt
@@ -852,8 +896,32 @@ void applyPrims(Solid& S, const std::vector<Prim>& prims, ApplyStat* st, const s
       }
     }
   });
+  if (st) {
+    // Hver form skar på en del av veien. Avtrykket i enden av en bit tar det som ligger foran verktøyet,
+    // så delene legges sammen uten å telle noe to ganger.
+    std::vector<std::array<double, 2>> iv;
+    size_t cur = (size_t)-1;
+    auto done = [&] {
+      std::sort(iv.begin(), iv.end());
+      double e = -1;
+      for (auto& x : iv) { const double a = std::max(x[0], e); if (x[1] > a) { st->cut[cur] += x[1] - a; e = x[1]; } }
+      iv.clear();
+    };
+    for (size_t pi = 0; pi < prims.size(); pi++) {
+      const Prim& P = prims[pi];
+      const size_t k = (size_t)(P.step - st->step0);
+      if (P.test || k >= st->cut.size() || !(P.s1 > P.s0)) continue;
+      float a = 1e30f, b = -1e30f;
+      for (auto& l : loc) { a = std::min(a, l.ext[pi][0]); b = std::max(b, l.ext[pi][1]); }
+      if (!(b > a)) continue;
+      if (k != cur) { if (cur != (size_t)-1) done(); cur = k; }
+      const double L = P.s1 - P.s0, c = std::min(L, (double)(b - a)), f = P.type == Prim::STAMP ? L - c : std::max(0.0, std::min(L - c, (double)a));
+      iv.push_back({P.s0 + f, P.s0 + f + c});
+    }
+    if (cur != (size_t)-1) done();
+  }
   if (st) for (auto& l : loc) {
-    for (size_t i = 0; i < l.vol.size(); i++) st->vol[i] += l.vol[i] * h * h / 3;
+    for (size_t i = 0; i < l.vol.size(); i++) { st->vol[i] += l.vol[i] * h * h / 3; st->m0[i] += l.m0[i]; st->m1[i] += l.m1[i]; st->m2[i] += l.m2[i]; }
     for (size_t i = 0; i < l.hit.size(); i++) { st->hit[i] += l.hit[i]; st->reach[i] = std::max(st->reach[i], l.reach[i]); }
   }
 }

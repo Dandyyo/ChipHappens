@@ -211,6 +211,7 @@ void App::dialogs() {
   float W = 520 * scale;
   auto& S = dlgState;
   if (dlg == "report") { reportDlg(); return; }
+  if (dlg == "xform") { xformDlg(); return; }
   if (dlg == "toolr") { toolWin = true; dlg.clear(); ImGui::SetWindowFocus("Verktøy i simuleringen"); return; }
   if (dlg == "snip") { snipDlg(); return; }
   if (dlg == "hist") { histDlg(); return; }
@@ -465,7 +466,25 @@ void App::dialogs() {
       int sys = L.sys == "m" ? 1 : 0;
       ImGui::RadioButton("Arbeidskoordinater (som i programmet)", &sys, 0); ImGui::RadioButton("Maskinkoordinater (fra referansepunktet)", &sys, 1);
       L.sys = sys ? "m" : "w";
-      field("X minimum (diameter)", L.x0); field("X maksimum (diameter)", L.x1); field("Y minimum", L.y0); field("Y maksimum", L.y1, "Tomme felt kontrolleres ikke.");
+      if (ImGui::BeginTable("lim", 3, ImGuiTableFlags_SizingStretchProp)) {
+        ImGui::TableSetupColumn("Akse", 0, 1.3f); ImGui::TableSetupColumn("Minimum"); ImGui::TableSetupColumn("Maksimum");
+        ImGui::TableHeadersRow();
+        static const char* AN[5] = {"X (diameter)", "Y", "Z", "B (grader)", "C (grader)"};
+        for (int k = 0; k < 5; k++) {
+          ImGui::PushID(k);
+          ImGui::TableNextRow(); ImGui::TableNextColumn();
+          ImGui::Checkbox(AN[k], &L.ax[k]);
+          ImGui::BeginDisabled(!L.ax[k]);
+          ImGui::TableNextColumn(); ImGui::SetNextItemWidth(-1); ImGui::InputText("##lo", L.lo(k));
+          ImGui::TableNextColumn(); ImGui::SetNextItemWidth(-1); ImGui::InputText("##hi", L.hi(k));
+          ImGui::EndDisabled();
+          ImGui::PopID();
+        }
+        ImGui::EndTable();
+      }
+      if (ctl == "maz" && ImGui::Button("Fyll inn for Integrex i-450H S")) { L.b0 = "-30"; L.b1 = "210"; L.y0 = "-150"; L.y1 = "150"; }
+      if (ctl == "maz" && ImGui::IsItemHovered()) ImGui::SetTooltip("B −30 til 210 og Y ±150, fra Mazaks datablad.\nX og Z avhenger av nullpunktet og verktøylengden, og må settes selv.");
+      ImGui::PushTextWrapPos(0); ImGui::TextDisabled("Hak av aksene som skal kontrolleres. Tomme felt har ingen grense. C regnes rundt: C370 er det samme som C10."); ImGui::PopTextWrapPos();
       ImGui::PushTextWrapPos(0);
       ImGui::TextDisabled("Bevegelser utenfor grensene vises som feil i Kontroll og blir røde i plottet. I arbeidskoordinater hoppes G28, G30 og G53 over, fordi simulatoren ikke kjenner nullpunktet ditt.");
       if (!err.empty()) { ImGui::PushStyleColor(ImGuiCol_Text, TH.err); ImGui::TextUnformatted(err.c_str()); ImGui::PopStyleColor(); }
@@ -476,7 +495,7 @@ void App::dialogs() {
         err.clear();
         auto norm = [&](std::string& s) {
           std::string t = trim(s);
-          if (!t.empty() && (t[0] == 'X' || t[0] == 'x' || t[0] == 'Y' || t[0] == 'y')) t = trim(t.substr(1));
+          if (!t.empty() && std::string("XYZBCxyzbc").find(t[0]) != std::string::npos) t = trim(t.substr(1));
           if (t.size() > 2 && lower(t.substr(t.size() - 2)) == "mm") t = trim(t.substr(0, t.size() - 2));
           if (t.empty()) { s = ""; return true; }
           double v = parseNum(t);
@@ -488,13 +507,16 @@ void App::dialogs() {
           s = fmt(v, 6);
           return true;
         };
-        bool ok = norm(L.x0) && norm(L.x1) && norm(L.y0) && norm(L.y1);
-        auto pv = [](const std::string& s) { return s.empty() ? NIL : parseNum(s); };
-        if (ok && ((!L.x0.empty() && !L.x1.empty() && pv(L.x0) >= pv(L.x1)) || (!L.y0.empty() && !L.y1.empty() && pv(L.y0) >= pv(L.y1)))) { err = "Minimum må være mindre enn maksimum."; ok = false; }
+        bool ok = true, any = false;
+        for (int k = 0; k < 5 && ok; k++) {
+          ok = norm(*L.lo(k)) && norm(*L.hi(k));
+          if (!ok || !L.ax[k]) continue;
+          any = any || !L.lo(k)->empty() || !L.hi(k)->empty();
+          if (!L.lo(k)->empty() && !L.hi(k)->empty() && parseNum(*L.lo(k)) >= parseNum(*L.hi(k))) { err = std::string(1, "XYZBC"[k]) + ": minimum må være mindre enn maksimum."; ok = false; }
+        }
         if (ok) {
           O.lim[ctl] = L;
           saveSettings();
-          bool any = !L.x0.empty() || !L.x1.empty() || !L.y0.empty() || !L.y1.empty();
           msg(ctl != cur()->ctl ? "Grensene er lagret for " + ctlName(ctl) + ". Programmet som er åpent bruker en annen maskin." : !L.on || !any ? "Grensene er lagret, men ingen kontroll er slått på." : "Grensene er lagret og brukes på programmet.", 9);
           refresh(); close();
         }
@@ -640,7 +662,7 @@ void App::dialogs() {
     if (beginDlg("Hurtigtaster", open, 620 * scale)) {
       const char* K[][2] = {{"Ctrl+O / Ctrl+S", "Åpne / lagre"}, {"Ctrl+Shift+S", "Lagre som"}, {"Ctrl+N", "Nytt program"}, {"Ctrl+F", "Åpne eller lukk søk"}, {"F3 / Shift+F3", "Neste / forrige treff"}, {"Ctrl+G", "Gå til linje, N, T, O eller tekst"},
                             {"Alt+↓ / Alt+↑", "Neste / forrige verktøyskifte"}, {"Ctrl+klikk eller F12", "Gå til GOTO-mål, makro eller der variabelen settes"}, {"Alt+←", "Tilbake"}, {"Ctrl+mellomrom", "Forslag"},
-                            {"Ctrl+Z / Ctrl+Y", "Angre / gjenta"}, {"Ctrl+D", "Dupliser linjen"}, {"Ctrl+\\", "Delt vindu"}, {"F7 / Shift+F7", "Neste / forrige forskjell"}, {"F5", "Spill av / pause"},
+                            {"Ctrl+Z / Ctrl+Y", "Angre / gjenta"}, {"Ctrl+D", "Dupliser linjen"}, {"Ctrl+B", "Bokmerke av/på"}, {"F8 / Shift+F8", "Neste / forrige bokmerke"}, {"Ctrl+Shift+F", "Søk i alle åpne programmer"}, {"Ctrl+\\", "Delt vindu"}, {"F7 / Shift+F7", "Neste / forrige forskjell"}, {"F5", "Spill av / pause"},
                             {"F10 / Shift+F10", "Én blokk fram / tilbake"}, {"F9", "Syklusveiviser: fyll ut eller endre syklusen ved markøren"}, {"Ctrl+/", "Blokkhopp av/på"}, {"Klikk i margen", "Stoppunkt for avspilling"}, {"Ctrl+J", "Sett inn kodesnutt"}, {"F11 / Shift+F11", "Makro-feilsøker: steg inn / steg ut"}, {"F10 / F5 i feilsøkeren", "Steg over / fortsett til stopp"}, {"Klikk på trekanten i margen", "Brett sammen eller fold ut en operasjon"},
                             {"Plott", "Dra for å flytte eller rotere (3D), hjul for zoom, dobbeltklikk tilpasser, klikk på en bane går til linjen"}, {"Dra filer inn i vinduet", "Åpner dem. En STEP- eller STL-fil blir modellen programmet sammenlignes med"}};
       if (ImGui::BeginTable("k", 2, ImGuiTableFlags_SizingStretchProp)) {
@@ -652,7 +674,7 @@ void App::dialogs() {
     }
   } else if (dlg == "about") {
     if (beginDlg("Om ChipHappens", open, W)) {
-      ImGui::PushFont(fUiB, 0); ImGui::TextUnformatted("ChipHappens 2.7.0"); ImGui::PopFont();
+      ImGui::PushFont(fUiB, 0); ImGui::TextUnformatted("ChipHappens 2.8.0"); ImGui::PopFont();
       ImGui::TextWrapped("NC-editor med Macro B, simulering og tidsberegning for Mazak Integrex, DMG Mori NTX, Fanuc dreiebenk med C/Y og Mazak QuickTurn. Skrevet i C++ med Dear ImGui, GLFW og OpenGL.");
       ImGui::TextDisabled("Innstillinger og økt: %s", cfgDir.c_str());
       ImGui::TextDisabled("Grafikk: %s", plot.glInfo.c_str());

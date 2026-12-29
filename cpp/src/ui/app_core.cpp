@@ -67,12 +67,15 @@ void App::loadSettings() {
       LimSet L;
       if (v.contains("on") && v["on"].is_boolean()) L.on = v["on"];
       if (v.contains("sys") && v["sys"].is_string()) L.sys = v["sys"];
-      for (auto [n, p] : {std::pair<const char*, std::string*>{"x0", &L.x0}, {"x1", &L.x1}, {"y0", &L.y0}, {"y1", &L.y1}}) if (v.contains(n) && v[n].is_string()) *p = v[n];
+      for (auto [n, p] : {std::pair<const char*, std::string*>{"x0", &L.x0}, {"x1", &L.x1}, {"y0", &L.y0}, {"y1", &L.y1}, {"z0", &L.z0}, {"z1", &L.z1}, {"b0", &L.b0}, {"b1", &L.b1}, {"c0", &L.c0}, {"c1", &L.c1}}) if (v.contains(n) && v[n].is_string()) *p = v[n];
+      if (v.contains("ax") && v["ax"].is_array()) for (size_t i = 0; i < 5 && i < v["ax"].size(); i++) if (v["ax"][i].is_boolean()) L.ax[i] = v["ax"][i];
       O.lim[k] = L;
     }
-  B("stopLim", O.stopLim); B("stopTool", O.stopTool); B("stopM0", O.stopM0); B("stopZ", O.stopZ); B("stopStock", O.stopStock); D("stopZv", O.stopZv); S("ribbon", O.ribbon); B("ribbonMin", O.ribbonMin);
+  B("ckLoad", O.ckLoad); D("loadF", O.loadF); { double v = O.loadVal; D("loadVal", v); O.loadVal = v >= 0 && v < LOAD_N ? (int)v : LOAD_AREA; } if (!(O.loadF >= 1.1 && O.loadF <= 4)) O.loadF = 1.6; B("stopLim", O.stopLim); B("stopTool", O.stopTool); B("stopM0", O.stopM0); B("stopZ", O.stopZ); B("stopStock", O.stopStock); D("stopZv", O.stopZv); S("ribbon", O.ribbon); B("ribbonMin", O.ribbonMin);
   B("matSim", O.matSim); B("opPath", O.opPath); I("holdMode", O.holdMode); O.holdMode = std::max(0, std::min(2, O.holdMode)); B("showComp", O.showComp); B("spinCheck", O.spinCheck); D("arcTol", O.arcTol); S("dbgCond", O.dbgCond); B("dbgCondOn", O.dbgCondOn); I("histKeep", O.histKeep);
   O.arcTol = std::max(0.001, std::min(1.0, O.arcTol)); O.histKeep = std::max(5, std::min(500, O.histKeep));
+  B("ckCss", O.ckCss); B("ckComp", O.ckComp); B("ckDir", O.ckDir); B("minimap", O.minimap);
+  if (j.contains("smax") && j["smax"].is_object()) for (auto& [k, v] : j["smax"].items()) if (v.is_array() && v.size() == 3) { auto& a = O.smax[k]; for (size_t i = 0; i < 3; i++) if (v[i].is_number()) a[i] = std::max(0.0, std::min(1e6, v[i].get<double>())); }
   if (j.contains("toolR") && j["toolR"].is_object()) for (auto& [k, v] : j["toolR"].items()) if (v.is_number() && v.get<double>() > 0) O.toolR[k] = v;
   if (j.contains("solidCol") && j["solidCol"].is_number_integer()) O.solidCol = std::max(0, std::min(2, j["solidCol"].get<int>()));
   if (j.contains("tools") && j["tools"].is_object()) for (auto& [k, v] : j["tools"].items()) { ToolDef d; if (toolFromJson(v, d)) O.tools[k] = d; }
@@ -99,12 +102,13 @@ void App::saveSettings() {
   j["winW"] = O.winW; j["winH"] = O.winH; j["winX"] = O.winX; j["winY"] = O.winY; j["winMax"] = O.winMax;
   j["start"] = O.start; j["view"] = O.view; j["kinds"] = O.kinds; j["recent"] = O.recent;
   json l = json::object();
-  for (auto& [k, L] : O.lim) l[k] = {{"on", L.on}, {"sys", L.sys}, {"x0", L.x0}, {"x1", L.x1}, {"y0", L.y0}, {"y1", L.y1}};
+  for (auto& [k, L] : O.lim) l[k] = {{"on", L.on}, {"sys", L.sys}, {"x0", L.x0}, {"x1", L.x1}, {"y0", L.y0}, {"y1", L.y1}, {"z0", L.z0}, {"z1", L.z1}, {"b0", L.b0}, {"b1", L.b1}, {"c0", L.c0}, {"c1", L.c1}, {"ax", {L.ax[0], L.ax[1], L.ax[2], L.ax[3], L.ax[4]}}};
   j["lim"] = l;
-  j["stopLim"] = O.stopLim; j["stopTool"] = O.stopTool; j["stopM0"] = O.stopM0; j["stopZ"] = O.stopZ; j["stopStock"] = O.stopStock; j["stopZv"] = O.stopZv; j["ribbon"] = O.ribbon; j["ribbonMin"] = O.ribbonMin;
+  j["ckLoad"] = O.ckLoad; j["loadF"] = O.loadF; j["loadVal"] = O.loadVal; j["stopLim"] = O.stopLim; j["stopTool"] = O.stopTool; j["stopM0"] = O.stopM0; j["stopZ"] = O.stopZ; j["stopStock"] = O.stopStock; j["stopZv"] = O.stopZv; j["ribbon"] = O.ribbon; j["ribbonMin"] = O.ribbonMin;
   json ds = json::array();
   for (auto& d : O.dests) ds.push_back({{"name", d.name}, {"dir", d.dir}, {"ext", d.ext}, {"nameMode", d.nameMode}, {"eol", d.eol}, {"enc", d.enc}, {"check", d.check}});
   j["dests"] = ds;
+  j["ckCss"] = O.ckCss; j["ckComp"] = O.ckComp; j["ckDir"] = O.ckDir; j["smax"] = O.smax; j["minimap"] = O.minimap;
   j["matSim"] = O.matSim; j["opPath"] = O.opPath; j["holdMode"] = O.holdMode; j["showComp"] = O.showComp; j["spinCheck"] = O.spinCheck; j["arcTol"] = O.arcTol; j["toolR"] = O.toolR; j["tools"] = json::object(); for (auto& [k, v] : O.tools) j["tools"][k] = toolToJson(v);
   j["myTools"] = json::array(); for (auto& v : O.myTools) j["myTools"].push_back(toolToJson(v));
   j["section"] = O.section; j["solidFine"] = O.solidFine; j["solidCol"] = O.solidCol;
@@ -120,10 +124,12 @@ void App::saveSession() {
   json j;
   json ds = json::array();
   for (auto& d : docs) {
-    json x = {{"name", d->name}, {"path", d->path}, {"enc", d->enc}, {"eol", d->eol}, {"dirty", d->text.dirty()}, {"ctl", d->autoCtl ? json(nullptr) : json(d->ctl)}, {"bps", d->bps}};
+    json x = {{"name", d->name}, {"path", d->path}, {"enc", d->enc}, {"eol", d->eol}, {"dirty", d->text.dirty()}, {"ctl", d->autoCtl ? json(nullptr) : json(d->ctl)}, {"bps", d->bps}, {"marks", d->text.marks}};
     // uendrede filer på disk lastes på nytt; bare endrede og nye lagres med tekst
     if (d->path.empty() || d->text.dirty()) x["text"] = d->text.text("\n");
-    if (d->stock) { auto& s = *d->stock; x["stock"] = {{"on", s.on}, {"cyl", s.cyl}, {"d", s.d}, {"id", s.id}, {"l", s.l}, {"z", s.z}, {"x0", s.x0}, {"x1", s.x1}, {"y0", s.y0}, {"y1", s.y1}, {"z0", s.z0}, {"z1", s.z1}, {"sub", s.sub}, {"subL", s.subL}, {"subC", s.subC}, {"subMir", s.subMir}}; }
+    if (d->stock) { auto& s = *d->stock; x["stock"] = {{"on", s.on}, {"cyl", s.cyl}, {"d", s.d}, {"id", s.id}, {"l", s.l}, {"z", s.z}, {"x0", s.x0}, {"x1", s.x1}, {"y0", s.y0}, {"y1", s.y1}, {"z0", s.z0}, {"z1", s.z1}, {"sub", s.sub}, {"subL", s.subL}, {"subC", s.subC}, {"subMir", s.subMir}};
+      if (s.chSet) for (auto& c : s.ch) x["stock"]["ch"].push_back({{"on", c.on}, {"size", c.size}, {"jaw", c.jaw}, {"od", c.od}, {"h", c.h}, {"bore", c.bore}, {"jl", c.jl}, {"jw", c.jw}, {"jh", c.jh}, {"n", c.n}, {"ang", c.ang}, {"grip", c.grip}, {"z", std::isnan(c.z) ? json(nullptr) : json(c.z)}, {"d", std::isnan(c.d) ? json(nullptr) : json(c.d)}});
+    }
     if (d->model) { auto& r = *d->model; x["model"] = {{"path", r.path}, {"axis", r.axis}, {"c", r.c}, {"x", r.x}, {"y", r.y}, {"z", r.z}, {"inch", r.inch}, {"tol", r.tol}}; }
     ds.push_back(x);
   }
@@ -155,6 +161,7 @@ void App::loadSession() {
       if (x.value("dirty", false)) d->text.setDirty();
       if (!fromDisk && !path.empty()) d->mtime = files::mtime(path);
       if (x.contains("bps") && x["bps"].is_array()) for (auto& b : x["bps"]) if (b.is_number_integer()) d->bps.insert(b.get<int>());
+      if (x.contains("marks") && x["marks"].is_array()) for (auto& b : x["marks"]) if (b.is_number_integer() && b.get<int>() >= 0 && b.get<int>() < (int)d->text.lines.size()) d->text.marks.insert(b.get<int>());
       if (x.contains("stock") && x["stock"].is_object()) {
         auto& s = x["stock"]; Stock k;
         k.on = s.value("on", true); k.cyl = s.value("cyl", true);
@@ -162,6 +169,18 @@ void App::loadSession() {
           if (s.contains(n) && s[n].is_number()) *p = s[n];
         if (s.contains("sub") && s["sub"].is_boolean()) k.sub = s["sub"];
         if (s.contains("subMir") && s["subMir"].is_boolean()) k.subMir = s["subMir"];
+        if (s.contains("ch") && s["ch"].is_array() && s["ch"].size() == 2) {
+          k.chSet = true;
+          for (size_t q = 0; q < 2; q++) {
+            auto& u = s["ch"][q]; Chuck& c = k.ch[q];
+            if (!u.is_object()) continue;
+            auto N = [&](const char* n, double& v, double lo, double hi) { if (u.contains(n) && u[n].is_number()) { double y = u[n]; if (y >= lo && y <= hi) v = y; } };
+            if (u.contains("on") && u["on"].is_boolean()) c.on = u["on"];
+            double sz = c.size, jw = c.jaw, n = c.n;
+            N("size", sz, 0, 15); N("jaw", jw, 0, 3); N("n", n, 1, 12); c.size = (int)sz; c.jaw = (int)jw; c.n = (int)n;
+            N("od", c.od, 20, 2000); N("h", c.h, 5, 1000); N("bore", c.bore, 0, 1000); N("jl", c.jl, 5, 1000); N("jw", c.jw, 2, 1000); N("jh", c.jh, 2, 1000); N("ang", c.ang, -360, 360); N("grip", c.grip, 0.5, 500); N("z", c.z, -5000, 5000); N("d", c.d, 1, 2000);
+          }
+        }
         d->stock = k;
       }
       if (x.contains("model") && x["model"].is_object()) {
@@ -353,7 +372,10 @@ std::optional<Limits> App::limOpt(const std::string& ctl) const {
   Limits l;
   l.x0 = p(L.x0); l.x1 = p(L.x1); l.y0 = p(L.y0); l.y1 = p(L.y1);
   l.x = !isNil(l.x0) || !isNil(l.x1); l.y = !isNil(l.y0) || !isNil(l.y1); l.m = L.sys == "m";
-  if (!l.x && !l.y) return std::nullopt;
+  l.z0 = p(L.z0); l.z1 = p(L.z1); l.b0 = p(L.b0); l.b1 = p(L.b1); l.c0 = p(L.c0); l.c1 = p(L.c1);
+  l.x = l.x && L.ax[0]; l.y = l.y && L.ax[1];
+  l.z = L.ax[2] && (!isNil(l.z0) || !isNil(l.z1)); l.b = L.ax[3] && (!isNil(l.b0) || !isNil(l.b1)); l.c = L.ax[4] && (!isNil(l.c0) || !isNil(l.c1));
+  if (!l.x && !l.y && !l.z && !l.b && !l.c) return std::nullopt;
   return l;
 }
 nc::Opt App::simOpt(const Document& d) const {
@@ -363,14 +385,16 @@ nc::Opt App::simOpt(const Document& d) const {
   o.lim = limOpt(d.ctl);
   o.tm = O.tm(d.ctl);
   o.arcTol = O.arcTol; o.spinCheck = O.spinCheck;
+  o.ck.css = O.ckCss; o.ck.comp = O.ckComp;
+  if (auto it = O.smax.find(d.ctl); it != O.smax.end()) for (int i = 0; i < 3; i++) o.ck.smax[i] = it->second[(size_t)i];
   return o;
 }
 void App::refresh(bool force) {
   Document* d = cur();
   if (!d) return;
   nc::Opt o = simOpt(*d);
-  json k = {o.calc, o.skip, o.home, o.links, o.tail, o.tcpT, o.prog, O.start, d->ctl, timeJ(o.tm), o.arcTol, o.spinCheck};
-  if (o.lim) k.push_back({o.lim->x0, o.lim->x1, o.lim->y0, o.lim->y1, o.lim->m, o.lim->x, o.lim->y});
+  json k = {o.calc, o.skip, o.home, o.links, o.tail, o.tcpT, o.prog, O.start, d->ctl, timeJ(o.tm), o.arcTol, o.spinCheck, o.ck.css, o.ck.comp, o.ck.smax[0], o.ck.smax[1], o.ck.smax[2]};
+  if (o.lim) { auto& l = *o.lim; k.push_back({l.x0, l.x1, l.y0, l.y1, l.m, l.x, l.y, l.z, l.z0, l.z1, l.b, l.b0, l.b1, l.c, l.c0, l.c1}); }
   for (auto& x : docs) k.push_back(std::to_string(x->id) + ":" + std::to_string(x->text.ver) + ":" + x->ctl);
   std::string key = k.dump();
   if (!force) {
@@ -460,7 +484,7 @@ void App::plotExtra() {
   Document* d = cur();
   auto L = limOpt(d->ctl);
   if (L) {
-    PlotLim p; p.x = L->x; p.y = L->y; p.m = L->m; p.x0 = L->x0; p.x1 = L->x1; p.y0 = L->y0; p.y1 = L->y1; p.xs = 2; p.hm[0] = O.hx; p.hm[1] = O.hy; p.hm[2] = O.hz;
+    PlotLim p; p.x = L->x; p.y = L->y; p.m = L->m; p.x0 = L->x0; p.x1 = L->x1; p.y0 = L->y0; p.y1 = L->y1; p.z = L->z; p.z0 = L->z0; p.z1 = L->z1; p.xs = 2; p.hm[0] = O.hx; p.hm[1] = O.hy; p.hm[2] = O.hz;
     plot.lim = p;
   } else plot.lim.reset();
   if (d->stock && d->stock->on) plot.stock = d->stock; else plot.stock.reset();
@@ -516,6 +540,9 @@ std::vector<nc::Prob> App::allProbs() {
     p.run = true;
     r.push_back(p);
   }
+  for (auto& p : toolProbs) r.push_back(p);
+  if (solidSim == sim.get()) for (auto& p : fixProbs) r.push_back(p);
+  if (solidSim == sim.get()) for (auto& p : loadProbs) r.push_back(p);
   auto o = [](const std::string& s) { return s == "feil" ? 0 : s == "advarsel" ? 1 : 2; };
   std::stable_sort(r.begin(), r.end(), [&](auto& a, auto& b) { return o(a.sev) != o(b.sev) ? o(a.sev) < o(b.sev) : a.line < b.line; });
   return r;
@@ -656,7 +683,7 @@ void App::findOpen() {
   if (!s.empty() && s.find('\n') == std::string::npos) findQ = s;
 }
 void App::findClose() { findOn = false; findQ.clear(); for (auto& p : panes) p.ed.findText.clear(); ed().focused = true; }
-static bool findAll(const std::vector<std::string>& L, const std::string& q, bool cs, bool re, std::vector<std::array<int, 3>>& out, std::string& err) {
+bool findAll(const std::vector<std::string>& L, const std::string& q, bool cs, bool re, std::vector<std::array<int, 3>>& out, std::string& err) {
   out.clear();
   if (q.empty()) return true;
   std::regex r;

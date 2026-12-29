@@ -296,6 +296,7 @@ void App::editors(float w, float h) {
       auto it = mk.find(l);
       if (it != mk.end()) { o.mark = it->second.first; o.markN = it->second.second; }
       o.bp = D->bps.count(l) > 0;
+      o.bm = D->text.marks.count(l) > 0;
       if (l == execL) o.bg = TH.exe;
       if (hasCmp && l < (int)dk[i].size() && dk[i][l]) o.bg = dk[i][l] == 1 ? TH.dch : dk[i][l] == 2 ? TH.ddel : TH.dadd;
       if (l >= cd0 && l < cd1) o.curDiff = true;
@@ -316,8 +317,18 @@ void App::editors(float w, float h) {
     }
     float prevY = P.ed.scrollY;
     (void)prevY;
-    P.ed.draw("ed", ImVec2(pw, eh));
+    const float mapW = O.minimap && !cmp.on && pw > 380 * scale ? 74 * scale : 0;
+    P.ed.draw("ed", ImVec2(pw - mapW, eh));
     editorMenu();
+    if (mapW > 0) {
+      P.ed.mapMarks.clear();
+      for (auto& [l, x] : mk) P.ed.mapMarks.push_back({l, x.first == 2 ? TH.err : TH.warn});
+      for (int l : D->bps) P.ed.mapMarks.push_back({l, TH.bp});
+      for (int l : D->text.marks) P.ed.mapMarks.push_back({l, TH.acc});
+      if (execL >= 0) P.ed.mapMarks.push_back({execL, TH.feed});
+      ImGui::SameLine(0, 0);
+      P.ed.drawMap("mk", ImVec2(mapW, eh));
+    }
     // synkron rulling i sammenligning
     if (cmp.on && i == 1) {
       ImGuiWindow* w0 = ImGui::FindWindowByName((std::string("##main/0/ed_") ).c_str());
@@ -740,6 +751,7 @@ void App::plotPanel(float w, float h) {
   bool limOn = limOpt(d->ctl).has_value();
   if (ib(IC_SCAN, "Endebegrensninger", limOn)) openDlg("lim");
   if (ib(IC_ZAP, "Vis ilgang", O.rap)) { O.rap = !O.rap; plot.rap = O.rap; plot.refresh(); saveSettings(); }
+  if (ib(IC_RULER_DIMENSION_LINE, "Mål avstand, diameter, vinkel og dybde", plot.meas > 0)) measMode(plot.meas ? 0 : 1);
   if (ib(IC_TEXT_SELECT, "Simuler merket kode", selSim)) { selSim = !selSim; applySel(); }
   if (ib(IC_FILE_WARNING, "Simuleringsrapport", false, sim != nullptr)) openDlg("report");
   ImGui::NewLine();
@@ -777,6 +789,8 @@ void App::plotPanel(float w, float h) {
       gotoLine(s.line, dd);
       plot.hl = {si};
     };
+    plot.onSurface = [this](const Plot::Click& c) { surfClick(c); };
+    plot.onMeasure = [this](const Plot::Click& c) { measPick(c); };
     plot.onHover = [this](const std::string& t) { plotPos = t; };
     plotPos.clear();
     plot.draw(ImVec2(ImGui::GetContentRegionAvail().x, std::max(80.f, ph)));
@@ -827,7 +841,7 @@ void App::plotPanel(float w, float h) {
         ImGui::TableNextColumn();
         ImGui::TextDisabled("%s", a[i][0].c_str());
         ImGui::TableNextColumn();
-        bool bad = s && ((a[i][2] == "x" && (s->lim & 1)) || (a[i][2] == "y" && (s->lim & 2)));
+        bool bad = s && ((a[i][2] == "x" && (s->lim & 1)) || (a[i][2] == "y" && (s->lim & 2)) || (a[i][0] == "Z" && (s->lim & 4)) || (a[i][0] == "B" && (s->lim & 8)) || (a[i][0] == "C" && (s->lim & 16)));
         ImGui::PushFont(fMono, 0);
         if (bad) ImGui::PushStyleColor(ImGuiCol_Text, TH.lim);
         float tw = ImGui::CalcTextSize(a[i][1].c_str()).x;
@@ -871,8 +885,31 @@ void App::plotPanel(float w, float h) {
     }
     ImGui::NewLine();
     int t = tpos;
-    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.7f);
+    const float barW = ImGui::GetContentRegionAvail().x * 0.7f;
+    ImGui::SetNextItemWidth(barW);
     if (ImGui::SliderInt("##pos", &t, 0, (int)m.tl.size(), "")) { stop(); setT(t, true); }
+    {  // feilmerker på avspillingslinjen
+      posMarksUpdate();
+      ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+      ImDrawList* bl = ImGui::GetWindowDrawList();
+      const float g0 = a.x + ImGui::GetStyle().GrabMinSize * 0.5f + 2, g1 = b.x - ImGui::GetStyle().GrabMinSize * 0.5f - 2, n = (float)std::max<size_t>(1, m.tl.size());
+      const float mx = ImGui::GetIO().MousePos.x; const bool hov = ImGui::IsItemHovered();
+      const PosMark* near = nullptr; float nd = 6 * scale; int cnt = 0;
+      float last[2] = {-1e9f, -1e9f};
+      for (int pass = 1; pass >= 0; pass--) for (auto& q : posMarks) {  // advarsler først, feil øverst
+        if (q.sev != pass) continue;
+        float x = g0 + (g1 - g0) * (float)q.t / n;
+        if (hov && std::fabs(x - mx) < 6 * scale) cnt++;
+        if (hov && (std::fabs(x - mx) < nd || (near && near->sev > q.sev && std::fabs(x - mx) < 6 * scale))) { nd = std::fabs(x - mx); near = &q; }
+        if (x - last[pass] < 1.5f) continue;
+        last[pass] = x;
+        bl->AddRectFilled(ImVec2(x - 1, a.y + (pass ? (b.y - a.y) * 0.55f : 1)), ImVec2(x + 1, b.y - 1), pass ? TH.warn : TH.err);
+      }
+      if (near) {
+        ImGui::SetTooltip("%s\nlinje %d%s\nHøyreklikk for å gå dit", near->msg.c_str(), m.tl[(size_t)std::max(0, near->t - 1)] + 1, cnt > 1 ? (", og " + std::to_string(cnt - 1) + " til like ved").c_str() : "");
+        if (ImGui::IsMouseClicked(1)) { stop(); setT(near->t, true); }
+      }
+    }
     ImGui::SameLine(); ImGui::SetNextItemWidth(-1);
     if (ImGui::SliderFloat("##spd", &O.speed, 0, 4.5f, "Fart")) saveSettings();
   }

@@ -99,6 +99,7 @@ ToolMesh millMesh(const ToolDef& d) {
     case ToolDef::FACE: z = std::max(4, (int)std::lround(D / 14)); dep = 0.14; break;
     case ToolDef::TSLOT: z = std::max(6, (int)std::lround(D / 3)); dep = 0.13; break;
   }
+  if (z && d.z > 0) z = std::min(d.z, 24);
   auto flute = [&](double a, double th) {
     if (!z) return 1.0;
     double x = th / TAU * z - (lead > 0 ? a / lead * z : 0);

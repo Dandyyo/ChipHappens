@@ -1,0 +1,24 @@
+open tests/gui/maal.nc
+wait 12
+stock 100 60 0
+matsim 1
+wait 30
+chuck 1 10 0
+wait 30
+fixhits
+chuckwin 1
+zoom 0.5
+pos 5
+wait 30
+shot @UT@/d1.png
+chuckwin 0
+view 3D
+zoom 0.55
+chuck 1 10 0 -28
+wait 40
+fixhits
+pos 3
+yaw -0.6 0.5
+wait 20
+shot @UT@/d2.png
+quit
