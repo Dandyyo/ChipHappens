@@ -1,0 +1,17 @@
+open tests/gui/maal.nc
+wait 12
+stock 100 60 0
+matsim 1
+wait 40
+load 4 1.6
+wait 8
+load 0 1.6
+load 2 1.2
+wait 8
+shot @UT@/belastning.png
+load 3 4 0
+chuck 1 8 1
+wait 40
+load 1 1.6
+wait 5
+quit

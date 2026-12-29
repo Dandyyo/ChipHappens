@@ -82,6 +82,12 @@ Pos TextDoc::rawReplace(Pos a, Pos b, const std::string& t, std::string* removed
   ver++;
   // flytt brettede områder etter endringen
   int removedN = b.line - a.line, delta = (int)ins.size() - 1 - removedN;
+  if (delta != 0 && !marks.empty()) {  // bokmerkene følger linjene
+    std::set<int> nm;
+    const int e = a.line + (int)ins.size() - 1;
+    for (int l : marks) nm.insert(l <= a.line ? l : l > b.line ? l + delta : std::min(l, e));
+    marks.swap(nm);
+  }
   if (delta != 0 && (!folds.empty() || !folded.empty())) {
     auto mv = [&](int l, bool& keep) { keep = true; if (l <= a.line) return l; if (l <= b.line) { keep = false; return l; } return l + delta; };
     std::set<int> nf;
@@ -338,7 +344,7 @@ void EditorView::draw(const char* label, ImVec2 size) {
   int totalRows = rows.empty() ? nLines : rows.back();
   ImGui::SetCursorPos(ImVec2(0, 0));
   ImGui::Dummy(ImVec2(gutW + maxW + charW * 8, totalRows * lh + lh * 3));
-  visibleRows = std::max(1, (int)(ws.y / lh));
+  visibleRows = std::max(1, (int)(ws.y / lh)); totRows = totalRows;
   // rulling til markøren
   if (scrollLock >= 0) { ImGui::SetScrollY(scrollLock * lh); scrollLock = -1; }
   if (wantScrollTo) {
@@ -356,7 +362,7 @@ void EditorView::draw(const char* label, ImVec2 size) {
   }
   if (scrollY != 0) { ImGui::SetScrollY(ImGui::GetScrollY() + scrollY); scrollY = 0; }
   float sy = ImGui::GetScrollY(), sx = ImGui::GetScrollX();
-  scrollX = sx;
+  scrollX = sx; viewTop = sy / lh;
   ImDrawList* dl = ImGui::GetWindowDrawList();
   ImVec2 org(wp.x + gutW - sx, wp.y - sy);  // tekstens origo (rad 0, kolonne 0)
   ImRect textClip(ImVec2(wp.x + gutW, wp.y), ImVec2(wp.x + ws.x, wp.y + ws.y));
@@ -553,7 +559,12 @@ void EditorView::draw(const char* label, ImVec2 size) {
       if (fo) dl->AddTriangleFilled(ImVec2(cx - k * 0.6f, cy - k), ImVec2(cx - k * 0.6f, cy + k), ImVec2(cx + k * 0.8f, cy), fc);
       else dl->AddTriangleFilled(ImVec2(cx - k, cy - k * 0.6f), ImVec2(cx + k, cy - k * 0.6f), ImVec2(cx, cy + k * 0.8f), fc);
     }
-    float mx = wp.x + fontSize * 0.75f, my = y + lh * 0.5f, r = fontSize * 0.36f;
+    if (d.bm) {  // bokmerke: vimpel til venstre
+      float x0 = wp.x + 2, w = fontSize * 0.42f;
+      dl->AddRectFilled(ImVec2(x0, y + 2), ImVec2(x0 + w, y + lh - 2), TH.acc);
+      dl->AddTriangleFilled(ImVec2(x0, y + lh - 1.5f), ImVec2(x0 + w, y + lh - 1.5f), ImVec2(x0 + w / 2, y + lh - 2 - w * 0.6f), TH.gutter);
+    }
+    float mx = wp.x + fontSize * 0.75f + (d.bm ? fontSize * 0.25f : 0), my = y + lh * 0.5f, r = fontSize * 0.36f;
     if (d.bp) dl->AddCircleFilled(ImVec2(mx, my), r, TH.bp);
     else if (d.mark) {
       ImU32 c = d.mark == 2 ? TH.err : TH.warn;
@@ -569,4 +580,56 @@ void EditorView::draw(const char* label, ImVec2 size) {
   ImGui::PopStyleColor();
   if (font) ImGui::PopFont();
   fontSize = baseFs;
+}
+
+/* ---------- Minikart ---------- */
+void EditorView::drawMap(const char* label, ImVec2 size) {
+  ImGui::PushID(label);
+  ImVec2 a = ImGui::GetCursorScreenPos(), b(a.x + size.x, a.y + size.y);
+  ImGui::InvisibleButton("map", size);
+  ImDrawList* dl = ImGui::GetWindowDrawList();
+  dl->AddRectFilled(a, b, TH.gutter);
+  dl->AddLine(a, ImVec2(a.x, b.y), TH.ln);
+  const int rowsN = std::max(1, totRows), H = std::max(1, (int)size.y);
+  const float px = std::min(3.f, (float)H / rowsN);  // høyde per rad
+  const int n = std::max(1, (int)(std::min((float)H, rowsN * px) / 2));  // en strek per to bildepunkter
+  std::string key = std::to_string(doc->ver) + ":" + std::to_string(doc->foldVer) + ":" + std::to_string(padsVer) + ":" + std::to_string(n) + ":" + std::to_string(rowsN) + ":" + std::to_string(TH.bg) + ":" + std::to_string((size_t)doc);
+  if (key != mapKey) {
+    mapKey = key;
+    mapRows.assign((size_t)n, MapRow());
+    std::vector<int> best((size_t)n, -1);
+    std::vector<Span> sp;
+    for (int l = 0; l < (int)doc->lines.size(); l++) {
+      if (hidden(l)) continue;
+      const std::string& s = doc->lines[(size_t)l];
+      size_t f = s.find_first_not_of(" \t");
+      if (f == std::string::npos) continue;
+      const int k = std::min(n - 1, (int)((double)rowOf(l) * n / rowsN));
+      // viktigst i bunken: verktøyskifte, kommentar, stopp, så vanlig kode
+      const bool cm = s[f] == '(';
+      bool tool = false;
+      if (!cm) for (size_t i = f; i + 1 < s.size() && s[i] != '('; i++) if ((s[i] == 'T' || s[i] == 't') && s[i + 1] >= '0' && s[i + 1] <= '9' && (i == 0 || s[i - 1] < 'A')) { tool = true; break; }
+      const int w = tool ? 3 : cm ? 2 : 1;
+      if (w <= best[(size_t)k]) continue;
+      best[(size_t)k] = w;
+      MapRow& m = mapRows[(size_t)k];
+      m.a = std::min(0.7f, (float)f / 60); m.b = std::min(1.f, (float)s.size() / 60);
+      m.c = tool ? TH.acc : cm ? TH.cm : (TH.ink & 0x00ffffff) | 0x70000000;
+    }
+  }
+  const float W = size.x - 10, yk = std::min((float)H, rowsN * px);
+  for (int k = 0; k < (int)mapRows.size(); k++) if (mapRows[(size_t)k].c) { const MapRow& m = mapRows[(size_t)k]; float y = a.y + yk * k / n; dl->AddRectFilled(ImVec2(a.x + 4 + m.a * W, y), ImVec2(a.x + 4 + std::max(m.a + 0.03f, m.b) * W, y + 1.3f), m.c); }
+  auto yOf = [&](float row) { return a.y + yk * std::max(0.f, std::min(1.f, row / rowsN)); };
+  for (auto& [l, c] : mapMarks) { float y = yOf((float)rowOf(l)); dl->AddRectFilled(ImVec2(b.x - 7, y - 1), ImVec2(b.x - 1, y + 2), c); }
+  float v0 = yOf(viewTop), v1 = std::max(v0 + 6, yOf(viewTop + visibleRows));
+  bool hov = ImGui::IsItemHovered();
+  dl->AddRectFilled(ImVec2(a.x + 1, v0), ImVec2(b.x, v1), (TH.ch & 0x00ffffff) | (hov || mapDrag ? 0x40000000 : 0x28000000));
+  dl->AddRect(ImVec2(a.x + 1, v0), ImVec2(b.x, v1), (TH.ch & 0x00ffffff) | 0x70000000);
+  if (ImGui::IsItemActivated()) mapDrag = true;
+  if (mapDrag) {
+    if (ImGui::IsMouseDown(0)) { float r = (ImGui::GetIO().MousePos.y - a.y) / yk * rowsN - visibleRows * 0.5f; scrollLock = std::max(0.f, std::min(r, (float)rowsN)); }
+    else mapDrag = false;
+  }
+  if (hov && ImGui::GetIO().MouseWheel != 0) scrollY -= ImGui::GetIO().MouseWheel * lineH() * 5;
+  ImGui::PopID();
 }

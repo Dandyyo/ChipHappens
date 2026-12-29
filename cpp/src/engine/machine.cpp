@@ -216,6 +216,7 @@ double Machine::roll(double t, double c, bool abs) const {
 
 /* ---------- Bevegelse ---------- */
 void Machine::emit(int t, const std::vector<Pt>& list, bool ref, int ln) {
+  cornerEnd();
   if (cap) { cap->push_back({t, list, line}); auto& l = list.back(); p = {l.x, l.y, l.z}; return; }
   bool on = cOn();
   if (on && std::fabs(ang() - cl) > 3600) cl = ang() - 360;
@@ -232,6 +233,7 @@ void Machine::emit(int t, const std::vector<Pt>& list, bool ref, int ln) {
     V3 cv{c.x, c.y, c.z};
     V3 m1 = ref ? cv : fwd(cv);
     if (opt.lim && !(ref && !opt.lim->m)) bad |= limit(c, m1, ref);
+    if (opt.lim && k == n - 1) bad |= limitRot();
     double ra = c.hasR ? c.r : sA + (eA - sA) * (k + 1) / n;
     int ns = std::min(400, std::max(1, (int)std::ceil(std::fabs(ra - qa) / 3)));
     for (int j = 1; j <= ns; j++) {
@@ -256,6 +258,7 @@ void Machine::emit(int t, const std::vector<Pt>& list, bool ref, int ln) {
       rpm = m.S * 1000 * (inch > 1 ? 0.3048 : 1) / (PI * d);
       if (m.smax) rpm = std::min(rpm, m.smax);
     }
+    if (!opt.legacyTime && !ref) checkSpeed(rpm);
     rate = m.fm == 95 ? m.F * rpm : m.F;
     if (!(rate > 0)) {
       if (len > 1e-6) warn(m.F > 0 ? "Matebevegelse per omdreining uten turtall (S)" : "Matebevegelse uten F – mating er 0", "advarsel");
@@ -290,6 +293,7 @@ void Machine::emit(int t, const std::vector<Pt>& list, bool ref, int ln) {
   lastRot = abc;
   s.tcp = m.len == 434 || m.len == 435;
   s.mill = cm || spinMode == 0;
+  s.dir = spinDir[(size_t)std::max(0, std::min(2, itx ? spinMode : ctl != "ntx" && cm ? 0 : 1))];
   s.comp = (uint8_t)m.comp; s.plane = (uint8_t)m.plane;
   if (t > 0 && !ref && len > 1e-6 && opt.spinCheck && !opt.legacyTime && !spinRun[0] && !spinRun[1] && !spinRun[2] && !(m.mot == 33 || t == 4))
     warn("Matebevegelse mens ingen spindel går", "advarsel");
@@ -339,32 +343,153 @@ void Machine::inferAxes() {
     i = std::max(j, i + 1);
   }
 }
-// Endebegrensninger for X og Y, som akseverdier (før C-rotasjon). X i diameter på dreiemaskiner. Bitmaske: 1 = X, 2 = Y.
+// Endebegrensninger for X, Y og Z, som akseverdier (før C-rotasjon). X i diameter på dreiemaskiner. Bitmaske: 1 = X, 2 = Y, 4 = Z.
 // I arbeidskoordinater hoppes G28/G30/G53 over, fordi simulatoren ikke vet hvor referansepunktet ligger fra nullpunktet.
+void Machine::limitHit(char ax, double val, double b0, double b1) {
+  bool lo = !isNil(b0) && val < b0;
+  std::string k = std::to_string(top().ix->docId) + ":" + std::to_string(line) + ax;
+  if (lseen.count(k) || lseen.size() >= 300) return;
+  lseen.insert(k);
+  warn(std::string(1, ax) + " " + fmt(val, 3) + " er utenfor endebegrensningen (" + (lo ? "min " + fmt(b0, 3) : "maks " + fmt(b1, 3)) + ")", "feil", false);
+}
 uint8_t Machine::limit(const Pt& c, const V3& m1, bool ref) {
   const Limits& L = *opt.lim;
-  double w[2];
-  if (L.m) { w[0] = (m1[0] - hm[0]) * xs(); w[1] = m1[1] - hm[1]; }
-  else { V3 q = ref ? inv(m1) : V3{c.x, c.y, c.z}; w[0] = q[0] * xs(); w[1] = q[1]; }
+  double w[3];
+  if (L.m) { w[0] = (m1[0] - hm[0]) * xs(); w[1] = m1[1] - hm[1]; w[2] = m1[2] - hm[2]; }
+  else { V3 q = ref ? inv(m1) : V3{c.x, c.y, c.z}; w[0] = q[0] * xs(); w[1] = q[1]; w[2] = q[2]; }
   uint8_t bad = 0;
-  const double cv[2] = {c.x, c.y};
-  for (int i = 0; i < 2; i++) {
-    bool on = i == 0 ? L.x : L.y;
-    double b0 = i == 0 ? L.x0 : L.y0, b1 = i == 0 ? L.x1 : L.y1;
-    if (!on || (i == 1 && (g12 || (!isNil(cyl) && cyl && cOn())))) continue;
-    double val = w[i];
+  const double cv[3] = {c.x, c.y, c.z};
+  const bool on[3] = {L.x, L.y, L.z};
+  const double lo[3] = {L.x0, L.y0, L.z0}, hi[3] = {L.x1, L.y1, L.z1};
+  for (int i = 0; i < 3; i++) {
+    if (!on[i] || (i == 1 && (g12 || (!isNil(cyl) && cyl && cOn())))) continue;
     if (!L.m && refw && std::fabs(cv[i] - (*refw)[i]) < 1e-6) continue;  // aksen står fortsatt der G28/G53 sendte den
-    if ((!isNil(b0) && val < b0 - 1e-6) || (!isNil(b1) && val > b1 + 1e-6)) {
+    if ((!isNil(lo[i]) && w[i] < lo[i] - 1e-6) || (!isNil(hi[i]) && w[i] > hi[i] + 1e-6)) {
       bad |= 1 << i;
-      bool lo = !isNil(b0) && val < b0;
-      std::string k = std::to_string(top().ix->docId) + ":" + std::to_string(line) + (i ? "Y" : "X");
-      if (!lseen.count(k) && lseen.size() < 300) {
-        lseen.insert(k);
-        warn(std::string(i ? "Y " : "X ") + fmt(val, 3) + " er utenfor endebegrensningen (" + (lo ? "min " + fmt(b0, 3) : "maks " + fmt(b1, 3)) + ")", "feil", false);
-      }
+      limitHit("XYZ"[i], w[i], lo[i], hi[i]);
     }
   }
   return bad;
+}
+// B og C. C regnes rundt: C370 er det samme som C10, så grensene gjelder bare når området er mindre enn en hel omdreining.
+uint8_t Machine::limitRot() {
+  const Limits& L = *opt.lim;
+  uint8_t bad = 0;
+  const double B = abc[1], C = ang(), e = 1e-6;
+  if (L.b && !isNil(B) && ((!isNil(L.b0) && B < L.b0 - e) || (!isNil(L.b1) && B > L.b1 + e))) { bad |= 8; limitHit('B', B, L.b0, L.b1); }
+  if (L.c && cm && !isNil(C)) {
+    double v = C;
+    bool out;
+    if (!isNil(L.c0) && !isNil(L.c1)) {
+      v = L.c0 + std::fmod(std::fmod(C - L.c0, 360) + 360, 360);
+      out = v > L.c1 + e && v < L.c0 + 360 - e;
+      if (out) v = std::fmod(std::fmod(C, 360) + 360, 360);
+      if (out) { bad |= 16; std::string k = std::to_string(top().ix->docId) + ":" + std::to_string(line) + "C"; if (!lseen.count(k) && lseen.size() < 300) { lseen.insert(k); warn("C " + fmt(v, 3) + " er utenfor endebegrensningen (" + fmt(L.c0, 3) + " til " + fmt(L.c1, 3) + ")", "feil", false); } }
+    } else if ((!isNil(L.c0) && C < L.c0 - e) || (!isNil(L.c1) && C > L.c1 + e)) { bad |= 16; limitHit('C', C, L.c0, L.c1); }
+  }
+  return bad;
+}
+void Machine::cornerEnd() {  // hjørnet ble ikke fulgt av en rett linje
+  if (!crn.on) return;
+  crn.on = false;
+  warnAt(crn.line, crn.doc, std::string(crn.rnd ? ",R" : ",C") + (maz ? ": neste bevegelse må være en rett linje med mating (G1). Hjørnet vises skarpt." : ": hjørnet vises skarpt, fordi neste bevegelse ikke er en rett linje med mating"), maz ? "feil" : "advarsel");
+}
+void Machine::warnAt(int ln, int doc, const std::string& msg, const std::string& sev) {
+  std::string k = std::to_string(doc) + ":" + std::to_string(ln) + ":" + msg;
+  if (!seen.insert(k).second || probs.size() >= 500) return;
+  probs.push_back({doc, ln, sev, msg});
+}
+/* ---------- Kontroller ---------- */
+// Turtall under mating. Meldingen settes på linjen der S står.
+void Machine::checkSpeed(double rpm) {
+  const Mod& m = mod;
+  const int ln = sLine >= 0 ? sLine : line, dc = sLine >= 0 ? sDoc : top().ix->docId;
+  const int k = std::max(0, std::min(2, cm && !itx ? 0 : spinMode));
+  if (m.css == 96) {
+    if (opt.ck.css && !m.smax && k != 0) warnAt(ln, dc, std::string("G96 uten turtallsgrense: sett ") + (itx ? "G92 S…" : "G50 S…") + " først, ellers øker turtallet fritt mot senter", "advarsel");
+  }
+  const double mx = opt.ck.smax[k];
+  if (mx > 0 && rpm > mx + 0.5 && (m.css != 96 || m.smax)) {
+    static const char* N[3] = {"fresespindelen", "hovedspindelen", "andre spindel"};
+    warnAt(ln, dc, (m.css == 96 ? "Turtallet når " + fmt(std::round(rpm), 0) + " med G96" : "S" + fmt(rpm, 0)) + ", men " + N[k] + " går høyst " + fmt(mx, 0) + " o/min", "feil");
+  }
+}
+// H og D mot T: nummeret er vanligvis likt T, eller T pluss et fast tall (f.eks. D = T + 50).
+// Fast tall godtas når minst tre verktøy bruker det. T0101 på dreiebenk regnes på samme måte.
+void Machine::checkOffsets() {
+  for (char L : {'H', 'D'}) {
+    std::map<double, std::set<double>> by;  // forskjell -> verktøy
+    std::set<double> all_;
+    for (auto& o : offs) if (o.L == L) { by[o.n - o.T].insert(o.T); all_.insert(o.T); }
+    if (by.empty()) continue;
+    std::set<double> ns;
+    for (auto& o : offs) if (o.L == L) ns.insert(o.n);
+    if (all_.size() >= 3 && ns.size() == 1) continue;  // samme nummer for alle: skjærkantnummer (f.eks. H1), ikke korreksjon per verktøy
+    double d = 0; size_t best = 0;
+    for (auto& [k, s] : by) if (k != 0 && s.size() >= 3 && s.size() * 2 > all_.size() && s.size() > best) { best = s.size(); d = k; }
+    for (auto& o : offs) if (o.L == L && o.n != o.T && o.n - o.T != d)
+      warnAt(o.line, o.doc, std::string(1, L) + fmt(o.n) + " brukes sammen med T" + fmt(o.T) + (d ? " (de andre verktøyene bruker T + " + fmt(d) + ")" : "") + ". Kontroller at det er riktig korreksjon.", "advarsel");
+  }
+  for (auto& o : offs) if (o.L == 'T' && o.n != o.T) warnAt(o.line, o.doc, "T" + fmt(o.T * 100 + o.n) + ": verktøy " + fmt(o.T) + " bruker korreksjon " + fmt(o.n), "info");
+}
+
+/* ---------- Fas og hjørneradius med ,C og ,R ---------- */
+// ,C er avstanden fra det tenkte hjørnet langs begge linjene. ,R er radien i hjørnet. Neste blokk regnes fra det tenkte hjørnet.
+void Machine::corner(const V3& next) {
+  const Corner c = crn;
+  auto sub = [](const V3& a, const V3& b) { return V3{a[0] - b[0], a[1] - b[1], a[2] - b[2]}; };
+  auto len = [](const V3& a) { return std::sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]); };
+  auto fail_ = [&](const std::string& s) { crn.on = false; warnAt(c.line, c.doc, s, "feil"); };
+  V3 u = sub(c.p0, c.p1), w = sub(next, c.p1);
+  double lu = len(u), lw = len(w);
+  const std::string nm = c.rnd ? ",R" + fmt(c.v) : ",C" + fmt(c.v);
+  if (lu < 1e-9 || lw < 1e-9) return fail_(nm + ": begge linjene i hjørnet må ha en bevegelse. Hjørnet vises skarpt.");
+  for (int i = 0; i < 3; i++) { u[i] /= lu; w[i] /= lw; }
+  double cs = std::max(-1.0, std::min(1.0, u[0] * w[0] + u[1] * w[1] + u[2] * w[2])), th = std::acos(cs);  // vinkelen i hjørnet
+  if (th > PI - 1e-6) { crn.on = false; return; }  // rett frem: ikke noe hjørne
+  double cut = c.rnd ? c.v / std::tan(th / 2) : c.v;
+  if (th < 1e-6 || cut > lu + 1e-6 || cut > lw + 1e-6)
+    return fail_(nm + " er for stor: hjørnet trenger " + (th < 1e-6 ? std::string("en vinkel") : fmt(cut, 3) + " mm av hver linje") + ", men linjene er " + fmt(lu, 3) + " og " + fmt(lw, 3) + " mm. Hjørnet vises skarpt.");
+  V3 a = c.p1, b = c.p1;
+  for (int i = 0; i < 3; i++) { a[i] += u[i] * cut; b[i] += w[i] * cut; }
+  std::vector<Pt> l;
+  int t = 1;
+  if (c.rnd) {
+    V3 bis{u[0] + w[0], u[1] + w[1], u[2] + w[2]};
+    double lb = len(bis);
+    V3 o = c.p1;
+    for (int i = 0; i < 3; i++) o[i] += bis[i] / lb * c.v / std::sin(th / 2);
+    V3 e1 = sub(a, o), e2 = sub(b, o);
+    double sw = PI - th;
+    int n = std::max(2, (int)std::ceil(sw / std::min(PI / 36, c.v > 0.02 ? 2 * std::acos(std::max(0.0, 1 - 0.01 / c.v)) : 1.0)));
+    for (int k = 1; k <= n; k++) {  // jevn vinkel mellom de to tangeringspunktene
+      double f = (double)k / n, s0 = std::sin((1 - f) * sw) / std::sin(sw), s1 = std::sin(f * sw) / std::sin(sw);
+      l.push_back({o[0] + e1[0] * s0 + e2[0] * s1, o[1] + e1[1] * s0 + e2[1] * s1, o[2] + e1[2] * s0 + e2[2] * s1, 0, false});
+    }
+    l.back() = {b[0], b[1], b[2], 0, false};
+    auto ax = axes();
+    double x = e1[ax[0]] * e2[ax[1]] - e1[ax[1]] * e2[ax[0]];
+    t = x > 0 ? 3 : 2;
+  } else l.push_back({b[0], b[1], b[2], 0, false});
+  crn.on = false;
+  if (cap) {  // kontur i G70–G73
+    if (cap->empty() || cap->back().list.empty()) return;
+    cap->back().list.back() = {a[0], a[1], a[2], 0, false};
+    cap->push_back({t, l, c.line});
+    p = b;
+    return;
+  }
+  if (c.step < 0 || c.step != (int)steps.size() - 1) return;
+  Step& s = steps.back();
+  if (s.b - s.a != 1) return;  // C-aksen dreide samtidig
+  V3 m1 = fwd(a), q = rotC(m1, cOn() ? cl : 0), q0{pts[s.a * 3], pts[s.a * 3 + 1], pts[s.a * 3 + 2]};
+  for (int i = 0; i < 3; i++) { pts[s.b * 3 + i] = q[i]; s.dm[i] += m1[i] - mp[i]; }
+  double l1 = hyp3(q, q0), k = s.len > 1e-12 ? l1 / s.len : 1, dt = s.dt * k;
+  tools[s.ti].cut += dt - s.dt; time += dt - s.dt;
+  s.len = l1; s.dt = dt;
+  mp = m1; p = a;
+  emit(t, l, false, c.line);
+  steps.back().corner = true;
 }
 double Machine::tilt() const { return isNil(abc[1]) ? NIL : (ctl == "ntx" ? 90 + abc[1] : abc[1]); }
 bool Machine::vec(double a, V3& out) const {
@@ -586,6 +711,7 @@ void Machine::words(const Block& blk, const std::vector<Word>& ws) {
     // verdi uten desimalpunkt
     if (!opt.calc && !w.dec && !w.comma && std::strchr("XYZABCUVWIJKRQ", w.L)) val *= (m.unit == 20 && !std::strchr("ABC", w.L)) ? 1e-4 : 1e-3;
     int k = Li(w.L) + (w.comma ? 26 : 0);
+    if (w.comma && (w.L == 'C' || w.L == 'R')) cornerLast = w.L;
     W[k] = val; has[k] = true; dec[k] = w.dec;
     ev.push_back({w.comma ? '\0' : w.L, val});
   }
@@ -623,7 +749,7 @@ void Machine::words(const Block& blk, const std::vector<Word>& ws) {
   }
   bool g43 = hasG(430) || hasG(440) || hasG(434) || hasG(431) || hasG(435), tc = hasG(3610) || hasG(3620), ntx = ctl == "ntx";
   double S0 = m.S;
-  if (H('S') && !(lathe && hasG(500)) && !(itx && hasG(920))) m.S = Wv('S');
+  if (H('S') && !(lathe && hasG(500)) && !(itx && hasG(920))) { m.S = Wv('S'); sLine = line; sDoc = top().ix->docId; }
   if (H('F')) m.F = Wv('F');
   if (H('D') && !tc) m.D = Wv('D');
   if (H('H')) m.H = Wv('H');
@@ -634,6 +760,7 @@ void Machine::words(const Block& blk, const std::vector<Word>& ws) {
     if (atc || !lathe) pend = split ? std::floor(T / 100) : T;
     else if (split) {
       double t = std::floor(T / 100);
+      if (opt.ck.comp && !opt.legacyTime && std::fmod(T, 100) > 0 && t > 0) offs.push_back({'T', t, std::fmod(T, 100), line, top().ix->docId});
       if (std::fmod(T, 100) || tool < 0 || tools[tool].T != t) { m.T = t; if (std::fmod(T, 100)) mkTool(t, line, 0); }
     } else { pend = T; m.T = T; mkTool(T, line, 0); }
   }
@@ -670,6 +797,7 @@ void Machine::words(const Block& blk, const std::vector<Word>& ws) {
     bool turn1 = itx ? (x == 203 || x == 204) : (x == 3 || x == 4) && !cm;
     bool turn2 = (x == 303 || x == 304) && itx;
     if (ctl == "ntx" && (x == 3 || x == 4)) turn1 = true;
+    if (mill || turn1 || turn2) spinDir[mill ? 0 : turn1 ? 1 : 2] = (uint8_t)(x % 100);
     if (mill) { spinMode = 0; spinRun[0] = true; }
     else if (turn1) { spinMode = 1; spinRun[1] = true; }
     else if (turn2) { spinMode = 2; spinRun[2] = true; }
@@ -874,13 +1002,19 @@ bool Machine::gcodes(const std::vector<int>& G, double* W, bool* has, bool* dec)
     else if (one != AV && one != 100 && !g12 && !cycA) {
       double b0 = abc[1];
       cmv = rotW();
+      if (opt.lim && H('B') && !noB) limitRot();
       if (!opt.legacyTime && H('B') && !noB && m.mot == 0 && m.len != 434 && m.len != 435 && std::fabs(N0(abc[1]) - N0(b0)) > 1e-6) event(TK_BINDEX, opt.tm.bIndex);
     }
   } else if (H('A') || H('B') || H('C')) {
     for (int i = 0; i < 3; i++) { char k = "ABC"[i]; if (H(k) && one != 100) abc[i] = m.abs == 91 ? abc[i] + Wv(k) : Wv(k); }
     warn("A/B/C følges som verdier, men delen roteres ikke i plottet");
   }
-  if (has[26 + Li('C')] || has[26 + Li('R')]) warn("Automatisk fas/hjørneradius (,C ,R) vises som skarpt hjørne", "advarsel");
+  const bool cnr = has[26 + Li('C')] || has[26 + Li('R')];
+  if (cnr && opt.legacyTime) warn("Automatisk fas/hjørneradius (,C ,R) vises som skarpt hjørne", "advarsel");
+  if (!opt.legacyTime && opt.ck.comp && atc && m.T > 0) {
+    if ((hasG(430) || hasG(434) || hasG(435)) && H('H') && Wv('H') > 0) offs.push_back({'H', m.T, Wv('H'), line, top().ix->docId});
+    if ((hasG(410) || hasG(420)) && H('D') && Wv('D') > 0) offs.push_back({'D', m.T, Wv('D'), line, top().ix->docId});
+  }
   auto target = [&](V3& t) -> bool {
     t = p;
     bool any = false;
@@ -1041,8 +1175,21 @@ bool Machine::gcodes(const std::vector<int>& G, double* W, bool* has, bool* dec)
     }
     return true;
   }
+  const bool rotates = cOn() && std::fabs(ang() - cl) > 1e-9;
+  if (crn.on && m.mot == 1 && !rotates) corner(t);
   if (arcm) arc(m.mot == 2, t, W, has);
-  else emit(m.mot == 0 ? 0 : m.mot == 33 ? 4 : 1, {P3(t)});
+  else {
+    const V3 from = p;
+    emit(m.mot == 0 ? 0 : m.mot == 33 ? 4 : 1, {P3(t)});
+    if (cnr && m.mot == 1 && !opt.legacyTime) {
+      const int kc = 26 + Li('C'), kr = 26 + Li('R');
+      const bool rnd = has[kr] && !(has[kc] && cornerLast == 'C');  // står begge i blokken, gjelder den siste
+      const double val = std::fabs(rnd ? W[kr] : W[kc]);
+      if (rotates || (!isNil(cyl) && cyl)) warn("Fas/hjørneradius (,C ,R) vises som skarpt hjørne når C-aksen går samtidig", "advarsel", false);
+      else if (val > 0) crn = Corner{true, rnd, val, from, p, line, top().ix->docId, cap ? -1 : (int)steps.size() - 1};
+    }
+  }
+  if (cnr && m.mot != 1 && !opt.legacyTime) warn("Fas/hjørneradius (,C ,R) gjelder bare rette linjer med mating (G1)", maz ? "feil" : "advarsel", false);
   return true;
 }
 
@@ -1160,6 +1307,7 @@ Machine::Contour Machine::contour(double P, double Q) {
   if (i1 < 0) fail("N" + fmt(Q) + " må komme etter N" + fmt(P));
   V3 sp_ = p; Mod sm = mod; int sl = line; const Block* sc = cur; auto sabc = abc;
   std::vector<Cap> capv;
+  cornerEnd();
   cap = &capv;
   mod.comp = 40;
   const Index* fix = f.ix;   // f kan bli ugyldig hvis rammene endres
@@ -1177,6 +1325,7 @@ Machine::Contour Machine::contour(double P, double Q) {
       }
     }
   } catch (...) { cap = nullptr; throw; }
+  cornerEnd();
   cap = nullptr;
   p = sp_; mod = sm; line = sl; cur = sc; abc = sabc;
   if (capv.empty()) fail("Konturen har ingen bevegelser");

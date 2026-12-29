@@ -213,9 +213,34 @@ ToolDef toolDefFromText(const std::string& text) {
   return g;
 }
 
+int toolTeeth(const ToolDef& d, bool& est) {
+  est = d.z <= 0;
+  if (!est) return d.z;
+  const double D = 2 * d.R;
+  switch (d.kind) {
+    case ToolDef::ENDMILL: return D <= 3 ? 3 : 4;
+    case ToolDef::BALL: case ToolDef::LOLLI: return D < 6 ? 2 : 4;
+    case ToolDef::DRILL: case ToolDef::SPOT: return 2;
+    case ToolDef::CHAMFER: case ToolDef::TMILL: return 4;
+    case ToolDef::REAM: return 6;
+    case ToolDef::TAP: return 3;
+    case ToolDef::FACE: return std::max(4, (int)std::lround(D / 14));
+    case ToolDef::TSLOT: return std::max(6, (int)std::lround(D / 3));
+  }
+  return 1;
+}
+// Tannantall i kommentaren: Z4, Z=4, 4F, 4 FLUTE, 4 SKJÆR, 4 TENNER
+static int teethFrom(const std::string& t) {
+  static const std::regex re("(?:^|[^A-Z0-9.])(?:Z ?=? ?([1-9]\\d?)|([1-9]\\d?) ?-?(?:F|FL|FLT|FLUTES?|SKJ[^ ]*|TENNER|TANN|TOOTH|TEETH))(?![A-Z0-9.])");
+  std::smatch m;
+  if (!std::regex_search(t, m, re)) return 0;
+  const int z = std::atoi((m[1].matched ? m[1] : m[2]).str().c_str());
+  return z <= 60 ? z : 0;
+}
 void refineTool(ToolDef& d, const std::string& more) {
   std::string t = upper(more.size() > 1000 ? more.substr(0, 1000) : more);
   if (t.empty()) return;
+  if (d.round() && d.z == 0 && d.kind != ToolDef::TAP) { const int z = teethFrom(t); if (z <= std::max(8.0, d.R)) d.z = z; }
   std::smatch mm;
   // CoroDrill 46x: 462.2-0660-021 er styrediameter 6,60 og 21 mm til forsenkeren på trinnbor
   static const std::regex reStep("\\b(?:46\\d|86\\d)\\.\\d-(\\d{4})-(\\d{3})");
@@ -466,6 +491,8 @@ nlohmann::json toolToJson(const ToolDef& d) {
   opt("w", d.w); opt("ic", d.ic); opt("kr", d.kr); opt("cr", d.cr); opt("lc", d.lc); opt("tip", d.tip); opt("neck", d.neck); opt("dr", d.dr); opt("hd", d.hd); opt("out", d.out);
   if (d.ref) j["ref"] = d.ref;
   if (d.comp) j["comp"] = d.comp;
+  if (d.rot) j["rot"] = d.rot;
+  if (d.z) j["z"] = d.z;
   if (d.shape) j["shape"] = std::string(1, d.shape);
   if (!d.name.empty()) j["name"] = d.name;
   return j;
@@ -479,6 +506,8 @@ bool toolFromJson(const nlohmann::json& j, ToolDef& d) {
   d.R = n("R", 0, 500, 0.4); d.ang = n("ang", 1, 180, 80); d.w = n("w", 0, 200, 0); d.ic = n("ic", 0, 100, 0); d.kr = n("kr", 0, 180, 0);
   d.cr = n("cr", 0, 200, 0); d.lc = n("lc", 0, 1000, 0); d.tip = n("tip", 0, 500, 0); d.neck = n("neck", 0, 500, 0); d.dr = n("dr", 0, 500, 0); d.hd = n("hd", 0, 500, 0); d.out = n("out", 0, 2000, 0);
   d.ref = (int)n("ref", 0, 2, 0); d.comp = (int)n("comp", 0, 2, 0);
+  d.z = (int)n("z", 0, 200, 0);
+  d.rot = (int)n("rot", 0, 4, 0); if (d.rot != 3 && d.rot != 4) d.rot = 0;
   if (j.contains("shape") && j["shape"].is_string()) { std::string s = j["shape"]; if (s.size() == 1 && std::string("CDVWTSREK").find(s[0]) != std::string::npos) d.shape = s[0]; }
   if (j.contains("name") && j["name"].is_string()) d.name = j["name"].get<std::string>().substr(0, 120);
   d.known = true; d.src = 2;

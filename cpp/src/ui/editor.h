@@ -23,6 +23,7 @@ class TextDoc {
   struct Fold { int a, b; std::string label; };
   std::vector<Fold> folds;
   std::set<int> folded;       // overskriftslinjer som er brettet sammen
+  std::set<int> marks;        // bokmerker, følger linjene når teksten endres
   long long foldVer = 0;
   void setFolds(std::vector<Fold> f);
   bool toggleFold(int line);  // false hvis linjen ikke er en overskrift
@@ -59,6 +60,7 @@ struct LineDeco {
   int mark = 0;          // 0 ingen, 1 advarsel, 2 feil
   int markN = 0;         // antall meldinger
   bool bp = false;       // stoppunkt
+  bool bm = false;       // bokmerke
   int padAbove = 0;      // tomme rader over linjen (sammenligning)
   bool curDiff = false;
 };
@@ -92,6 +94,9 @@ class EditorView {
   float scrollLock = -1;  // synkron rulling i sammenligning (y i rader)
 
   void draw(const char* label, ImVec2 size);
+  // minikart ved siden av teksten: hele programmet i smått, med merker (linje, farge)
+  std::vector<std::pair<int, ImU32>> mapMarks;
+  void drawMap(const char* label, ImVec2 size);
   void setCursor(Pos p, bool select = false);
   void center(int line);
   void selectRange(Pos a, Pos b);
@@ -112,6 +117,9 @@ class EditorView {
   float lastW = 0;
 
  private:
+  struct MapRow { ImU32 c = 0; float a = 0, b = 0; };
+  std::vector<MapRow> mapRows; std::string mapKey; bool mapDrag = false;
+  float viewTop = 0; int totRows = 0;
   float charW = 8;
   std::vector<int> rows;  // radstart per linje (med utfylling)
   std::vector<char> hid;  // skjult av bretting

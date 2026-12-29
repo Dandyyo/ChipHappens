@@ -4,7 +4,7 @@ set -u
 cd "$(dirname "$0")/.."
 export UT="${UT:-$PWD/build/test-ut}"; mkdir -p "$UT"
 V=tests/verktoy; E=tests/eksempler; P=../testdata/privat; FEIL=0
-SOLID="src/ui/solid.cpp src/ui/tri.cpp src/ui/tools.cpp src/ui/toolmesh.cpp src/ui/cutsim.cpp src/ui/model.cpp src/ui/step.cpp src/ui/cdt.cpp"
+SOLID="src/ui/solid.cpp src/ui/tri.cpp src/ui/tools.cpp src/ui/toolmesh.cpp src/ui/cutsim.cpp src/ui/model.cpp src/ui/step.cpp src/ui/cdt.cpp src/ui/fixture.cpp src/ui/measure.cpp src/ui/checks.cpp src/ui/loads.cpp"
 SJEKK="-D_GLIBCXX_ASSERTIONS"  # som i CMakeLists.txt
 ok() { echo "  ok    $1"; }; nei() { echo "  FEIL  $1"; FEIL=1; }
 bygg() { g++ -std=c++17 -O2 $SJEKK -pthread -I src -I third_party $V/$1.cpp $SOLID build/libncengine.a -o "$UT/$1" || nei "bygge $1"; }
@@ -28,6 +28,8 @@ eksempel-aksel.nc fl 61
 LISTE
   echo "== avstand til CAD-modell (syntetisk ring)"; "$UT/fortegn" >"$UT/fortegn.log" && ok "$(cat "$UT/fortegn.log")" || { cat "$UT/fortegn.log"; nei "fortegn ved kanter"; }
   echo "== stikkstål: bredde og hjørne fra programmet (syntetiske spor)"; bygg stikk; "$UT/stikk" >"$UT/stikk.log" && ok "$(tail -1 "$UT/stikk.log")" || { cat "$UT/stikk.log"; nei "stikkstål fra programmet"; }
+  echo "== nyere funksjoner (regnet for hånd)"
+  for n in nytt skjaredata maal kjoks belastning; do bygg $n; "$UT/$n" >"$UT/$n.log" 2>&1 && ok "$(tail -1 "$UT/$n.log")" || { cat "$UT/$n.log"; nei "$n"; }; done
   echo "== STEP-leser (kjente volum og areal)"; g++ -std=c++17 -O2 $SJEKK -pthread -I src $V/step.cpp src/ui/step.cpp src/ui/cdt.cpp -o "$UT/step" || nei "bygge step"
   "$UT/step" tests/step/fasit.txt >"$UT/step.log" && ok "$(cat "$UT/step.log")" || { cat "$UT/step.log"; nei "STEP-leser"; }
   TOM=1 "$UT/step" tests/step/fasit.txt >"$UT/tom.log" 2>&1 && ok "$(tail -1 "$UT/tom.log")" || nei "tomme enheter i STEP, se $UT/tom.log"

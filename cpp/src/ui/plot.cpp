@@ -92,24 +92,30 @@ static const char* TVS = R"(#version 330 core
 layout(location=0) in vec3 aP; layout(location=1) in vec3 aN; layout(location=2) in float aK;
 uniform vec3 uM0; uniform vec3 uM1; uniform vec3 uM2; uniform float uS; uniform vec2 uO; uniform vec2 uWH; uniform float uDk;
 uniform vec3 uA0; uniform vec3 uA1; uniform vec3 uA2; uniform vec3 uOr;
-out vec3 vN; flat out int vK;
+out vec3 vN; flat out int vK; out float vD;
 void main(){
   vec3 p = uOr + uA0 * aP.x + uA1 * aP.y + uA2 * aP.z;
   vN = uA0 * aN.x + uA1 * aN.y + uA2 * aN.z;
   vec2 s = vec2(uO.x + dot(uM0, p) * uS, uO.y - dot(uM1, p) * uS);
   gl_Position = vec4(s.x / uWH.x * 2.0 - 1.0, 1.0 - s.y / uWH.y * 2.0, clamp(-dot(uM2, p) * uDk, -0.999, 0.999), 1.0);
-  vK = int(aK + 0.5);
+  vK = int(aK + 0.5); vD = dot(uM2, p);
 })";
 static const char* TFS = R"(#version 330 core
-in vec3 vN; flat in int vK; out vec4 o;
+in vec3 vN; flat in int vK; in float vD; out vec4 o; uniform int uSec;
 uniform vec3 uM0; uniform vec3 uM1; uniform vec3 uM2; uniform int uHit; uniform int uPart; uniform float uAl;
 void main(){
   if ((uPart == 1) != (vK == 2)) discard;
-  vec3 n = normalize(vN); if (dot(n, uM2) < 0.0) n = -n;
+  vec3 n = normalize(vN);
+  if (uSec == 1) {  // kjoksen snittes sammen med emnet
+    if (vD > 0.0) discard;
+    if (dot(n, uM2) < -0.05) { o = vK == 5 ? vec4(0.62, 0.64, 0.67, 1.0) : vec4(0.50, 0.52, 0.56, 1.0); return; }
+  }
+  if (dot(n, uM2) < 0.0) n = -n;
   vec3 L = normalize(uM2 * 0.8 + uM1 * 0.5 + uM0 * 0.3);
-  vec3 c = vK == 0 ? vec3(0.93, 0.72, 0.26) : vK == 1 ? vec3(0.74, 0.77, 0.81) : vK == 2 ? vec3(0.42, 0.46, 0.52) : vec3(0.20, 0.21, 0.23);
+  vec3 c = vK == 0 ? vec3(0.93, 0.72, 0.26) : vK == 1 ? vec3(0.74, 0.77, 0.81) : vK == 2 ? vec3(0.42, 0.46, 0.52) : vK == 4 ? vec3(0.36, 0.39, 0.44) : vK == 5 ? vec3(0.66, 0.69, 0.73) : vec3(0.20, 0.21, 0.23);
   if ((uHit & 1) != 0 && vK == 0) c = vec3(0.90, 0.16, 0.12);
   if ((uHit & 2) != 0 && (vK == 1 || vK == 2)) c = vec3(0.90, 0.16, 0.12);
+  if ((uHit & 8) != 0 && vK == 5) c = vec3(0.90, 0.30, 0.24);
   float dif = max(dot(n, L), 0.0), sp = pow(max(dot(n, normalize(L + uM2)), 0.0), 40.0);
   float al = (uHit & 2) != 0 ? max(uAl, 0.7) : uAl;
   o = vec4((c * (0.38 + 0.68 * dif) + vec3(0.35) * sp) * al, al);
@@ -401,8 +407,10 @@ void Plot::render(View& v) {
   glClearColor(0, 0, 0, 0);
   glClearDepth(1.0);
   glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+  prepFixture();
   prepTool();  // først: dybdeområdet avhenger av verktøyet
   drawSolid(v);
+  drawFixture(v);
   drawTool3D(v, false);
   if (nSeg && m) {
     glEnable(GL_BLEND);
@@ -504,6 +512,7 @@ struct Plot::MeshJob {
   int gen = 0, haveGen = -1, col = 0, outCol = 0;  // gen øker når farge eller modell endres
   std::shared_ptr<const StlModel> model; ModelRef ref;
   DevStats dev;
+  bool snapReq = false; std::shared_ptr<const Solid> snap; int snapPos = -1;  // emnet til måling
   std::atomic<bool> stop{false}, busy{false};  // stop: avbryt avviksberegningen
   std::map<int, SolidMesh> out;  // endrede blokker
   bool reset = false;            // out erstatter hele nettet
@@ -532,6 +541,7 @@ void Plot::setSolid(std::shared_ptr<SolidRun> r) {
   if (job) { { std::lock_guard<std::mutex> g(job->mu); job->quit = true; job->stop = true; } job->cv.notify_all(); job.reset(); }
   solid = std::move(r); meshErr = nullptr;
   if (col == 4) colorsDirty = true;
+  fKey = (const void*)1;
   if (!solid) { sCount = 0; for (auto& b : sBlk) b.n = 0; solidPos = -1; dev = DevStats{}; }  // ellers vises det gamle nettet til det nye er klart
   for (auto& v : vs) v.dirty = true;
   if (!solid || !m || !sProg) return;
@@ -548,8 +558,17 @@ void Plot::setSolid(std::shared_ptr<SolidRun> r) {
       {
         std::unique_lock<std::mutex> g(j->mu);
         j->busy = false;
-        j->cv.wait(g, [&] { return j->quit || (j->want >= 0 && (j->want != j->have || j->gen != j->haveGen)); });
+        j->cv.wait(g, [&] { return j->quit || (j->want >= 0 && (j->want != j->have || j->gen != j->haveGen || (j->snapReq && at >= 0))); });
         if (j->quit) return;
+        if (j->snapReq && at >= 0 && j->want == j->have && j->gen == j->haveGen) {
+          j->snapReq = false;
+          g.unlock();
+          std::shared_ptr<const Solid> q;
+          try { auto e = std::make_shared<Solid>(cur); if (at >= (int)j->m->steps.size()) dropLoose(*e, 0.1); q = e; } catch (...) { bg::reason("maaling"); }
+          g.lock();
+          j->snap = q; j->snapPos = at;
+          continue;
+        }
         want = j->have = j->want; gen = j->haveGen = j->gen; col = j->col; mo = j->model; ref = j->ref;
         j->stop = false; j->busy = true;
       }
@@ -749,14 +768,14 @@ void Plot::drawLim(View& v, ImDrawList* dl, ImVec2 o) {
   float W = v.lw, Hh = v.lh;
   auto pos = [&](int i, double val) { return L.m ? val / (i ? 1 : L.xs) + L.hm[i] : val / (i ? 1 : L.xs); };
   bool side = v.ax == "XY" || v.ax == "3D";
-  for (int i = 0; i < 2; i++) {
-    bool on = i ? L.y : L.x;
+  for (int i = 0; i < 3; i++) {
+    bool on = i == 2 ? L.z : i ? L.y : L.x;
     if (!on) continue;
     for (int j = 0; j < 2; j++) {
-      double val = i ? (j ? L.y1 : L.y0) : (j ? L.x1 : L.x0);
+      double val = i == 2 ? (j ? L.z1 : L.z0) : i ? (j ? L.y1 : L.y0) : (j ? L.x1 : L.x0);
       if (isNil(val)) continue;
       double c = pos(i, val);
-      std::string t = std::string(i ? "Y" : "X") + (j ? " maks" : " min");
+      std::string t = std::string(1, "XYZ"[i]) + (j ? " maks" : " min");
       if (L.xs > 1 && i == 0 && side) {  // X som sirkel på dreiemaskin
         if (c <= 0) continue;
         double z = bb ? bb->hi[2] : 0;
@@ -827,6 +846,7 @@ double Plot::depthExt() const {
   double e = 10;
   if (solid && sCount) e += sR + std::max(std::fabs(sZ0), std::fabs(sZ1)) + std::fabs(solid->xf.L);
   else if (bb) for (int k = 0; k < 3; k++) e += std::max(std::fabs(bb->lo[k]), std::fabs(bb->hi[k]));
+  if (fReach > 0) e = std::max(e, fReach + 10 + (solid ? std::fabs(solid->xf.L) : 0));
   if (tCount && m && pos > 0 && pos <= (int)m->steps.size()) { const double* p = &m->pts[(size_t)m->steps[pos - 1].b * 3]; e = std::max(e, std::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]) + tReach + 10); }
   return e;
 }
@@ -868,7 +888,7 @@ bool Plot::toolAt(int si, float A[4][3], bool& hit) const {
     }
   }
   for (int k = 0; k < 3; k++) A[3][k] = (float)at[k];
-  hit = solid && si < (int)solid->mark.size() && (solid->mark[si] & 3);
+  hit = solid && si < (int)solid->mark.size() && (solid->mark[si] & 11);
   return true;
 }
 void Plot::prepTool() {
@@ -891,6 +911,53 @@ void Plot::prepTool() {
   }
   tCount = tGl;
 }
+// Kjoks og bakker: lages når emnet er ferdig regnet, og tegnes på spindelen som vises
+void Plot::prepFixture() {
+  if (fKey == solid.get()) return;
+  fKey = solid.get(); fReach = 0;
+  for (int k = 0; k < 2; k++) {
+    fCount[k] = 0;
+    if (!solid || !tProg || !solid->fix[k].on) continue;
+    ToolMesh tm;
+    chuckMesh(solid->fix[k], tm);
+    if (!fVao[k]) {
+      glGenVertexArrays(1, &fVao[k]); glGenBuffers(1, &fVbo[k]);
+      glBindVertexArray(fVao[k]); glBindBuffer(GL_ARRAY_BUFFER, fVbo[k]);
+      const int st = (int)sizeof(ToolMesh::V);
+      glEnableVertexAttribArray(0); glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, st, (void*)0);
+      glEnableVertexAttribArray(1); glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, st, (void*)12);
+      glEnableVertexAttribArray(2); glVertexAttribPointer(2, 1, GL_UNSIGNED_BYTE, GL_FALSE, st, (void*)24);
+      glBindVertexArray(0);
+    }
+    glBindBuffer(GL_ARRAY_BUFFER, fVbo[k]);
+    glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(tm.v.size() * sizeof(ToolMesh::V)), tm.v.data(), GL_STATIC_DRAW);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+    fCount[k] = (int)tm.v.size(); fReach = std::max(fReach, tm.reach);
+  }
+}
+void Plot::drawFixture(View& v) {
+  const int sp = solidSp(), k = sp == 2 ? 1 : 0;
+  if (!showSolid || !solid || !sCount || !tProg || !fCount[k]) return;
+  float M[2][3];
+  mat(v, M);
+  float M2[3] = {M[0][1] * M[1][2] - M[0][2] * M[1][1], M[0][2] * M[1][0] - M[0][0] * M[1][2], M[0][0] * M[1][1] - M[0][1] * M[1][0]};
+  float sc = ImGui::GetIO().DisplayFramebufferScale.x;
+  glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LESS); glDepthMask(GL_TRUE); glDisable(GL_BLEND);
+  glUseProgram(tProg);
+  auto U = [&](const char* n) { return glGetUniformLocation(tProg, n); };
+  glUniform3fv(U("uM0"), 1, M[0]); glUniform3fv(U("uM1"), 1, M[1]); glUniform3fv(U("uM2"), 1, M2);
+  glUniform1f(U("uS"), v.s * sc); glUniform2f(U("uO"), v.x * sc, v.y * sc); glUniform2f(U("uWH"), (float)v.w, (float)v.h);
+  glUniform1f(U("uDk"), (float)(1.0 / depthExt()));
+  const char* N[4] = {"uA0", "uA1", "uA2", "uOr"};
+  for (int i = 0; i < 4; i++) { D3 e{}; if (i < 3) e[(size_t)i] = 1; e = fromMain(e, sp, i < 3); const float f[3] = {(float)e[0], (float)e[1], (float)e[2]}; glUniform3fv(U(N[i]), 1, f); }
+  const int hit = pos > 0 && pos <= (int)solid->mark.size() ? solid->mark[(size_t)pos - 1] & 8 : 0;
+  glUniform1i(U("uHit"), hit); glUniform1i(U("uPart"), 0); glUniform1f(U("uAl"), 1.f); glUniform1i(U("uSec"), section && v.ax != "3D" ? 1 : 0);
+  glBindVertexArray(fVao[k]);
+  glDrawArrays(GL_TRIANGLES, 0, fCount[k]);
+  glBindVertexArray(0);
+  glUseProgram(0);
+  glDisable(GL_DEPTH_TEST);
+}
 void Plot::drawTool3D(View& v, bool holder) {
   if (!tCount) return;
   glBindVertexArray(tVao);
@@ -905,7 +972,7 @@ void Plot::drawTool3D(View& v, bool holder) {
   glUniform1f(U("uS"), v.s * sc); glUniform2f(U("uO"), v.x * sc, v.y * sc); glUniform2f(U("uWH"), (float)v.w, (float)v.h);
   glUniform1f(U("uDk"), (float)(1.0 / depthExt()));
   glUniform3fv(U("uA0"), 1, tA[0]); glUniform3fv(U("uA1"), 1, tA[1]); glUniform3fv(U("uA2"), 1, tA[2]); glUniform3fv(U("uOr"), 1, tA[3]);
-  glUniform1i(U("uHit"), tHit); glUniform1i(U("uPart"), holder ? 1 : 0); glUniform1f(U("uAl"), holder && holdMode == 0 ? 0.42f : 1.f);
+  glUniform1i(U("uSec"), 0); glUniform1i(U("uHit"), tHit & 7); glUniform1i(U("uPart"), holder ? 1 : 0); glUniform1f(U("uAl"), holder && holdMode == 0 ? 0.42f : 1.f);
   if (holder && holdMode == 0) {  // først dybden, så bare den nærmeste flaten blir gjennomsiktig
     glColorMask(GL_FALSE, GL_FALSE, GL_FALSE, GL_FALSE);
     glDrawArrays(GL_TRIANGLES, 0, tCount);
@@ -917,6 +984,146 @@ void Plot::drawTool3D(View& v, bool holder) {
   glBindVertexArray(0);
   glUseProgram(0);
   glDisable(GL_DEPTH_TEST);
+}
+
+/* ---------- Klikk og måling ---------- */
+D3 Plot::intoMain(const D3& p, int sp, bool dir) const {
+  if (!solid) return p;
+  auto q = toMain(solid->xf, sp, p[0], p[1], p[2] + (dir && sp == 2 && solid->xf.on ? solid->xf.L : 0));
+  return {q[0], q[1], q[2]};
+}
+D3 Plot::fromMain(const D3& p, int sp, bool dir) const {
+  if (!solid || sp != 2 || !solid->xf.on) return p;
+  const SubXf& xf = solid->xf;
+  const double c = std::cos(xf.C * PI / 180), s = std::sin(xf.C * PI / 180);
+  return {p[0] * c + p[1] * s, (-p[0] * s + p[1] * c) * (xf.mirY ? -1 : 1), p[2] + (dir ? 0 : xf.L)};
+}
+std::shared_ptr<const Solid> Plot::snapshot() {
+  if (!job || !showSolid || !sCount) return nullptr;
+  std::lock_guard<std::mutex> g(job->mu);
+  if (job->snap && job->snapPos == solidPos && job->want == job->have) return job->snap;
+  if (!job->snapReq) { job->snap.reset(); job->snapReq = true; job->cv.notify_all(); }
+  return nullptr;
+}
+// Nærmeste punkt på banen som vises: steget, eller -1. verts: endene av steget går foran midten
+int Plot::pathAt(const View& v, ImVec2 mp, double px, D3& p, D3& dir, bool verts) const {
+  if (!m) return -1;
+  float M[2][3];
+  mat(v, M);
+  int oa = 0, ob = 0;
+  opRange(oa, ob);
+  const auto& P = m->pts;
+  double best = px * px; int bi = -1;
+  const int N = (int)m->steps.size();
+  for (int si = ob > 0 ? std::max(0, oa) : 0; si < (ob > 0 ? std::min(N, ob) : N); si++) {
+    const Step& s = m->steps[(size_t)si];
+    if (meas == 2 && s.t != 2 && s.t != 3) continue;
+    if ((s.t == 0 && !rap) || !pass(s) || (fltMode == 3 && (si < selA || si >= selB))) continue;
+    double x0 = 0, y0 = 0;
+    for (int j = s.a; j <= s.b; j++) {
+      const double* q = &P[(size_t)j * 3];
+      const double x = v.x + (M[0][0] * q[0] + M[0][1] * q[1] + M[0][2] * q[2]) * v.s - mp.x, y = v.y - (M[1][0] * q[0] + M[1][1] * q[1] + M[1][2] * q[2]) * v.s - mp.y;
+      if (verts && (j == s.a || j == s.b)) {
+        const double d = (x * x + y * y) * 0.6;  // endene går litt foran
+        if (d < best) { best = d; bi = si; p = {q[0], q[1], q[2]}; dir = {0, 0, 0}; }
+      }
+      if (j > s.a) {
+        const double dx = x - x0, dy = y - y0, l = dx * dx + dy * dy, f = l > 1e-12 ? std::max(0.0, std::min(1.0, -(x0 * dx + y0 * dy) / l)) : 0, ex = x0 + dx * f, ey = y0 + dy * f, d = ex * ex + ey * ey;
+        if (d < best) { best = d; bi = si; for (int k = 0; k < 3; k++) { p[(size_t)k] = q[k - 3] + (q[k] - q[k - 3]) * f; dir[(size_t)k] = q[k] - q[k - 3]; } }
+      }
+      x0 = x; y0 = y;
+    }
+  }
+  return bi;
+}
+Plot::Click Plot::pickAt(const View& v, ImVec2 mp, const std::shared_ptr<const Solid>& s, double snapPx, double pathPx) const {
+  Click c;
+  c.sp = solidSp(); c.pos = solidPos; c.s = s;
+  if (pathPx > 0) {
+    const int k = pathAt(v, mp, pathPx, c.p.p, c.p.n, meas == 1);
+    if (k >= 0) { c.p.kind = SurfPick::PATH; c.p.step = k; c.sp = m->steps[(size_t)k].sp == 2 ? 2 : 1; c.main = c.p; c.main.p = intoMain(c.p.p, c.sp); return c; }
+  }
+  if (!s) return c;
+  float M[2][3];
+  mat(v, M);
+  const double a = (mp.x - v.x) / v.s, b = (v.y - mp.y) / v.s;
+  D3 ex = {M[0][0], M[0][1], M[0][2]}, ey = {M[1][0], M[1][1], M[1][2]}, d = {-(ex[1] * ey[2] - ex[2] * ey[1]), -(ex[2] * ey[0] - ex[0] * ey[2]), -(ex[0] * ey[1] - ex[1] * ey[0])};
+  Eye e;
+  e.o = intoMain({ex[0] * a + ey[0] * b, ex[1] * a + ey[1] * b, ex[2] * a + ey[2] * b}, c.sp);
+  e.ex = intoMain(ex, c.sp, true); e.ey = intoMain(ey, c.sp, true); e.dir = intoMain(d, c.sp, true);
+  e.px = 1.0 / v.s; e.sec = section && v.ax != "3D";
+  // positivt: fest til kanter. Negativt: bare når det ikke er en flate under markøren, som på snittflaten
+  c.main = pickSurface(*s, e, std::max(0.0, snapPx));
+  if (snapPx < 0 && c.main.kind != SurfPick::FACE) { SurfPick q = pickSurface(*s, e, -snapPx); if (q.ok()) c.main = q; }
+  c.p = c.main;
+  c.p.p = fromMain(c.main.p, c.sp); c.p.n = fromMain(c.main.n, c.sp, true);
+  return c;
+}
+void Plot::click(int i, ImVec2 mp) {
+  if (!m) return;
+  if (!meas) {
+    D3 p, n;
+    const bool sol = showSolid && solidReady();
+    const int k = pathAt(vs[(size_t)i], mp, sol ? 4 : 12, p, n, false);
+    if (k >= 0) { if (onPick) onPick(k); return; }
+    if (!sol) return;
+  }
+  pend.on = true; pend.view = i; pend.mp = mp; pend.at = ImGui::GetTime();
+}
+// Klikket venter til emnet er hentet fra bakgrunnstråden
+void Plot::runClick() {
+  if (!pend.on) return;
+  if (pend.view >= (int)vs.size()) { pend.on = false; return; }
+  const bool sol = showSolid && solidReady();
+  auto s = sol ? snapshot() : nullptr;
+  if (sol && !s && ImGui::GetTime() - pend.at < 10) return;
+  pend.on = false;
+  const View& v = vs[(size_t)pend.view];
+  const bool sec = section && v.ax != "3D";
+  if (meas) { if (onMeasure) { Click c = pickAt(v, pend.mp, s, snapFor(v), measPath && meas != 4 ? 6 : 0); if (c.p.ok()) onMeasure(c); } }
+  else if (onSurface) { Click c = pickAt(v, pend.mp, s, sec ? -12 : 0, 0); if (c.p.ok()) onSurface(c); }
+}
+// Diameter, vinkel og den første flaten for dybde gjelder flater: der festes det bare til kanten av et snitt
+double Plot::snapFor(const View& v) const { return meas == 1 ? 9 : section && v.ax != "3D" ? -12 : 0; }
+void Plot::hoverMeas(int i, ImVec2 mp, bool on) {
+  if (!on || pend.on) { if (hovView == i) { hovView = -1; hov = Click{}; } return; }
+  auto s = showSolid && solidReady() ? snapshot() : nullptr;
+  const View& v = vs[(size_t)i];
+  const float k[6] = {v.x, v.y, v.s, yaw, pitch, (float)(meas * 10 + measN)};
+  if (hovView == i && mp.x == hovMp.x && mp.y == hovMp.y && s.get() == hovSnap && !std::memcmp(k, hovKey, sizeof k)) return;
+  hovView = i; hovMp = mp; hovSnap = s.get(); std::memcpy(hovKey, k, sizeof k);
+  hov = pickAt(v, mp, s, snapFor(v), measPath && meas != 4 ? 6 : 0);
+  hov.s.reset();
+}
+void Plot::clickAt(const std::string& ax, double a, double b) {
+  for (int i = 0; i < (int)vs.size(); i++) if (vs[(size_t)i].ax == ax) { const View& v = vs[(size_t)i]; click(i, ImVec2(v.x + (float)(a * v.s), v.y - (float)(b * v.s))); return; }
+}
+void Plot::drawMeas(View& v, ImDrawList* dl, ImVec2 o, int i) {
+  if (!meas) return;
+  float M[2][3];
+  mat(v, M);
+  auto P = [&](const D3& q) { return ImVec2(o.x + v.x + (float)((M[0][0] * q[0] + M[0][1] * q[1] + M[0][2] * q[2]) * v.s), o.y + v.y - (float)((M[1][0] * q[0] + M[1][1] * q[1] + M[1][2] * q[2]) * v.s)); };
+  const ImU32 c = TH.lim, bg = TH.bg;
+  auto mark = [&](ImVec2 p, int kind) {
+    if (kind == SurfPick::CORNER) { dl->AddRect(ImVec2(p.x - 5, p.y - 5), ImVec2(p.x + 5, p.y + 5), bg, 0.f, 0, 4.f); dl->AddRect(ImVec2(p.x - 5, p.y - 5), ImVec2(p.x + 5, p.y + 5), c, 0.f, 0, 2.f); }
+    else if (kind == SurfPick::EDGE) { dl->AddTriangle(ImVec2(p.x, p.y - 6), ImVec2(p.x + 6, p.y + 5), ImVec2(p.x - 6, p.y + 5), bg, 4); dl->AddTriangle(ImVec2(p.x, p.y - 6), ImVec2(p.x + 6, p.y + 5), ImVec2(p.x - 6, p.y + 5), c, 2); }
+    else { dl->AddCircle(p, 5, bg, 0, 4); dl->AddCircle(p, 5, c, 0, 2); }
+  };
+  if (hovView == i && hov.p.ok()) mark(P(hov.p.p), hov.p.kind);
+  const MeasDraw& d = measDraw;
+  if (d.sp && solid && d.sp != solidSp()) return;
+  std::vector<ImVec2> r;
+  for (auto& q : d.ring) r.push_back(P(q));
+  if (r.size() > 2) { dl->AddPolyline(r.data(), (int)r.size(), bg, ImDrawFlags_Closed, 4.f); dl->AddPolyline(r.data(), (int)r.size(), c, ImDrawFlags_Closed, 2.f); }
+  for (auto& l : d.lines) { dl->AddLine(P(l[0]), P(l[1]), bg, 4); dl->AddLine(P(l[0]), P(l[1]), c, 2); }
+  for (auto& q : d.pts) { dl->AddCircleFilled(P(q), 5, bg); dl->AddCircleFilled(P(q), 3.5f, c); }
+  if (!d.label.empty()) {
+    ImVec2 p = P(d.at), z = ImGui::CalcTextSize(d.label.c_str());
+    p.x = std::max(o.x + 4, std::min(o.x + v.lw - z.x - 12, p.x + 10)); p.y = std::max(o.y + 4, std::min(o.y + v.lh - z.y - 8, p.y - z.y - 10));
+    dl->AddRectFilled(ImVec2(p.x - 5, p.y - 3), ImVec2(p.x + z.x + 5, p.y + z.y + 3), bg, 4);
+    dl->AddRect(ImVec2(p.x - 5, p.y - 3), ImVec2(p.x + z.x + 5, p.y + z.y + 3), c, 4);
+    dl->AddText(p, TH.ink, d.label.c_str());
+  }
 }
 
 void Plot::draw(ImVec2 size) {
@@ -946,6 +1153,7 @@ void Plot::draw(ImVec2 size) {
     dl->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
     drawLim(v, dl, o);
     overlay(v, dl, o);
+    drawMeas(v, dl, o, i);
     dl->AddText(ImVec2(o.x + 8, o.y + 6), TH.ink, v.ax.c_str());
     dl->AddRect(o, ImVec2(o.x + cw, o.y + chh), TH.ln);
     dl->PopClipRect();
@@ -974,23 +1182,7 @@ void Plot::draw(ImVec2 size) {
           v.fit = false; v.dirty = true;
         }
       } else {
-        if (!dragMoved && dragBtn == 0 && m && onPick) {  // klikk: nærmeste bane
-          float M[2][3];
-          mat(v, M);
-          double best = 12 * 12; int bi = -1;
-          const auto& P = m->pts;
-          for (size_t si = 0; si < m->steps.size(); si++) {
-            const Step& s = m->steps[si];
-            if ((s.t == 0 && !rap) || !pass(s)) continue;
-            for (int j = s.a; j <= s.b; j++) {
-              float x = v.x + (float)((M[0][0] * P[j * 3] + M[0][1] * P[j * 3 + 1] + M[0][2] * P[j * 3 + 2]) * v.s);
-              float y = v.y - (float)((M[1][0] * P[j * 3] + M[1][1] * P[j * 3 + 1] + M[1][2] * P[j * 3 + 2]) * v.s);
-              double d2 = (x - mp.x) * (x - mp.x) + (y - mp.y) * (y - mp.y);
-              if (d2 < best) { best = d2; bi = (int)si; }
-            }
-          }
-          if (bi >= 0) onPick(bi);
-        }
+        if (!dragMoved && dragBtn == 0 && m) click(i, mp);
         dragView = -1;
       }
     }
@@ -1001,8 +1193,10 @@ void Plot::draw(ImVec2 size) {
       if (lathe && nb == "X") b *= 2;
       onHover("Plott: " + na + " " + fmt(a, 3) + "  " + nb + " " + fmt(b, 3));
     }
-    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) { fitV(v); }
+    if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0) && !meas) { fitV(v); }
+    if (meas) hoverMeas(i, mp, hov && dragView < 0);
   }
+  runClick();
   ImGui::SetCursorScreenPos(ImVec2(o0.x, o0.y + size.y));
 }
 

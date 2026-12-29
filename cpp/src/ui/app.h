@@ -1,5 +1,6 @@
 // ChipHappens: applikasjonstilstand og handlinger
 #pragma once
+#include <array>
 #include <atomic>
 #include <map>
 #include <memory>
@@ -15,6 +16,7 @@
 #include "../../third_party/json/json.hpp"
 #include "cutsim.h"
 #include "editor.h"
+#include "loads.h"
 #include "plot.h"
 
 using json = nlohmann::json;
@@ -26,7 +28,12 @@ struct Dest {  // maskinmappe for overføring
   bool check = true;
 };
 
-struct LimSet { bool on = true; std::string sys = "w"; std::string x0, x1, y0, y1; };
+struct LimSet {
+  bool on = true; std::string sys = "w"; std::string x0, x1, y0, y1, z0, z1, b0, b1, c0, c1;
+  bool ax[5] = {true, true, true, true, true};  // X Y Z B C: aksen kontrolleres
+  std::string* lo(int i) { std::string* p[5] = {&x0, &y0, &z0, &b0, &c0}; return p[i]; }
+  std::string* hi(int i) { std::string* p[5] = {&x1, &y1, &z1, &b1, &c1}; return p[i]; }
+};
 
 struct Settings {
   bool calc = true, skip = true;
@@ -52,6 +59,10 @@ struct Settings {
   // kontroller og dreiemodell
   bool matSim = true, showComp = true, spinCheck = true;
   double arcTol = 0.02;
+  bool ckCss = true, ckComp = true, ckDir = true;  // G96 uten grense, H/D mot T, dreieretning mot verktøyet
+  std::map<std::string, std::array<double, 3>> smax{{"maz", {12000, 3300, 4000}}};  // høyeste turtall per maskin: fres, hovedspindel, andre spindel. Integrex: datablad for i-450H S
+  bool minimap = true;
+  int loadVal = LOAD_AREA; double loadF = 1.6; bool ckLoad = false;  // belastning: verdien som vises, grensen for topper, og varsel i Kontroll
   std::map<std::string, double> toolR;          // skjærradius per verktøynavn (overstyrer kommentaren)
   ToolOver tools;                               // valgte verktøy per navn og kommentar (overstyrer kommentaren)
   std::vector<ToolDef> myTools;                 // egne verktøy i katalogen
@@ -183,15 +194,22 @@ struct App {
   int toolAt();
   void setFlt(bool fit);
   std::vector<nc::Prob> allProbs();
+  std::vector<nc::Prob> toolProbs;   // funnet med verktøymålene (dreieretning)
+  struct PosMark { int t; int sev; std::string msg; };   // feilmerker på avspillingslinjen: blokk i sporet
+  std::vector<PosMark> posMarks; std::string posKey; void posMarksUpdate();
   // navigasjon
   void gotoLine(int line, Document* d = nullptr, int col = 0, bool noHist = false);
   void back();
   void hopTool(int k);
+  void toggleMark(); void hopMark(int dir);
   bool goDef(Pos p, bool click);
   std::string describe(Document* d, Pos p);
   double varVal(const nc::VK& n, Document* d, int line, bool& found);
   void cursorMoved();
   // søk
+  struct Hit { int doc, line, col, len; };
+  bool allFind = false, allFocus = false; std::string allQ, allInfo; bool allCase = false, allRe = false; std::vector<Hit> allHits;
+  void searchAll(); void searchWindow();
   void findOpen(); void findClose(); void findGo(int dir); void findReplace(bool all);
   // sammenligning
   void startCmp(); void endCmp(); void doDiff(); void goDiff(int i); void copyDiff(int to);
@@ -257,6 +275,16 @@ struct App {
   void dialogs();
   void openDlg(const std::string& name, json st = json::object());
   void cycleDlg(const std::string& g = "");
+  void xformDlg();
+  // måling og klikk på flate
+  bool measWin = false; std::vector<Plot::Click> measP; std::vector<std::string> measOut;
+  void measClear(); void measMode(int k); void measPick(const Plot::Click& c); void measWindow();
+  struct SurfJob { const char* fail = nullptr; std::atomic<bool> done{false}; const void* sim = nullptr; int step = -2, sp = 1; D3 at{}; };
+  std::shared_ptr<SurfJob> surfJob; int surfLast = -2; void surfClick(const Plot::Click& c); void surfPoll();
+  bool chuckWin = false; void chuckWindow(); void chuckToggle(); std::vector<nc::Prob> fixProbs; void fixUpdate();
+  bool loadWin = false; std::string loadTool; std::vector<CutLoad> cutL; std::vector<LoadPeak> loadPk; std::vector<double> loadUsual; std::vector<nc::Prob> loadProbs;
+  void loadUpdate(); void loadPeaksUpdate(); void loadWindow();
+  bool calcWin = false; void calcWindow(); void calcFetch(); void calcTab(int i);
   void timeReport();
   bool handleKey(int key, bool ctrl, bool shift, bool alt);
   void runTest();

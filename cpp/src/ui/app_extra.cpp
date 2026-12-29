@@ -11,6 +11,7 @@
 #include "../engine/analyze.h"
 #include "app.h"
 #include "background.h"
+#include "checks.h"
 #include "../../third_party/pfd/portable-file-dialogs.h"
 #include "files.h"
 #include "icons.h"
@@ -80,6 +81,8 @@ void App::cutUpdate() {
       matMs = solidRun->ms;
       plot.setSolid(solidRun);
       loadStats();
+      fixUpdate();
+      loadUpdate();
     }
     solidPending.reset();
   }
@@ -88,20 +91,22 @@ void App::cutUpdate() {
   modelUpdate();
   if (!sim || !sim->m || !d) {
     if (!cutKey.empty()) {
-      cutKey.clear(); solidErr.clear(); tinfo.clear(); matHits.clear(); bodyHits.clear(); loads.clear(); plot.comp.clear(); plot.tools.clear();
+      cutKey.clear(); solidErr.clear(); toolProbs.clear(); tinfo.clear(); matHits.clear(); bodyHits.clear(); loads.clear(); plot.comp.clear(); plot.tools.clear();
       if (solidPending) solidPending->cancel = true;
       solidPending.reset(); solidRun.reset(); plot.setSolid(nullptr);
     }
     return;
   }
   json k = {(uintptr_t)sim.get(), O.matSim, O.showComp, toolsRev, O.solidFine};
-  if (d->stock) { auto& s = *d->stock; k.push_back({s.on, s.cyl, s.d, s.id, s.l, s.z, s.x0, s.x1, s.y0, s.y1, s.z0, s.z1, s.sub, s.subL, s.subC, s.subMir}); }
+  if (d->stock) { auto& s = *d->stock; k.push_back({s.on, s.cyl, s.d, s.id, s.l, s.z, s.x0, s.x1, s.y0, s.y1, s.z0, s.z1, s.sub, s.subL, s.subC, s.subMir});
+    for (auto& c : s.ch) if (c.on) k.push_back({c.od, c.h, c.bore, c.jl, c.jw, c.jh, c.n, c.ang, c.grip, std::isnan(c.z) ? 1e99 : c.z, std::isnan(c.d) ? 1e99 : c.d}); else k.push_back(0); }
   std::string key = k.dump();
   if (key == cutKey) return;
   cutKey = key;
   solidErr.clear();
   tdefs = toolDefs(*sim->m, sim->ana.get(), O.toolR, O.tools, &tnames, &ttexts);
   inferGrooves(*sim->m, tdefs);
+  toolProbs = O.ckDir ? spinDirProbs(*sim->m, tdefs, ttexts) : std::vector<Prob>{};
   tinfo = toolInfos(*sim->m, sim->ana.get(), O.toolR);
   for (size_t i = 0; i < tinfo.size() && i < tdefs.size(); i++) { if (tdefs[i].src > 0) { tinfo[i].geo.r = compRadius(tdefs[i]); tinfo[i].geo.known = true; } tinfo[i].geo.comp = tdefs[i].comp; }
   auto cps = compensate(*sim->m, tinfo);
@@ -112,10 +117,12 @@ void App::cutUpdate() {
   solidPending.reset();
   // ved endring av verktøy vises det gamle emnet til det nye er klart
   bool want = O.matSim && d->stock && d->stock->on;
-  if (!want || !solidRun || solidSim != sim.get()) { solidRun.reset(); matHits.clear(); bodyHits.clear(); loads.clear(); matMs = 0; plot.setSolid(nullptr); }
+  if (!want || !solidRun || solidSim != sim.get()) { solidRun.reset(); fixProbs.clear(); cutL.clear(); loadPk.clear(); loadProbs.clear(); matHits.clear(); bodyHits.clear(); loads.clear(); matMs = 0; plot.setSolid(nullptr); }
   for (auto& v : plot.vs) v.dirty = true;
   if (!O.matSim || !d->stock || !d->stock->on) return;
   auto run = std::make_shared<SolidRun>();
+  run->chuck[0] = d->stock->ch[0]; run->chuck[1] = d->stock->ch[1];
+  if (!d->stock->sub) run->chuck[1].on = false;
   run->defs = tdefs;
   run->comp = std::move(cps);
   const Stock& st = *d->stock;
@@ -293,7 +300,7 @@ void App::toolWindow() {
     std::vector<std::string> ws;
     { std::string u = upper(toolFind), w; for (char c : u + " ") { if (c == ' ') { if (!w.empty()) ws.push_back(w); w.clear(); } else w += c; } }
     auto match = [&](const std::string& n) { std::string u = upper(n); for (auto& w : ws) if (u.find(w) == std::string::npos) return false; return true; };
-    auto pick = [&](const ToolDef& c) { ToolDef n = c; n.hd = d.hd; n.out = d.out; n.comp = d.comp; if (n.kind == ToolDef::GROOVE) n.ref = d.ref; apply(n); ImGui::CloseCurrentPopup(); };
+    auto pick = [&](const ToolDef& c) { ToolDef n = c; n.hd = d.hd; n.out = d.out; n.comp = d.comp; n.rot = d.rot; if (n.kind == ToolDef::GROOVE) n.ref = d.ref; apply(n); ImGui::CloseCurrentPopup(); };
     if (!O.myTools.empty() && ImGui::TreeNodeEx("Mine verktøy", ImGuiTreeNodeFlags_DefaultOpen)) {
       for (size_t i = 0; i < O.myTools.size(); i++) {
         if (!match("MINE " + O.myTools[i].name)) continue;
@@ -412,6 +419,16 @@ void App::toolWindow() {
     int c = d.comp;
     if (ImGui::Combo("##c", &c, CN, 3) && c != d.comp) { ToolDef n = d; n.comp = c; apply(n); }
     if (d.comp != 2) field("Radius i D-register", fmt(compRadius(d), 3).c_str(), d.dr, 0.001, 500, "Radiusen maskinen flytter banen med ved G41/G42. Tom: verktøyets radius.", [](ToolDef& n, double x) { n.dr = x; });
+  }
+  if (d.round() && d.kind != ToolDef::TAP) {
+    bool est; const int z = toolTeeth(d, est);
+    field("Antall skjær", ("anslått " + std::to_string(z)).c_str(), d.z, 1, 100, "Brukes til mating per tann, sponlykkelse og kalkulatoren. Kan stå i kommentaren som Z4 eller 4F.", [](ToolDef& n, double x) { n.z = (int)std::lround(x); });
+  }
+  if (d.kind != ToolDef::UNKNOWN) {
+    label("Dreieretning", "Kontrollen sier fra når spindelen går feil vei. Automatisk: bor og fres er høyreskjærende, med mindre kommentaren sier LH eller venstre.\nFor dreiestål sammenlignes bare med resten av programmet.");
+    const char* RN[] = {"Automatisk", "Med klokken (M3)", "Mot klokken (M4)"};
+    int c = d.rot == 3 ? 1 : d.rot == 4 ? 2 : 0;
+    if (ImGui::Combo("##rot", &c, RN, 3)) { ToolDef n = d; n.rot = c ? c + 2 : 0; if (n.rot != d.rot) apply(n); }
   }
   float reach = 0;  // høyeste materiale over spissen innenfor holderen
   int est = 0;

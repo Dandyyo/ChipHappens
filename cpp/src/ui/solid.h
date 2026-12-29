@@ -15,6 +15,7 @@
 #include "../engine/analyze.h"
 #include "../engine/machine.h"
 #include "cutsim.h"
+#include "fixture.h"
 #include "tools.h"
 #include "tri.h"
 
@@ -58,8 +59,13 @@ struct SolidRun {
   std::vector<std::pair<int, std::shared_ptr<Solid>>> ck;
   int skipped = 0;                      // steg med ukjent verktøy
   double ms = 0;
-  std::vector<uint8_t> mark;            // per steg: 1 ilgang i materialet, 2 hals eller holder, 4 det samme med anslåtte mål
+  Chuck chuck[2];                       // oppspenning på hovedspindel og andre spindel
+  FixGeo fix[2];                        // plassert ut fra emnet
+  std::vector<int> fixHits, fixEst;     // verktøy, eller holder med anslåtte mål, i kjoks eller bakker
+  std::vector<uint8_t> mark;            // per steg: 1 ilgang i materialet, 2 hals eller holder, 4 det samme med anslåtte mål, 8 kjoks eller bakker, 16 det samme med anslåtte mål
   std::vector<float> vol;               // avvirket volum per steg (mm3)
+  std::vector<float> cut;               // hvor mye av steget som skar (mm)
+  std::vector<float> axv;               // fresing: hvor spredt langs verktøyaksen det ble skåret (varians, mm2)
   std::vector<uint8_t> tagOf;           // verktøyfarge per verktøyindeks
   std::vector<double> tagT;             // T-nummer per farge
   std::atomic<float> progress{0};

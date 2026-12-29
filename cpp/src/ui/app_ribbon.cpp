@@ -208,6 +208,11 @@ void App::ribbon() {
     gBegin("Søk");
     if (big(IC_SEARCH, "Søk og\nerstatt", findOn, true, "Ctrl+F")) { if (findOn) findClose(); else findOpen(); }
     if (big(IC_ARROW_DOWN_TO_LINE, "Gå til", false, true, "Linje, N, T, O eller tekst (Ctrl+G)")) openDlg("goto");
+    col3Begin();
+    if (small(IC_FILE_SEARCH, "Søk i alle", allFind, true, "Søk i alle åpne programmer (Ctrl+Shift+F)")) { allFind = !allFind; allFocus = allFind; }
+    if (small(IC_BOOKMARK, "Bokmerke", d->text.marks.count(e.cur.line) > 0, true, "Sett eller fjern bokmerke på linjen (Ctrl+B)")) toggleMark();
+    if (small(IC_BOOKMARK_CHECK, "Neste merke", false, !d->text.marks.empty(), "F8, eller Shift+F8 for forrige")) hopMark(1);
+    col3End();
     gEnd();
     gBegin("Verktøyskifte");
     col3Begin();
@@ -217,6 +222,7 @@ void App::ribbon() {
     col3End();
     gEnd();
     gBegin("NC");
+    if (big(IC_CALCULATOR, "Kalkulator", calcWin, true, "Turtall, mating, sponlykkelse, mating for Ra og sidesteg for radiusfres")) calcWin = !calcWin;
     if (big(IC_WAND_SPARKLES, "NC-\nassistent", false, true, "Endre blokken ved markøren i et skjema (F2)")) openDlg("assist", {{"line", e.cur.line}});
     if (big(IC_SLIDERS_HORIZONTAL, "Syklus-\nveiviser", false, true, "F9")) cycleDlg();
     if (big(IC_FILE_CODE, "Kode-\nsnutter", false, true, "Sett inn lagret kode (Ctrl+J)")) ImGui::OpenPopup("snip1");
@@ -242,6 +248,7 @@ void App::ribbon() {
     gEnd();
     gBegin("Verdier");
     if (big(IC_CALCULATOR, "Endre\nverdier", false, true, "Legg til, gang med eller sett X, Z, F osv.")) openDlg("values", {{"L", 2}, {"op", 0}, {"v", "0"}, {"rng", e.hasSel() ? 1 : 0}});
+    if (big(IC_MOVE, "Flytt, speil\nog roter", false, true, "Flytt, speil, roter eller skaler merket kode. Bytt adresser, R ↔ I/J/K og G90 ↔ G91.")) openDlg("xform");
     if (big(IC_WAND_SPARKLES, "NC-\nassistent", false, true, "F2")) openDlg("assist", {{"line", e.cur.line}});
     if (big(IC_SLIDERS_HORIZONTAL, "Syklus-\nveiviser", false, true, "F9")) cycleDlg();
     gEnd();
@@ -300,6 +307,7 @@ void App::ribbon() {
     gEnd();
     gBegin("Oppsett");
     if (big(IC_BOX, "Emne")) openDlg("stock");
+    if (big(IC_ANCHOR, "Kjoks og\nbakker", d->stock && (d->stock->ch[0].on || d->stock->ch[1].on), true, "Vis kjoks og bakker rundt emnet, og kontroller at verktøyet går klar. Klikk igjen for å skru av.")) chuckToggle();
     if (big(IC_SCAN, "Ende-\ngrenser", limOpt(d->ctl).has_value())) openDlg("lim");
     gEnd();
     gBegin("Kontroll");
@@ -310,7 +318,7 @@ void App::ribbon() {
       ch |= ImGui::Checkbox("Brudd på endebegrensningene", &O.stopLim);
       ch |= ImGui::Checkbox("Verktøyskifte", &O.stopTool);
       ch |= ImGui::Checkbox("M0 og M1", &O.stopM0);
-      ch |= ImGui::Checkbox("Ilgang gjennom emnet", &O.stopStock);
+      ch |= ImGui::Checkbox("Ilgang gjennom emnet, og treff i kjoksen", &O.stopStock);
       ch |= ImGui::Checkbox("Ilgang under Z", &O.stopZ);
       ImGui::SameLine(); ImGui::SetNextItemWidth(90 * scale);
       ch |= ImGui::InputDouble("##sz", &O.stopZv, 0, 0, "%.3f");
@@ -318,6 +326,23 @@ void App::ribbon() {
       ImGui::Separator();
       ImGui::TextDisabled("Kontroller i simuleringen");
       bool rs = ImGui::Checkbox("Mating mens ingen spindel går", &O.spinCheck);
+      rs |= ImGui::Checkbox("G96 uten turtallsgrense", &O.ckCss);
+      rs |= ImGui::Checkbox("H og D som ikke passer til T", &O.ckComp);
+      if (ImGui::Checkbox("Spindel feil vei for verktøyet", &O.ckDir)) { ch = true; cutKey.clear(); }
+      if (ImGui::IsItemHovered()) ImGui::SetTooltip("Roterende verktøy regnes som høyreskjærende (M3), med mindre kommentaren sier LH eller venstre.\nFor dreiestål kan du velge retning i vinduet for verktøy.");
+      {
+        auto& a = O.smax[d->ctl];
+        static const char* N[3] = {"Fres", "Hovedspindel", "Andre spindel"};
+        ImGui::TextDisabled("Høyeste turtall på %s (0 = ikke kontroller)", ctlName(d->ctl).c_str());
+        for (int k = 0; k < 3; k++) {
+          ImGui::PushID(k);
+          ImGui::SetNextItemWidth(90 * scale);
+          double v = a[(size_t)k];
+          ImGui::InputDouble(N[k], &v, 0, 0, "%.0f");
+          if (ImGui::IsItemDeactivatedAfterEdit() && v != a[(size_t)k]) { a[(size_t)k] = std::max(0.0, std::min(1e6, v)); rs = true; }
+          ImGui::PopID();
+        }
+      }
       ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted("Toleranse for buer (mm)"); ImGui::SameLine(); ImGui::SetNextItemWidth(90 * scale);
       double at = O.arcTol;
       if (ImGui::InputDouble("##at", &at, 0, 0, "%.3f", ImGuiInputTextFlags_EnterReturnsTrue) || ImGui::IsItemDeactivatedAfterEdit()) { at = std::max(0.001, std::min(1.0, at)); if (at != O.arcTol) { O.arcTol = at; rs = true; } }
@@ -348,6 +373,14 @@ void App::ribbon() {
     if (small(IC_GIT_COMPARE, "Modell …", modelWin, true, "Sammenlign emnet med en CAD-modell (STEP eller STL), eller lagre emnet som STL")) modelWin = !modelWin;
     col3End();
     gEnd();
+    gBegin("Mål");
+    if (big(IC_RULER_DIMENSION_LINE, "Avstand", plot.meas == 1, sim != nullptr, "Avstand mellom to punkter, kanter eller hjørner på emnet eller i banen")) measMode(plot.meas == 1 ? 0 : 1);
+    col3Begin();
+    if (small(IC_DIAMETER, "Diameter", plot.meas == 2, sim != nullptr, "Klikk på et hull, en tapp, en radius eller en dreid flate")) measMode(plot.meas == 2 ? 0 : 2);
+    if (small(IC_ROTATE_CW, "Vinkel", plot.meas == 3, sim != nullptr, "Vinkelen mellom to flater eller to streker i banen")) measMode(plot.meas == 3 ? 0 : 3);
+    if (small(IC_DOWNLOAD, "Dybde", plot.meas == 4, sim != nullptr, "Dybden fra en flate, målt vinkelrett på den")) measMode(plot.meas == 4 ? 0 : 4);
+    col3End();
+    gEnd();
     gBegin("Bilde");
     if (big(IC_IMAGE, "Lagre\nbilde")) openDlg("png");
     gEnd();
@@ -355,6 +388,8 @@ void App::ribbon() {
     gBegin("Verktøy");
     if (big(IC_FILE_TEXT, "Oppsett-\nark", false, sim != nullptr, "Verktøyliste, nullpunkter, emne og tid. Skriv ut eller lagre.")) openDlg("sheet");
     if (big(IC_CIRCLE_DOT, "Verktøy i\nsimulering", toolWin, sim != nullptr, "Verktøyene i programmet: juster målene eller bytt mot et fra katalogen")) toolWin = !toolWin;
+    if (big(IC_CALCULATOR, "Kalkulator", calcWin, true, "Turtall, mating, sponlykkelse, mating for Ra og sidesteg for radiusfres")) calcWin = !calcWin;
+    if (big(IC_ACTIVITY, "Belastning", loadWin, true, "Sponlykkelse, inngrep og avvirkning langs programmet, med varsel om topper")) loadWin = !loadWin;
     if (big(IC_ID_CARD, "Jobb-\ninfo", false, true, "Kunde, tegning, revisjon og merknad til oppsettarket")) openDlg("job");
     gEnd();
     gBegin("Tid");
@@ -410,6 +445,7 @@ void App::ribbon() {
     gBegin("Kode");
     if (big(IC_MINUS, "Mindre\nskrift")) { O.fs = std::max(9.f, O.fs - 1); saveSettings(); }
     if (big(IC_PLUS, "Større\nskrift")) { O.fs = std::min(32.f, O.fs + 1); saveSettings(); }
+    if (big(IC_MAP, "Minikart", O.minimap, true, "Hele programmet i smått ved siden av koden, med feil, bokmerker og stoppunkter")) { O.minimap = !O.minimap; saveSettings(); }
     gEnd();
     gBegin("Vindu");
     if (big(IC_PANEL_LEFT, "Sidepanel", O.side)) { O.side = !O.side; saveSettings(); }
@@ -457,6 +493,8 @@ void App::editorMenu() {
   }
   if (ImGui::MenuItem(d->bps.count(e.cur.line) ? "Fjern stoppunkt" : "Sett stoppunkt")) { if (d->bps.count(e.cur.line)) d->bps.erase(e.cur.line); else d->bps.insert(e.cur.line); }
   ImGui::Separator();
+  if (ImGui::MenuItem(d->text.marks.count(e.cur.line) ? "Fjern bokmerke" : "Sett bokmerke", "Ctrl+B")) toggleMark();
+  if (ImGui::MenuItem("Flytt, speil og roter …")) openDlg("xform");
   if (ImGui::MenuItem("Blokkhopp av/på", "Ctrl+/")) toggleSkip();
   if (ImGui::MenuItem("Kommenter av/på")) toggleComment();
   ImGui::EndPopup();
@@ -512,11 +550,14 @@ bool App::stopHit(int t, std::string& why) {
     if (O.stopLim && s.lim) { why = "Utenfor endebegrensningen på linje " + std::to_string(line + 1); return true; }
     if (O.stopTool && i > 0 && s.ti != m.steps[i - 1].ti) { why = "Verktøyskifte på linje " + std::to_string(line + 1); return true; }
     if (O.stopZ && s.t == 0 && !s.ref && m.pts[s.b * 3 + 2] < O.stopZv - 1e-6) { why = "Ilgang under Z" + fmt(O.stopZv, 3) + " på linje " + std::to_string(line + 1); return true; }
+    if (O.stopStock && matActive() && i < (int)solidRun->mark.size() && (solidRun->mark[(size_t)i] & 8)) { why = "Verktøyet går inn i kjoks eller bakker på linje " + std::to_string(line + 1); return true; }
     if (O.stopStock && matActive() && bodyHits.count(i)) { why = "Hals eller holder i materialet på linje " + std::to_string(line + 1); return true; }
     if (O.stopStock && s.t == 0 && cd && cd->stock && cd->stock->on && (matActive() ? matHits.count(i) > 0 : rapidInStock(m, s, *cd->stock))) { why = std::string(matActive() ? "Ilgang gjennom restmaterialet" : "Ilgang gjennom råemnet") + " på linje " + std::to_string(line + 1); return true; }
   }
   return false;
 }
+
+static std::string limNames(int m) { std::string r; for (int i = 0; i < 5; i++) if (m >> i & 1) r += (r.empty() ? "" : ", ") + std::string(1, "XYZBC"[i]); return r; }
 
 /* ---------- Simuleringsrapport ---------- */
 void App::reportDlg() {
@@ -542,7 +583,7 @@ void App::reportDlg() {
     Document* d = cur();
     for (int i = 0; i < (int)m.steps.size(); i++) {
       const Step& s = m.steps[i];
-      if (s.lim) add(1, s.line, s.doc, std::string(s.lim & 1 ? "X" : "") + (s.lim == 3 ? " og " : "") + (s.lim & 2 ? "Y" : "") + " utenfor endebegrensningen");
+      if (s.lim) add(1, s.line, s.doc, limNames(s.lim) + " utenfor endebegrensningen");
       if (d->stock && d->stock->on && matActive() && bodyHits.count(i)) add(2, s.line, s.doc, "Halsen eller holderen på verktøyet går inn i materialet");
       if (s.t == 0 && d->stock && d->stock->on && (matActive() ? matHits.count(i) > 0 : rapidInStock(m, s, *d->stock))) add(2, s.line, s.doc, matActive() ? "Ilgang går gjennom restmaterialet" : "Ilgang går gjennom råemnet (bortfrest materiale regnes ikke med)");
       if (O.stopZ && s.t == 0 && !s.ref && m.pts[s.b * 3 + 2] < O.stopZv - 1e-6) add(3, s.line, s.doc, "Ilgang til Z" + fmt(m.pts[s.b * 3 + 2], 3));

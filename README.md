@@ -25,6 +25,9 @@ ChipHappens regner ut programmet blokk for blokk, med Macro B, underprogrammer, 
 - Varsler om **ilgang gjennom materialet**, og om hals, skaft og holder som treffer når målene er oppgitt.
 - Avspillingen kan stoppe ved stoppunkt, M0/M1, verktøyskifte, endegrense eller ilgang i emnet.
 - Snitt, farge etter verktøy, skjærkompensert bane (G41/G42), avvirket volum og luftkutt per verktøy.
+- **Måling** på emnet og i plottet, og klikk på en flate for å gå til linjen som laget den.
+- **Kjoks og bakker** (8", 10", 12" og 15"), av eller på, med kollisjonskontroll mot verktøy og holder.
+- **Belastning** langs programmet: sponlykkelse, inngrep og avvirkning, med liste over topper.
 
 <p align="center"><img src="docs/bilder/fire-visninger.png" width="620" alt="XY, 3D, ZX og YZ samtidig, med snitt og én farge per verktøy"></p>
 
@@ -46,6 +49,10 @@ Gå gjennom Macro B linje for linje, inn og ut av underprogrammer. Overvåk vari
 
 - To programmer side om side, med forskjellene merket og kopiering begge veier. N-numre, mellomrom og kommentarer kan ignoreres.
 - **NC-assistent** som forklarer hvert ord på linjen, og **syklusveiviser** for å fylle ut og endre sykluser.
+- **Flytt, speil, roter og skaler** et utvalg av koden, eller gjør om R til I/J/K og G90 til G91.
+- **Kalkulator** for turtall, mating, sponlykkelse og overflateruhet (Ra).
+- **Kontroll** av spindelretning, turtallsgrenser, H- og D-numre og aksegrenser, med merker på avspillingslinjen.
+- Bokmerker, minikart og søk i alle åpne filer.
 - Omnummerering, endring av mange verdier samtidig, kodesnutter og bretting av operasjoner.
 - Hver lagring tas vare på, så du kan gå tilbake til en tidligere versjon.
 

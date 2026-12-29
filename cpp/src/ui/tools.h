@@ -28,6 +28,8 @@ struct ToolDef {
   double tip = 0;      // diameter på spissen (fasfres), eller styrediameter på trinnbor (lc er da lengden til forsenkeren)
   double neck = 0;     // halsdiameter over skjæret (0 = standard)
   // holder for kollisjonskontroll (0 = ikke oppgitt)
+  int rot = 0;             // dreieretning: 0 automatisk, 3 med klokken (M3), 4 mot klokken (M4)
+  int z = 0;               // antall skjær (0 = anslått, se toolTeeth)
   int comp = 0;            // G41/G42: 0 automatisk, 1 banen er konturen, 2 banen er verktøysenteret
   double dr = 0;           // radius i korreksjonsregisteret (0 = samme som verktøyet)
   double hd = 0, out = 0;  // holderdiameter og utstikk fra spiss til holder
@@ -72,6 +74,8 @@ struct ToolBody {
   bool est = true;                        // holdermålene er anslått
 };
 ToolBody toolBody(const ToolDef& d);
+// Antall skjær: oppgitt, ellers det som er vanlig for størrelsen (est)
+int toolTeeth(const ToolDef& d, bool& est);
 // Tykkelse på dreieplaten etter størrelsen (ISO 1832)
 double insertThick(const ToolDef& d);
 
