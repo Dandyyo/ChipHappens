@@ -10,6 +10,7 @@ Het NC Editor til og med 2.6.2. Editor og simulator for NC-programmer til Mazak 
 - Ta bare ideer fra GPL-prosjekter (CAMotics, BlenderCAM). All kode skrives selv.
 - Ny versjon: skriv nummeret i `cpp/VERSJON` («Om» og Windows-manifestet følger den) og «## Nytt i X.Y.Z» i `cpp/README.md` (én setning som ingress, så punktene). Se over «Prøvd» og «Vær oppmerksom på». Kjør `tests/kjor.sh alt`, lagre i git, og så `./build-release.sh`. Den lager pakkene, samlepakken og `ut/utgivelsestekst.md` med SHA-256. Minn brukeren på revisjonsdokumentet («ChipHappens – revisjonshistorikk»).
 - Når en ny versjon er ferdig og alle testene er bestått, legges den ut på GitHub uten å spørre (bestemt av Daniel 29.12.2026): flett pull requesten for versjonen inn i `main`, og lag utgivelsen `vX.Y.Z` fra `main` med pakkene, norsk tekst og SHA-256 som i tidligere utgivelser. Repoet er offentlig, så se etter private filer og navn først. Si fra i tråden når den er ute.
+- Skyøkter får ikke lage utgivelser eller skrive til wikien (HTTP 403). Flett pull requesten, legg pakkene i `~/nc-editor/ut` på maskinen til Daniel, og lag utgivelsen (utkast, kontroll av SHA-256, publisering) og kjør `docs/wiki/publiser.sh` derfra med en fjernøkt. Slik er alle utgivelsene fra 2.7.0 lagt ut.
 - Si fra når noe er anslått eller ikke prøvd. Se på bilder av simuleringen før du sier at den er riktig, og finn årsaken når noe ser rart ut.
 
 ## Mapper
