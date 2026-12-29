@@ -8,7 +8,7 @@
 
 For Mazak Integrex, DMG Mori NTX, Fanuc dreiebenk og Mazak QuickTurn. Én fil uten installasjon, for Windows og Linux.
 
-[Funksjoner](#funksjoner) · [Maskiner](#maskiner) · [Kom i gang](#kom-i-gang) · [Hurtigtaster](#hurtigtaster) · [Nøyaktighet](#nøyaktighet) · [Utvikling](#utvikling) · [Nytt i hver versjon](cpp/README.md)
+[Bruksanvisning](https://github.com/Dandyyo/ChipHappens/wiki) · [Funksjoner](#funksjoner) · [Maskiner](#maskiner) · [Kom i gang](#kom-i-gang) · [Hurtigtaster](#hurtigtaster) · [Nøyaktighet](#nøyaktighet) · [Utvikling](#utvikling) · [Nytt i hver versjon](cpp/README.md)
 
 </div>
 
@@ -18,22 +18,37 @@ ChipHappens regner ut programmet blokk for blokk, med Macro B, underprogrammer, 
 
 ## Funksjoner
 
+Hver funksjon er forklart i [bruksanvisningen](https://github.com/Dandyyo/ChipHappens/wiki), med bilder og steg for steg.
+
 ### Simulering i 3D
 
-- Dreiing, fresing, boring og gjenging på **samme emne**, også når delen flyttes til spindel 2.
-- Verktøyene leses fra **kommentarene i programmet** (`CNMG 120408`, `PCLNR 2525M12`, `D16 R1`). De kan justeres eller byttes mot et av 339 i katalogen.
+- Dreiing, fresing, boring og gjenging på **[samme emne](https://github.com/Dandyyo/ChipHappens/wiki/Emne-og-solid-simulering)**, også når delen flyttes til spindel 2.
+- [Verktøyene](https://github.com/Dandyyo/ChipHappens/wiki/Verktøy-i-simuleringen) leses fra **kommentarene i programmet** (`CNMG 120408`, `PCLNR 2525M12`, `D16 R1`). De kan justeres eller byttes mot et av 339 i katalogen.
 - Varsler om **ilgang gjennom materialet**, og om hals, skaft og holder som treffer når målene er oppgitt.
-- Avspillingen kan stoppe ved stoppunkt, M0/M1, verktøyskifte, endegrense eller ilgang i emnet.
+- [Avspillingen](https://github.com/Dandyyo/ChipHappens/wiki/Plott-og-avspilling) kan stoppe ved stoppunkt, M0/M1, verktøyskifte, endegrense, ilgang i emnet eller treff i kjoksen. Feil og advarsler er merket på avspillingslinjen.
 - Snitt, farge etter verktøy, skjærkompensert bane (G41/G42), avvirket volum og luftkutt per verktøy.
-- **Måling** på emnet og i plottet, og klikk på en flate for å gå til linjen som laget den.
-- **Kjoks og bakker** (8", 10", 12" og 15"), av eller på, med kollisjonskontroll mot verktøy og holder.
-- **Belastning** langs programmet: sponlykkelse, inngrep og avvirkning, med liste over topper.
+- Klikk på en flate på emnet, og markøren går til linjen som laget den.
 
 <p align="center"><img src="docs/bilder/fire-visninger.png" width="620" alt="XY, 3D, ZX og YZ samtidig, med snitt og én farge per verktøy"></p>
 
+### Måling, oppspenning og belastning
+
+- **[Måling](https://github.com/Dandyyo/ChipHappens/wiki/Måling)** av avstand, diameter, vinkel og dybde på emnet og i banen. Pekeren fester seg til hjørner og kanter.
+- **[Kjoks og bakker](https://github.com/Dandyyo/ChipHappens/wiki/Kjoks-og-bakker)** (8", 10", 12", 15" eller egne mål) på begge spindler, med kontroll mot verktøy og holder.
+- **[Belastning](https://github.com/Dandyyo/ChipHappens/wiki/Belastning)** langs programmet: sponlykkelse, spontverrsnitt, avvirkning, sidesteg og dybde, med liste over topper.
+
+![Kjoks med myke bakker rundt emnet](docs/wiki/bilder/kjoks.png)
+
+### Kontroll før kjøring
+
+- **[Kontroll](https://github.com/Dandyyo/ChipHappens/wiki/Kontroll-og-simuleringsrapport)** mens du skriver: skrivefeil, hopp, buer, manglende mating og desimalpunkt.
+- Spindel som går feil vei for verktøyet, G96 uten turtallsgrense, S over maks, og H eller D som ikke passer til T.
+- **[Endegrenser](https://github.com/Dandyyo/ChipHappens/wiki/Endegrenser)** for X, Y, Z, B og C, som slås av og på hver for seg.
+- **Simuleringsrapport** som samler alle funn. Klikk på et funn for å gå til linjen.
+
 ### Sammenligning med CAD-modell
 
-Åpne en **STEP**- eller **STL**-fil, så finner programmet plasseringen og farger emnet etter avviket. Grønt er innenfor toleransen, blått er materiale igjen, og rødt er tatt for mye. Du kan gå rett til linjen som skar for dypt.
+Åpne en **STEP**- eller **STL**-fil, så finner programmet plasseringen og [farger emnet etter avviket](https://github.com/Dandyyo/ChipHappens/wiki/Sammenligne-med-CAD-modell). Grønt er innenfor toleransen, blått er materiale igjen, og rødt er tatt for mye. Du kan gå rett til linjen som skar for dypt.
 
 ![Avvik fra modell: den skrå flaten er rød fordi den er frest for dypt](docs/bilder/avvik.png)
 
@@ -41,29 +56,29 @@ ChipHappens regner ut programmet blokk for blokk, med Macro B, underprogrammer, 
 
 ### Makro-feilsøker
 
-Gå gjennom Macro B linje for linje, inn og ut av underprogrammer. Overvåk variabler og uttrykk, og stopp når en verdi endrer seg eller et vilkår blir sant.
+Gå gjennom [Macro B linje for linje](https://github.com/Dandyyo/ChipHappens/wiki/Makro-feilsøker), inn og ut av underprogrammer. Overvåk variabler og uttrykk, og stopp når en verdi endrer seg eller et vilkår blir sant.
 
 ![Makro-feilsøkeren med kallstakk og overvåkede variabler](docs/bilder/feilsoker.png)
 
-### Redigering og sammenligning av programmer
+### Redigering
 
-- To programmer side om side, med forskjellene merket og kopiering begge veier. N-numre, mellomrom og kommentarer kan ignoreres.
-- **NC-assistent** som forklarer hvert ord på linjen, og **syklusveiviser** for å fylle ut og endre sykluser.
-- **Flytt, speil, roter og skaler** et utvalg av koden, eller gjør om R til I/J/K og G90 til G91.
-- **Kalkulator** for turtall, mating, sponlykkelse og overflateruhet (Ra).
-- **Kontroll** av spindelretning, turtallsgrenser, H- og D-numre og aksegrenser, med merker på avspillingslinjen.
-- Bokmerker, minikart og søk i alle åpne filer.
-- Omnummerering, endring av mange verdier samtidig, kodesnutter og bretting av operasjoner.
-- Hver lagring tas vare på, så du kan gå tilbake til en tidligere versjon.
+- **[NC-assistent](https://github.com/Dandyyo/ChipHappens/wiki/NC-assistent)** som forklarer hvert ord på linjen, og **[syklusveiviser](https://github.com/Dandyyo/ChipHappens/wiki/Syklusveiviser)** for å fylle ut og endre sykluser.
+- **[Flytt, speil, roter og skaler](https://github.com/Dandyyo/ChipHappens/wiki/Endre-kode)** et utvalg av koden, bytt eller fjern adresser, og gjør om R til I/J/K og G90 til G91, begge veier.
+- Omnummerering, endring av mange verdier samtidig, [kodesnutter](https://github.com/Dandyyo/ChipHappens/wiki/Kodesnutter) og bretting av operasjoner.
+- [Bokmerker, navigator og søk i alle åpne filer](https://github.com/Dandyyo/ChipHappens/wiki/Finne-fram-i-programmet), og minikart ved siden av koden.
+- **[Oppslag](https://github.com/Dandyyo/ChipHappens/wiki/Oppslag)** i G- og M-koder, Macro B og variabler for maskinen du har valgt.
+- **[To programmer side om side](https://github.com/Dandyyo/ChipHappens/wiki/Sammenligne-programmer)**, med forskjellene merket og kopiering begge veier.
+- **[Historikk](https://github.com/Dandyyo/ChipHappens/wiki/Filer-historikk-og-jobbinfo):** hver lagring tas vare på, så du kan gå tilbake til en tidligere versjon.
 
 ![To revisjoner av samme program side om side, med forskjellene merket](docs/bilder/sammenlign.png)
 
-### Tid, oppsett og overføring
+### Skjæredata, tid og overføring
 
-- **Tidsrapport** per verktøy, med akselerasjon, verktøyskifte og spindelstart.
-- **Tidslinje for to kanaler** som viser venting og flaskehals.
-- **Oppsettark** til utskrift med verktøyliste, nullpunkter, emne, tider og bilde av plottet.
-- **Overføring** via nettverksmappe eller minnepinne, med filnavn, linjeslutt og tegnsett per maskin.
+- **[Kalkulator](https://github.com/Dandyyo/ChipHappens/wiki/Kalkulator)** for turtall, mating, sponlykkelse, sidesteg, effekt og overflateruhet (Ra). Den kan hente tall fra programmet.
+- **[Tidsrapport](https://github.com/Dandyyo/ChipHappens/wiki/Tidsrapport)** per verktøy, med akselerasjon, verktøyskifte og spindelstart.
+- **[Tidslinje for to kanaler](https://github.com/Dandyyo/ChipHappens/wiki/To-kanaler)** som viser venting og flaskehals.
+- **[Oppsettark](https://github.com/Dandyyo/ChipHappens/wiki/Oppsettark)** til utskrift med verktøyliste, nullpunkter, emne, tider og bilde av plottet.
+- **[Overføring](https://github.com/Dandyyo/ChipHappens/wiki/Overføring-til-maskin)** via nettverksmappe eller minnepinne, med filnavn, linjeslutt og tegnsett per maskin.
 
 ## Maskiner
 
@@ -104,8 +119,10 @@ AppImage trenger `libfuse2`. Uten den kan du starte slik:
 1. Dra et NC-program inn i vinduet, eller trykk <kbd>Ctrl</kbd>+<kbd>O</kbd>.
 2. Kontroller at riktig maskin er valgt nederst.
 3. Åpne **Plott → Emne** og legg inn råemnet. **Foreslå fra programmet** gir et utgangspunkt; kontroller målene.
-4. Slå på **Plott → Solid emne**, og trykk <kbd>F5</kbd> for å spille av.
+4. Kontroller at **Plott → Solid emne** er på, og trykk <kbd>F5</kbd> for å spille av.
 5. Åpne **Plott → Simuleringsrapport** for å se alle funn. Klikk på et funn for å gå til linjen.
+
+Mer hjelp finner du i [bruksanvisningen](https://github.com/Dandyyo/ChipHappens/wiki).
 
 ## Hurtigtaster
 
@@ -120,9 +137,11 @@ AppImage trenger `libfuse2`. Uten den kan du starte slik:
 | <kbd>F12</kbd> | Gå til GOTO-mål, makro eller der variabelen settes |
 | <kbd>Alt</kbd>+<kbd>↓</kbd> / <kbd>Alt</kbd>+<kbd>↑</kbd> | Neste / forrige verktøyskifte |
 | <kbd>Ctrl</kbd>+<kbd>G</kbd> | Gå til linje, N, T, O eller tekst |
+| <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | Søk i alle åpne programmer |
+| <kbd>Ctrl</kbd>+<kbd>B</kbd> / <kbd>F8</kbd> | Bokmerke av/på / neste bokmerke |
 | <kbd>Ctrl</kbd>+<kbd>J</kbd> | Sett inn kodesnutt |
 
-Hele listen ligger under **Vis → Hurtigtaster**.
+Hele listen ligger under **Vis → Hurtigtaster** og i [wikien](https://github.com/Dandyyo/ChipHappens/wiki/Hurtigtaster).
 
 ## Nøyaktighet
 
@@ -177,6 +196,7 @@ build/nccli --file tests/eksempler/eksempel-integrex.eia --tools
 | [`cpp/src/engine/`](cpp/src/engine) | Tolking, Macro B, bevegelser, analyse og tidsmodell |
 | [`cpp/src/ui/`](cpp/src/ui) | Grensesnitt, solid emne, verktøy og CAD-modeller |
 | [`cpp/tests/`](cpp/tests) | Tester og eksempelprogrammer |
+| [`docs/wiki/`](docs/wiki) | Kilden til wikien. `docs/wiki/publiser.sh` legger den ut. |
 | [`app/`](app), [`test/`](test) | JavaScript-versjonen 1.5.3, som motoren testes mot |
 | [`desktop/`](desktop) | Det gamle Electron-skallet, ikke i bruk ([README for 1.x](README-1.x.md)) |
 
