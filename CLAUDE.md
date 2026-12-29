@@ -16,6 +16,7 @@ Het NC Editor til og med 2.6.2. Editor og simulator for NC-programmer til Mazak 
 - `cpp/` – programmet (C++17, Dear ImGui, GLFW, OpenGL 3.3). Alt arbeid skjer her.
 - `app/`, `test/` – JavaScript-versjonen 1.5.3. `app/engine.js` er fasit for motoren; ikke endre den.
 - `desktop/` – gammelt Electron-skall, ikke i bruk.
+- `docs/wiki/` – kilden til wikien på GitHub, én side per funksjon. Endres her, ikke på nettsiden, og legges ut med `docs/wiki/publiser.sh` etter fletting til `main`.
 - `testdata/privat/` – `integrex-test.eia` og `Test.STEP` (eller `Test.stl`). Mangler de, hopper testene over dem.
 
 ## Kommandoer (kjøres i `cpp/`)
