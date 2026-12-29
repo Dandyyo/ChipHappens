@@ -9,6 +9,7 @@ Het NC Editor til og med 2.6.2. Editor og simulator for NC-programmer til Mazak 
 - Bruk verktøyinformasjonen i programkommentarene. Mål brukeren har satt, går foran.
 - Ta bare ideer fra GPL-prosjekter (CAMotics, BlenderCAM). All kode skrives selv.
 - Ny versjon: oppdater «Om» i `src/ui/app_dialogs.cpp`, `res/chiphappens.manifest` og `README.md` («Nytt i …»), kjør testene, og så `./build-release.sh X.Y.Z`. Minn brukeren på revisjonsdokumentet («ChipHappens – revisjonshistorikk»).
+- Når en ny versjon er ferdig og alle testene er bestått, legges den ut på GitHub uten å spørre (bestemt av Daniel 29.12.2026): flett pull requesten for versjonen inn i `main`, og lag utgivelsen `vX.Y.Z` fra `main` med pakkene, norsk tekst og SHA-256 som i tidligere utgivelser. Repoet er offentlig, så se etter private filer og navn først. Si fra i tråden når den er ute.
 - Si fra når noe er anslått eller ikke prøvd. Se på bilder av simuleringen før du sier at den er riktig, og finn årsaken når noe ser rart ut.
 
 ## Mapper
