@@ -3,6 +3,29 @@
 NC-editor for Mazak Integrex (SmoothAi), DMG Mori NTX, Fanuc dreiebenk med C/Y og Mazak QuickTurn med C/Y og bakdokke.
 Skrevet i C++17 med Dear ImGui, GLFW og OpenGL 3.3. Samme kode for Windows og Linux.
 
+## Nytt i 2.11.0
+
+ChipHappens 2.11.0 lar deg bestemme selv hvor bakkene står, og har fått segmentbakker og radius på toppen av bakkene. Alt er under Plott > Kjoks og bakker.
+
+- **Flytt bakkene** nærmere senter eller lenger ut med knappene, 1 mm for hvert klikk, eller skriv avstanden fra senter.
+- **Plasser hver bakke for seg** med egen avstand fra senter og egen vinkel.
+- **Segmentbakker** som går rundt hele emnet. Diameter, høyde, antall og spalten mellom dem kan endres.
+- **Radius på toppen** runder av ytterkantene på den enden av bakkene som vender mot verktøyet.
+- Kollisjonskontrollen regner med bakkene slik du har plassert og formet dem.
+- Vinduet sier fra når bakkene går inn i emnet, eller når det er luft mellom bakke og emne.
+- Smale emner: bakkene møtes nå på gjæring midt mellom hverandre i stedet for å gå gjennom hverandre i bildet.
+
+## Prøvd
+
+Linux-versjonen er startet og prøvd. Windows-versjonen er prøvd i Wine på Linux, men ikke på en ekte Windows-maskin. Den er ikke signert, så Windows kan vise en advarsel første gang.
+
+## Vær oppmerksom på
+
+- Mål på kjoks og bakker, også segmentbakkene, er typiske katalogmål. Kontroller dem mot din egen maskin.
+- Fresehode og revolver er ikke med i kollisjonskontrollen.
+- Skjæredataene i kalkulatoren er typiske verdier, ikke anbefalinger fra verktøyleverandøren.
+- Står ikke antall skjær i kommentaren, blir det anslått. Da er sponlykkelsen også et anslag.
+
 ## Nytt i 2.10.0
 
 ChipHappens 2.10.0 kan brukes på engelsk ved siden av norsk. *ChipHappens now also speaks English.*
@@ -13,17 +36,6 @@ ChipHappens 2.10.0 kan brukes på engelsk ved siden av norsk. *ChipHappens now a
 - **Kommentarer i programmet** leses likt på begge språk, så PINNEFRES D10 og END MILL D10 gir samme verktøy.
 - **Bruksanvisningen** (wikien) finnes på norsk og engelsk, og forsiden på GitHub er på engelsk.
 - Teksten under Omnummerer ble kuttet når vinduet var smalt. Nå brytes den.
-
-## Prøvd
-
-Linux-versjonen er startet og prøvd. Windows-versjonen er prøvd i Wine på Linux, men ikke på en ekte Windows-maskin. Den er ikke signert, så Windows kan vise en advarsel første gang.
-
-## Vær oppmerksom på
-
-- Mål på kjoks og bakker er typiske katalogmål. Kontroller dem mot din egen maskin.
-- Fresehode og revolver er ikke med i kollisjonskontrollen.
-- Skjæredataene i kalkulatoren er typiske verdier, ikke anbefalinger fra verktøyleverandøren.
-- Står ikke antall skjær i kommentaren, blir det anslått. Da er sponlykkelsen også et anslag.
 
 ## Nytt i 2.9.0
 

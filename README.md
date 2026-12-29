@@ -36,7 +36,7 @@ Every function is explained in the [user manual](https://github.com/Dandyyo/Chip
 ### Measuring, clamping and load
 
 - **[Measuring](https://github.com/Dandyyo/ChipHappens/wiki/Measuring)** of distance, diameter, angle and depth on the workpiece and in the toolpath. The pointer snaps to corners and edges.
-- **[Chuck and jaws](https://github.com/Dandyyo/ChipHappens/wiki/Chuck-and-jaws)** (8", 10", 12", 15" or custom dimensions) on both spindles, checked against tool and holder.
+- **[Chuck and jaws](https://github.com/Dandyyo/ChipHappens/wiki/Chuck-and-jaws)** (8", 10", 12", 15" or custom dimensions) on both spindles, with soft, hard or pie jaws you can position yourself, checked against tool and holder.
 - **[Tool load](https://github.com/Dandyyo/ChipHappens/wiki/Tool-load)** along the program: chip thickness, chip cross section, removal rate, stepover and depth of cut, with a list of peaks.
 
 ![Chuck with soft jaws around the workpiece](docs/wiki/bilder/en/kjoks.png)

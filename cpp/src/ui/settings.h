@@ -87,6 +87,7 @@ json writeSettings(const Settings& o);
 json timeJson(const nc::TimeCfg& c);
 json defaultSnippets();
 json stockJson(const Stock& s);
+json chuckJson(const Chuck& c);
 Stock stockFrom(const json& j);
 json modelJson(const ModelRef& r);
 ModelRef modelFrom(const json& j);

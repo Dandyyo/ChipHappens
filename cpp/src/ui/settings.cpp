@@ -58,9 +58,10 @@ template <class O, class F> static void fields(O& o, F& f, Stock*) {
   f("sub", o.sub); f("subL", o.subL); f("subC", o.subC); f("subMir", o.subMir);
 }
 template <class O, class F> static void fields(O& o, F& f, Chuck*) {  // tall utenfor grensene brukes ikke
-  f("on", o.on); f("size", o.size, 0, 15); f("jaw", o.jaw, 0, 3); f("od", o.od, 20, 2000); f("h", o.h, 5, 1000); f("bore", o.bore, 0, 1000);
+  f("on", o.on); f("size", o.size, 0, 15); f("jaw", o.jaw, 0, 4); f("od", o.od, 20, 2000); f("h", o.h, 5, 1000); f("bore", o.bore, 0, 1000);
   f("jl", o.jl, 5, 1000); f("jw", o.jw, 2, 1000); f("jh", o.jh, 2, 1000); f("n", o.n, 1, 12); f("ang", o.ang, -360, 360); f("grip", o.grip, 0.5, 500);
-  f("z", o.z, -5000, 5000); f("d", o.d, 1, 2000);
+  f("z", o.z, -5000, 5000); f("d", o.d, 1, 2000); f("r", o.r, 0, 1000); f("top", o.top, 0, 200); f("sod", o.sod, 20, 2000); f("gap", o.gap, 0, 100);
+  f("each", o.each); f("ja", o.ja); f("jr", o.jr);
 }
 template <class O, class F> static void fields(O& o, F& f, ModelRef*) {
   f("path", o.path); f("axis", o.axis, 0, 5); f("c", o.c, -1e4, 1e4); f("x", o.x, -1e4, 1e4); f("y", o.y, -1e4, 1e4); f("z", o.z, -1e4, 1e4); f("inch", o.inch); f("tol", o.tol, 0.001, 1e4);
@@ -78,6 +79,11 @@ template <size_t N> static bool rd(const json& j, bool (&v)[N]) { if (!j.is_arra
 static bool rd(const json& j, std::array<double, 3>& v) {
   if (!j.is_array() || j.size() != 3) return false;
   for (size_t i = 0; i < 3; i++) if (double d; rd(j[i], d)) v[i] = std::max(0.0, std::min(1e6, d));
+  return true;
+}
+static bool rd(const json& j, std::array<double, Chuck::MAX>& v) {  // tomme plasser er null
+  if (!j.is_array()) return false;
+  for (size_t i = 0; i < v.size() && i < j.size(); i++) if (double d; rd(j[i], d) && std::fabs(d) <= 1000) v[i] = d;
   return true;
 }
 struct Reader;
@@ -174,9 +180,10 @@ Stock stockFrom(const json& j) {
   rd(j, s);
   if (j.contains("ch") && j["ch"].is_array() && j["ch"].size() == 2) {
     s.chSet = true;
-    for (size_t q = 0; q < 2; q++) if (j["ch"][q].is_object()) { Reader r{j["ch"][q], true}; fields(s.ch[q], r, (Chuck*)nullptr); }
+    for (size_t q = 0; q < 2; q++) if (j["ch"][q].is_object()) { Reader r{j["ch"][q], true}; fields(s.ch[q], r, (Chuck*)nullptr); for (double& x : s.ch[q].jr) if (x < 0) x = NIL; }
   }
   return s;
 }
+json chuckJson(const Chuck& c) { return wr(c); }
 json modelJson(const ModelRef& r) { return wr(r); }
 ModelRef modelFrom(const json& j) { ModelRef r; rd(j, r); return r; }

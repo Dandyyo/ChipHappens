@@ -18,9 +18,27 @@ Viser kjoks og bakker rundt emnet, og kontrollerer at verktøy og holder går kl
 | Emnet står inn i bakkene | Dybden på trinnet i bakkene |
 | Z på fronten av bakkene | Tomt felt regner den ut fra enden av emnet. Mål avstanden på maskinen for en sikker kontroll. |
 | Spenndiameter | Tomt felt bruker diameteren emnet har mellom bakkene |
-| Antall bakker, vinkel til første bakke | Vinkelen regnes fra X+ når C står i 0 |
 
-5. Rett målene på kjoks og bakker etter dine egne.
+5. Bestem hvor bakkene står:
+
+| Felt | Betydning |
+|---|---|
+| Nærmere senter, Lenger ut | Flytter alle bakkene 1 mm for hvert klikk |
+| Fra senter til bakkene | Radius fra senter til innerste ende av bakkene. Tomt felt legger dem litt innenfor spenndiameteren. |
+| Antall bakker, vinkel til første bakke | Vinkelen regnes fra X+ når C står i 0 |
+| Plasser hver bakke for seg | Egen avstand og vinkel for hver bakke. Tomme felt følger feltene over. |
+
+Trinnet som holder emnet, følger spenndiameteren. Vinduet sier fra når bakkene går inn i emnet, eller når det er luft mellom bakke og emne.
+
+6. Rett målene på kjoks og bakker etter dine egne. **Radius på toppen** runder av ytterkantene på den enden av bakkene som vender mot verktøyet. Kanten mot emnet er skarp.
+
+## Segmentbakker
+
+Velg **Segmentbakker** under **Bakker**. Segmentene går rundt hele emnet, og du setter ytre diameter, høyde, antall og spalten mellom dem. Ytre diameter står fast når du flytter innerste ende, siden segmentene dreies ut til emnet.
+
+![Segmentbakker med radius på toppen](bilder/segmentbakker.png)
+
+## Treff
 
 Nederst i vinduet står det om noe treffer. Treff vises også i [Kontroll](Kontroll-og-simuleringsrapport.md) og på avspillingslinjen, og avspillingen kan stoppe der.
 
