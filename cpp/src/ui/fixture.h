@@ -23,6 +23,16 @@ struct Chuck {
   bool operator==(const Chuck& o) const;
 };
 
+struct Stock {  // emne: sylinder langs Z eller blokk
+  bool on = true;
+  bool cyl = true;
+  double d = 0, id = 0, l = 0, z = 0;
+  double x0 = 0, x1 = 0, y0 = 0, y1 = 0, z0 = 0, z1 = 0;
+  // andre spindel: Z0 der ligger subL bak Z0 på hovedspindelen
+  bool sub = true; double subL = 0, subC = 0; bool subMir = false;
+  Chuck ch[2]; bool chSet = false;  // oppspenning: hovedspindel og andre spindel
+};
+
 // Ferdig plassert, i hovedspindelens koordinater. w er dybden bak fronten av bakkene, r avstanden fra aksen.
 struct FixGeo {
   bool on = false;

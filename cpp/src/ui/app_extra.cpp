@@ -97,7 +97,7 @@ void App::cutUpdate() {
     }
     return;
   }
-  json k = {(uintptr_t)sim.get(), O.matSim, O.showComp, toolsRev, O.solidFine};
+  json k = {sim->gen, O.matSim, O.showComp, toolsRev, O.solidFine};
   if (d->stock) { auto& s = *d->stock; k.push_back({s.on, s.cyl, s.d, s.id, s.l, s.z, s.x0, s.x1, s.y0, s.y1, s.z0, s.z1, s.sub, s.subL, s.subC, s.subMir});
     for (auto& c : s.ch) if (c.on) k.push_back({c.od, c.h, c.bore, c.jl, c.jw, c.jh, c.n, c.ang, c.grip, std::isnan(c.z) ? 1e99 : c.z, std::isnan(c.d) ? 1e99 : c.d}); else k.push_back(0); }
   std::string key = k.dump();
@@ -117,7 +117,7 @@ void App::cutUpdate() {
   solidPending.reset();
   // ved endring av verktøy vises det gamle emnet til det nye er klart
   bool want = O.matSim && d->stock && d->stock->on;
-  if (!want || !solidRun || solidSim != sim.get()) { solidRun.reset(); fixProbs.clear(); cutL.clear(); loadPk.clear(); loadProbs.clear(); matHits.clear(); bodyHits.clear(); loads.clear(); matMs = 0; plot.setSolid(nullptr); }
+  if (!want || !solidRun || !solidFresh()) { solidRun.reset(); fixProbs.clear(); cutL.clear(); loadPk.clear(); loadProbs.clear(); matHits.clear(); bodyHits.clear(); loads.clear(); matMs = 0; plot.setSolid(nullptr); }
   for (auto& v : plot.vs) v.dirty = true;
   if (!O.matSim || !d->stock || !d->stock->on) return;
   auto run = std::make_shared<SolidRun>();
@@ -132,7 +132,7 @@ void App::cutUpdate() {
     else run->start.initBox(st.x0, st.x1, st.y0, st.y1, st.z0, st.z1, O.solidFine);
   } catch (const std::exception&) { solidFail(bg::reason("emne")); return; }
   if (!run->start.ok) { solidRun.reset(); matHits.clear(); bodyHits.clear(); plot.setSolid(nullptr); return; }
-  solidPending = run; solidSim = sim.get();
+  solidPending = run; solidGen = sim->gen;
   auto s = sim;
   bg::start("emne", [s, run] { runSolid(*run, *s->m); }, [run](const char* why) { run->err = why; run->done = true; });
 }
@@ -224,7 +224,7 @@ void App::toolWindow() {
   if (!sel) { sel = &rows[0]; toolSel = sel->key; }
   auto shapesOf = [&](const std::string& key) {
     std::vector<const TurnShape*> v;
-    if (solidRun && solidSim == sim.get()) for (auto& s : solidRun->shapes) if (s.tool >= 0 && s.tool < (int)tdefs.size() && toolKey(tnames[s.tool], ttexts[s.tool]) == key) v.push_back(&s);
+    if (solidRun && solidFresh()) for (auto& s : solidRun->shapes) if (s.tool >= 0 && s.tool < (int)tdefs.size() && toolKey(tnames[s.tool], ttexts[s.tool]) == key) v.push_back(&s);
     return v;
   };
   bool ch = false;
@@ -432,7 +432,7 @@ void App::toolWindow() {
   }
   float reach = 0;  // høyeste materiale over spissen innenfor holderen
   int est = 0;
-  if (solidRun && solidSim == sim.get()) {
+  if (solidRun && solidFresh()) {
     for (size_t i = 0; i < solidRun->reach.size() && i < tdefs.size(); i++) if (toolKey(tnames[i], ttexts[i]) == key) reach = std::max(reach, solidRun->reach[i]);
     for (int i : solidRun->estHits) if (i < (int)m.steps.size() && m.steps[i].ti >= 0 && m.steps[i].ti < (int)tdefs.size() && toolKey(tnames[m.steps[i].ti], ttexts[m.steps[i].ti]) == key) { est = m.steps[i].line + 1; break; }
   }
@@ -593,7 +593,7 @@ void App::modelUpdate() {
     }
   }
   if (loadJob && loadJob->done) {
-    modelRaw = loadJob->m; modelErr = loadJob->fail ? std::string("Modellen kunne ikke leses: ") + loadJob->fail + "." : loadJob->err;
+    modelRaw = loadJob->m; modelRev++; modelErr = loadJob->fail ? std::string("Modellen kunne ikke leses: ") + loadJob->fail + "." : loadJob->err;
     loadJob.reset();
     if (modelRaw && modelRaw->step && d && d->model) d->model->inch = false;
     if (!modelRaw && d && loadFit == d->id) loadFit = 0;
@@ -601,10 +601,10 @@ void App::modelUpdate() {
   // nyåpnet modell: vis avviket og finn plasseringen så snart emnet er klart
   if (loadFit && modelRaw && !loadJob && d && d == cur() && loadFit == d->id) {
     if (plot.solidCol != 2) setSolidCol(2);
-    if (matActive() && !solidPending && !fitJob && solidSim == sim.get()) { loadFit = 0; startFit(); }
+    if (matActive() && !solidPending && !fitJob && solidFresh()) { loadFit = 0; startFit(); }
   }
   std::string k;
-  if (modelRaw && d && d->model) { auto& r = *d->model; k = json{(uintptr_t)modelRaw.get(), r.axis, r.c, r.x, r.y, r.z, r.inch, r.tol}.dump(); }
+  if (modelRaw && d && d->model) { auto& r = *d->model; k = json{modelRev, r.axis, r.c, r.x, r.y, r.z, r.inch, r.tol}.dump(); }
   if (k != modelKey) { modelKey = k; plot.setModel(modelRaw, d && d->model ? *d->model : ModelRef{}); }
 }
 void App::startFit() {
@@ -1057,20 +1057,6 @@ void App::debugger() {
 }
 
 /* ---------- Kodesnutter ---------- */
-json App::defaultSnippets() const {
-  return json::array({
-      {{"name", "Sikker start"}, {"ctl", "maz"}, {"text", "G21G90G40G80G49\nG69G18\nG0G53X0.Y0.\nG53Z0."}},
-      {{"name", "Dreieverktøy"}, {"ctl", "maz"}, {"text", "( OPERASJON: DREIING )\nG90G40G80\nT001.01M6\nG0B0.\nG54\nM202\nG97S500M203\nG18\nG0X100.Z5."}},
-      {{"name", "Freseverktøy"}, {"ctl", "maz"}, {"text", "( OPERASJON: FRESING )\nG90G40G80\nT001.01M6\nG54\nM200\nG97S3000M3\nG17\nG0X0.Y0.Z50."}},
-      {{"name", "Parker og avslutt"}, {"ctl", "maz"}, {"text", "M5\nM205\nG0G53X0.Y0.\nG53Z0.\nM30"}},
-      {{"name", "Sikker start"}, {"ctl", "ntx"}, {"text", "G21 G90 G40 G80 G49\nG18\nG53 X0. Y0.\nG53 Z0."}},
-      {{"name", "Parker og avslutt"}, {"ctl", "ntx"}, {"text", "M5\nG53 X0. Y0.\nG53 Z0.\nM30"}},
-      {{"name", "Sikker start"}, {"ctl", "fl"}, {"text", "G21 G40 G80 G97 G99\nG28 U0.\nG28 W0."}},
-      {{"name", "Programslutt"}, {"ctl", "fl"}, {"text", "M5\nM9\nG28 U0.\nG28 W0.\nM30"}},
-      {{"name", "Operasjonskommentar"}, {"ctl", ""}, {"text", "( ------------------------------ )\n( OPERASJON: )\n( ------------------------------ )"}},
-      {{"name", "Valgfri stopp"}, {"ctl", ""}, {"text", "M1"}},
-  });
-}
 void App::insertSnippet(const std::string& text) {
   Document* d = cur();
   if (!d) return;
@@ -1125,7 +1111,7 @@ void App::snipDlg() {
   if (!ImGui::BeginPopupModal("Kodesnutter", nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
   float H = ImGui::GetContentRegionAvail().y - 44 * scale;
   ImGui::BeginChild("l", ImVec2(250 * scale, H), ImGuiChildFlags_Borders);
-  static const char* CN[5][2] = {{"", "Alle maskiner"}, {"maz", "Mazak Integrex"}, {"ntx", "DMG Mori NTX"}, {"fl", "Fanuc dreiebenk"}, {"qt", "Mazak QuickTurn"}};
+  static const std::vector<std::array<std::string, 2>> CN = [] { std::vector<std::array<std::string, 2>> v{{"", "Alle maskiner"}}; for (auto& m : machines()) v.push_back({m.id, m.name}); return v; }();
   for (int i = 0; i < (int)O.snippets.size(); i++) {
     std::string c = O.snippets[i].value("ctl", "");
     std::string lb = O.snippets[i].value("name", "?");
@@ -1144,7 +1130,7 @@ void App::snipDlg() {
     std::string cl = "Alle maskiner";
     for (auto& x : CN) if (ctl == x[0]) cl = x[1];
     ImGui::SetNextItemWidth(-1);
-    if (ImGui::BeginCombo("##c", cl.c_str())) { for (auto& x : CN) if (ImGui::Selectable(x[1], ctl == x[0])) { ctl = x[0]; ch = true; } ImGui::EndCombo(); }
+    if (ImGui::BeginCombo("##c", cl.c_str())) { for (auto& x : CN) if (ImGui::Selectable(x[1].c_str(), ctl == x[0])) { ctl = x[0]; ch = true; } ImGui::EndCombo(); }
     ImGui::TextDisabled("Kode");
     ImGui::PushFont(fMono, 0);
     ch |= ImGui::InputTextMultiline("##t", &txt, ImVec2(-1, ImGui::GetContentRegionAvail().y), ImGuiInputTextFlags_AllowTabInput);
@@ -1231,7 +1217,7 @@ void App::histDlg() {
       r.orig = n.size() >= 17 && n.substr(15, 2) == "-0";
       std::string t;
       if (files::read(p8(*it), t)) {
-        if (!validUtf8(t)) t = latin1ToUtf8(t);
+        t = decodeText(t);
         auto ls = splitLines(t);
         r.lines = (int)ls.size(); r.bytes = (long long)t.size();
         auto df = diff(ls, d->text.lines);
@@ -1266,7 +1252,7 @@ void App::histDlg() {
   if (act2 >= 0) {
     std::string t;
     if (files::read(p8(rows[act2].p), t)) {
-      if (!validUtf8(t)) t = latin1ToUtf8(t);
+      t = decodeText(t);
       if (what == 1) {
         Document* src = d;
         Document* v = addDoc(d->name + " (" + rows[act2].when + ")", t, "", "utf8", "", d->ctl);
@@ -1304,7 +1290,7 @@ void App::loadJobs() {
   if (files::read(cfgDir + "/jobbinfo.json", t)) { jobs = json::parse(t, nullptr, false); if (!jobs.is_object()) jobs = json::object(); }
   else jobs = json::object();
 }
-void App::saveJobs() { files::writeAtomic(cfgDir + "/jobbinfo.json", jobs.dump(1)); }
+void App::saveJobs() { files::writeAtomic(cfgDir + "/jobbinfo.json", dumpSafe(jobs, 1)); }
 std::string App::jobKey(const Document* d) const { return d->path.empty() ? "navn:" + d->name : d->path; }
 void App::jobDlg() {
   bool open = dlgState.value("_o", true);

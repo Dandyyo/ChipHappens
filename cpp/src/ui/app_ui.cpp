@@ -69,89 +69,10 @@ void fitNext(float w) {
 }
 float bw(const char* t) { return ImGui::CalcTextSize(t, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2; }
 float cw(const char* t) { return ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(t, nullptr, true).x; }
-const char* CTLS[4][2] = {{"maz", "Mazak Integrex"}, {"ntx", "DMG Mori NTX"}, {"fl", "Fanuc dreiebenk C/Y"}, {"qt", "Mazak QuickTurn C/Y"}};
 }  // namespace
 
-std::string ctlName(const std::string& c) { for (auto& x : CTLS) if (c == x[0]) return x[1]; return c; }
+std::string ctlName(const std::string& c) { return knownMachine(c) ? machineDef(c).name : c; }
 
-void App::toolbar() {
-  ImDrawList* dl = ImGui::GetWindowDrawList();
-  ImVec2 p = ImGui::GetCursorScreenPos();
-  float h = ImGui::GetFrameHeight() + 12 * scale;
-  dl->AddRectFilled(ImVec2(0, p.y - ImGui::GetStyle().WindowPadding.y), ImVec2(ImGui::GetIO().DisplaySize.x, p.y + h - 6 * scale), TH.ch);
-  ImGui::PushFont(fUiB, 0);
-  ImGui::PushStyleColor(ImGuiCol_Text, TH.chi);
-  ImGui::AlignTextToFramePadding();
-  ImGui::TextUnformatted("ChipHappens");
-  ImGui::PopStyleColor();
-  ImGui::PopFont();
-  ImGui::SameLine(0, 18 * scale);
-  if (tbtn("Ny", false, "Nytt program (Ctrl+N)")) newDoc();
-  ImGui::SameLine();
-  if (tbtn("Åpne", false, "Åpne filer (Ctrl+O)")) openDialog();
-  ImGui::SameLine(0, 0);
-  if (tbtn("▾##rec", false, "Nylig åpnet")) ImGui::OpenPopup("recent");
-  if (ImGui::BeginPopup("recent")) {
-    if (O.recent.empty()) ImGui::TextDisabled("Ingen filer ennå");
-    for (auto& r : O.recent) if (ImGui::MenuItem(files::baseName(r).c_str(), r.c_str())) { openFiles({r}); break; }
-    ImGui::EndPopup();
-  }
-  ImGui::SameLine();
-  if (tbtn("Lagre", false, "Lagre (Ctrl+S)")) save(cur());
-  ImGui::SameLine();
-  if (tbtn("Lagre som", false, "Lagre som (Ctrl+Shift+S)")) save(cur(), true);
-  ImGui::SameLine();
-  if (iconBtn("##undo", false, cur()->text.canUndo(), "Angre (Ctrl+Z)")) { ed().undo(); changed(cur()); }
-  ImGui::SameLine(0, 2);
-  if (iconBtn("##redo", true, cur()->text.canRedo(), "Gjenta (Ctrl+Y)")) { ed().redo(); changed(cur()); }
-  ImGui::SameLine();
-  if (tbtn("Søk", findOn, "Søk og erstatt (Ctrl+F)")) { if (findOn) findClose(); else findOpen(); }
-  ImGui::SameLine();
-  if (tbtn("Gå til", false, "Linje, N, T, O eller tekst (Ctrl+G)")) openDlg("goto");
-  ImGui::SameLine();
-  if (tbtn("Verktøy ▾")) ImGui::OpenPopup("tools");
-  if (ImGui::BeginPopup("tools")) {
-    if (ImGui::MenuItem("Syklusveiviser …", "F9")) cycleDlg();
-    if (ImGui::MenuItem("Tidsrapport og kalibrering …")) openDlg("time");
-    ImGui::Separator();
-    if (ImGui::MenuItem("Omnummerer N …")) openDlg("renum", {{"mode", 0}, {"a", "10"}, {"s", "10"}});
-    if (ImGui::MenuItem("Fjern N-numre")) {
-      bool j = false;
-      for (auto& t : cur()->text.lines) { auto b = parse(t); if (b->st.go.has) j = true; for (int g : b->G) if (g >= 700 && g <= 730) j = true; }
-      if (j) msg("Programmet bruker N-numre i GOTO eller G70–G73. Bruk Omnummerer i stedet.", 8);
-      else applyLines(ops::unnumber(cur()->text.lines), "");
-    }
-    if (ImGui::MenuItem("Endre verdier …")) openDlg("values", {{"L", 2}, {"op", 0}, {"v", "0"}, {"rng", ed().hasSel() ? 1 : 0}});
-    ImGui::Separator();
-    if (ImGui::MenuItem("Sett inn mellomrom")) partOp(ops::spaces);
-    if (ImGui::MenuItem("Fjern mellomrom")) partOp(ops::nospaces);
-    if (ImGui::MenuItem("Store bokstaver")) partOp(ops::upperAll);
-    if (ImGui::MenuItem("Fjern kommentarer")) partOp(ops::nocomments);
-    if (ImGui::MenuItem("Fjern tomme linjer")) partOp(ops::noblank);
-    ImGui::Separator();
-    if (ImGui::MenuItem("Blokkhopp / av/på", "Ctrl+/")) toggleSkip();
-    if (ImGui::MenuItem("Kommenter av/på")) toggleComment();
-    ImGui::Separator();
-    if (ImGui::MenuItem("Startprogram for simulering …")) openDlg("prog");
-    if (ImGui::MenuItem("Kontroller ventekoder mellom kanaler")) waitCheck();
-    if (ImGui::MenuItem("Lagre bilde av plottet …")) openDlg("png");
-    if (ImGui::MenuItem("Åpne eksemplene")) { Document* f = nullptr; for (auto& s : data["samples"]) { Document* d = addDoc(s["name"], s["text"], "", "utf8", "", "", true); if (!f) f = d; } pick(act, f); }
-    if (ImGui::MenuItem("Hurtigtaster")) openDlg("keys");
-    if (ImGui::MenuItem("Om ChipHappens")) openDlg("about");
-    ImGui::EndPopup();
-  }
-  ImGui::SameLine();
-  if (tbtn("Sidepanel", O.side)) { O.side = !O.side; saveSettings(); }
-  ImGui::SameLine();
-  if (tbtn("Delt vindu", O.split, "Ctrl+\\")) setSplit(!O.split);
-  ImGui::SameLine();
-  if (tbtn("Sammenlign", cmp.on)) { if (cmp.on) endCmp(); else startCmp(); }
-  ImGui::SameLine();
-  if (tbtn("Plott", O.plot)) { O.plot = !O.plot; saveSettings(); }
-  ImGui::SameLine();
-  if (tbtn("Innstillinger")) openDlg("settings");
-  ImGui::SetCursorScreenPos(ImVec2(p.x, p.y + h - ImGui::GetStyle().WindowPadding.y + 2 * scale));
-}
 
 void App::statusBar() {
   ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -172,7 +93,7 @@ void App::statusBar() {
   ImGui::SameLine(330 * scale);
   ImGui::SetNextItemWidth(190 * scale);
   if (ImGui::BeginCombo("##ctl", ctlName(d->ctl).c_str())) {
-    for (auto& c : CTLS) if (ImGui::Selectable(c[1], d->ctl == c[0])) { setCtl(d, c[0]); d->autoCtl = false; saveSession(); refresh(); }
+    for (auto& c : machines()) if (ImGui::Selectable(c.name.c_str(), d->ctl == c.id)) { setCtl(d, c.id); d->autoCtl = false; saveSession(); refresh(); }
     ImGui::EndCombo();
   }
   if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip(d->autoCtl ? "Maskinen er funnet ut fra koden" : "Maskinen er valgt");
@@ -246,7 +167,7 @@ void App::editors(float w, float h) {
   }
   int n = O.split ? 2 : 1;
   float pw = (w - (n - 1) * 6 * scale) / n;
-  auto probs = sim ? allProbs() : std::vector<Prob>{};
+  auto& probs = allProbs();
   for (int i = 0; i < n; i++) {
     if (i) ImGui::SameLine(0, 6 * scale);
     Pane& P = panes[i];
@@ -390,7 +311,7 @@ void App::navTab() {
   float x = 0;
   for (auto& k : KINDS) {
     std::string kk = k[0];
-    if ((kk == "wait" && !isMT(d->ctl)) || (kk == "op" && !cnt["op"]) || (kk == "tail" && d->ctl != "qt")) continue;
+    if ((kk == "wait" && !isMT(d->ctl)) || (kk == "op" && !cnt["op"]) || (kk == "tail" && !machineDef(d->ctl).tail)) continue;
     std::string lbl = std::string(k[1]) + " " + std::to_string(cnt[kk]);
     float bw = ImGui::CalcTextSize(lbl.c_str()).x + ImGui::GetStyle().FramePadding.x * 2;
     if (x > 0 && x + bw > avail) x = 0; else if (x > 0) ImGui::SameLine();
@@ -673,7 +594,7 @@ void App::refTab() {
 }
 
 void App::probTab() {
-  auto p = allProbs();
+  auto& p = allProbs();
   if (p.empty()) { ImGui::PushTextWrapPos(0); ImGui::TextDisabled("Ingen feil funnet. Kontrollen dekker syntaks, hopp, løkker, buer og makrokall, men erstatter ikke innkjøring på maskinen."); ImGui::PopTextWrapPos(); return; }
   ImGuiListClipper clip;
   clip.Begin((int)std::min<size_t>(p.size(), 2000));
@@ -831,7 +752,7 @@ void App::plotPanel(float w, float h) {
     if (tpos >= (int)m.tl.size()) T = m.time;
     auto P = [&](int i) { return s ? fmt(m.pts[s->b * 3 + i] * (i == 0 ? 2 : 1), 3) : std::string("–"); };
     std::vector<std::array<std::string, 3>> a = {{"X ø", P(0), "x"}, {"Y", P(1), "y"}, {"Z", P(2), ""}};
-    if (d->ctl == "qt") { a.push_back({"C", s ? fmt(s->C, 3) : "–", ""}); a.push_back({"Bakdokke", s && s->tin ? "frem" : "tilbake", ""}); }
+    if (machineDef(d->ctl).tail) { a.push_back({"C", s ? fmt(s->C, 3) : "–", ""}); a.push_back({"Bakdokke", s && s->tin ? "frem" : "tilbake", ""}); }
     if (isMT(d->ctl)) { a.push_back({"B", s && !isNil(s->B) ? fmt(s->B, 3) : "–", ""}); a.push_back({"C", s ? fmt(s->C, 3) : "–", ""}); a.push_back({"Spindel", s ? std::to_string(s->sp) : "–", ""}); }
     a.push_back({"T", s ? fmt(s->T) : "–", ""}); a.push_back({"S", s ? fmt(s->S) : "–", ""}); a.push_back({"F", s ? fmt(s->F) : "–", ""});
     a.push_back({"Linje", tpos > 0 ? std::to_string(m.tl[tpos - 1] + 1) : "–", ""}); a.push_back({"Nivå", tpos > 0 ? std::to_string(m.tf[tpos - 1]) : "0", ""}); a.push_back({"Tid", dur(T), ""});

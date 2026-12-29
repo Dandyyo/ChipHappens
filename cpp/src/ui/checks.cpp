@@ -38,7 +38,7 @@ std::vector<Prob> spinDirProbs(const Machine& m, const std::vector<ToolDef>& def
       continue;
     }
     if (d.round()) {
-      if (m.ctl == "ntx" && s.mill) continue;  // M-kodene for fresespindelen er ikke kjent sikkert på NTX
+      if (!m.md->millKnown && s.mill) continue;
       const bool left = s.ti < (int)texts.size() && leftHand(texts[(size_t)s.ti]);
       if ((s.dir == 4) != left) add(s, "T" + fmt(s.T) + " (" + toolKindName(d.kind) + ") går " + M + ". " + (left ? "Et venstreskjærende verktøy skal gå mot klokken." : "Et høyreskjærende verktøy skal gå med klokken. Er det venstreskjærende, skriv LH i kommentaren."), "advarsel");
     } else if (d.turning()) {

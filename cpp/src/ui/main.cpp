@@ -49,13 +49,12 @@ void App::applyTheme() {
   ImGui::GetStyle().FontSizeBase = 15;
   ImGui::GetStyle().FontScaleMain = scale;
   plot.refresh();
+  if (cmp.on) doDiff();  // fargene på endrede tegn
 }
 
 void App::init(const std::vector<std::string>& args) {
-  cfgDir = files::configDir();
   data = json::parse(std::string((const char*)data_json));
   lang::init(data);
-  loadSettings();
   ImGuiIO& io = ImGui::GetIO();
   ImFontConfig cfg;
   cfg.FontDataOwnedByAtlas = false;
@@ -80,6 +79,7 @@ void App::init(const std::vector<std::string>& args) {
   loadSession();
   if (!files.empty()) openFiles(files);
   refresh(true);
+  if (!startMsg.empty()) msg(startMsg, 20);
 }
 
 void App::shutdown() {
@@ -207,13 +207,17 @@ void App::frameUI() {
   if (!testScript.empty()) runTest();
 }
 
+bool App::idle() {
+  return !pending && !worker.joinable() && changedAt < 0 && !solidPending && !loadJob && !fitJob && !grvJob && !surfJob && !plot.waiting() && !(loadFit && matActive() && cur() && loadFit == cur()->id) && !(O.matSim && O.plot && plot.busy());
+}
+
 /* ---------- Testmodus: skriptede steg med skjermbilder ---------- */
 static std::vector<std::pair<std::string, ImVec4>> gPending;  // skjermbilder som skal tas etter tegning
 static ImGuiKey pendingUp = ImGuiKey_None;
 void App::runTest() {
   // skript: én handling per linje, utført med noen bilders mellomrom
   static std::vector<std::string> steps;
-  static int si = 0, wait = 0;
+  static int si = 0, wait = 0, calm = 0; static double t0 = 0;
   if (steps.empty()) {
     std::string t;
     if (!files::read(testScript, t)) { std::fprintf(stderr, "finner ikke testskript\n"); quit = true; return; }
@@ -266,12 +270,27 @@ void App::runTest() {
     else if (cmd == "pane") act = std::atoi(arg.c_str());
     else if (cmd == "plot") O.plot = arg == "1";
     else if (cmd == "side") O.side = arg == "1";
+    // vent N bilder. «ro» venter til alt i bakgrunnen er ferdig, og er det som skal brukes før en kontroll eller et bilde
+    else if (cmd == "ro") {
+      if (!calm) t0 = ImGui::GetTime();
+      calm = idle() ? calm + 1 : 1;
+      if (ImGui::GetTime() - t0 > 300) { std::fprintf(stderr, "AVVIK ble ikke ferdig på 300 s\n"); calm = 5; }
+      if (calm < 5) { si--; if (!idle()) std::this_thread::sleep_for(std::chrono::milliseconds(5)); return; }
+      calm = 0; continue;
+    }
     else if (cmd == "wait") { wait = std::atoi(arg.c_str()); return; }
     else if (cmd == "time") { if (sim) std::fprintf(stderr, "TID %s %.4f\n", cur()->name.c_str(), sim->m->time); }
     else if (cmd == "probs") { int f = 0; for (auto& p : allProbs()) if (p.sev == "feil") f++; std::fprintf(stderr, "FEIL %d\n", f); }
     else if (cmd == "saveas") { cur()->path = arg; cur()->name = files::baseName(arg); cur()->mtime = -1; save(cur()); }
     else if (cmd == "line") { auto k = arg.find(' '); int l = std::atoi(arg.substr(0, k).c_str()) - 1; std::string want = k == std::string::npos ? "" : arg.substr(k + 1); std::string got = l >= 0 && l < (int)cur()->text.lines.size() ? cur()->text.lines[l] : "<mangler>"; std::fprintf(stderr, "%s linje %d: «%s»\n", got == want ? "OK" : "AVVIK", l + 1, got.c_str()); }
     else if (cmd == "dirty") std::fprintf(stderr, "ENDRET %d\n", (int)cur()->text.dirty());
+    else if (cmd == "dirtyis") std::fprintf(stderr, "%s ulagret er %d\n", (int)cur()->text.dirty() == std::atoi(arg.c_str()) ? "OK" : "AVVIK", (int)cur()->text.dirty());
+    else if (cmd == "listis") {  // antall overvåkninger, maskinmapper og sist brukte
+      const std::string got = std::to_string(O.watches.size()) + " " + std::to_string(O.dests.size()) + " " + std::to_string(O.recent.size());
+      std::fprintf(stderr, "%s lister: %s\n", got == arg ? "OK" : "AVVIK", got.c_str());
+    }
+    else if (cmd == "msgis") std::fprintf(stderr, "%s melding: %s\n", msgText.find(arg) != std::string::npos ? "OK" : "AVVIK", msgText.c_str());
+    else if (cmd == "rmfile") std::remove(arg.c_str());
     else if (cmd == "key") { ed().focused = true; ImGuiKey k = arg == "enter" ? ImGuiKey_Enter : arg == "bs" ? ImGuiKey_Backspace : arg == "del" ? ImGuiKey_Delete : arg == "home" ? ImGuiKey_Home : arg == "end" ? ImGuiKey_End : ImGuiKey_None; ImGui::GetIO().AddKeyEvent(k, true); pendingUp = k; }
     else if (cmd == "ribbon") { O.ribbon = arg; O.ribbonMin = false; }
     else if (cmd == "dest") { auto k = arg.find(' '); Dest d; d.name = arg.substr(0, k); d.dir = arg.substr(k + 1); d.nameMode = 1; d.ext = ".EIA"; O.dests.push_back(d); }
@@ -329,6 +348,7 @@ void App::runTest() {
     else if (cmd == "posmarks") { posMarksUpdate(); int e = 0; for (auto& q : posMarks) e += q.sev == 0; std::fprintf(stderr, "feilmerker: %zu, %d feil\n", posMarks.size(), e); }
     else if (cmd == "probhas") { bool f = false; for (auto& p : allProbs()) f = f || p.msg.find(arg) != std::string::npos; std::fprintf(stderr, "%s kontroll: %s\n", f ? "OK" : "AVVIK", arg.c_str()); }
     else if (cmd == "quit") { quit = true; return; }
+    else std::fprintf(stderr, "AVVIK ukjent kommando i testskriptet: %s\n", cmd.c_str());
     wait = 3;
     return;
   }
@@ -359,6 +379,18 @@ bool Plot::savePng(const std::string& path) {
   return true;
 }
 
+// Er det nok av tittellinjen på en skjerm som er koblet til, til at vinduet kan flyttes?
+static bool onScreen(int x, int y, int w) {
+  int n = 0;
+  GLFWmonitor** m = glfwGetMonitors(&n);
+  for (int i = 0; i < n; i++) {
+    int mx, my, mw, mh;
+    glfwGetMonitorWorkarea(m[i], &mx, &my, &mw, &mh);
+    if (std::min(x + w, mx + mw) - std::max(x, mx) >= 100 && y >= my - 5 && y < my + mh - 40) return true;
+  }
+  return false;
+}
+
 int main(int argc, char** argv) {
   std::vector<std::string> args;
 #ifdef _WIN32
@@ -376,6 +408,7 @@ int main(int argc, char** argv) {
 #else
   for (int i = 1; i < argc; i++) args.push_back(argv[i]);
 #endif
+  bg::wakeFn = [] { glfwPostEmptyEvent(); };
   glfwSetErrorCallback([](int c, const char* d) { std::fprintf(stderr, "GLFW %d: %s\n", c, d); });
   if (!glfwInit()) return 1;
   glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
@@ -399,7 +432,7 @@ int main(int argc, char** argv) {
 #endif
     return 1;
   }
-  if (app.O.winX >= 0 && app.O.winY >= 0 && !app.O.winMax && !test) glfwSetWindowPos(win, app.O.winX, app.O.winY);
+  if (!app.O.winMax && !test && onScreen(app.O.winX, app.O.winY, app.O.winW)) glfwSetWindowPos(win, app.O.winX, app.O.winY);
   app.window = win;
   glfwMakeContextCurrent(win);
   glfwSwapInterval(1);
@@ -461,6 +494,7 @@ int main(int argc, char** argv) {
   app.O.winMax = glfwGetWindowAttrib(win, GLFW_MAXIMIZED);
   if (!app.O.winMax) { glfwGetWindowSize(win, &app.O.winW, &app.O.winH); glfwGetWindowPos(win, &app.O.winX, &app.O.winY); }
   app.shutdown();
+  bg::wakeFn = nullptr;
   ImGui_ImplOpenGL3_Shutdown();
   ImGui_ImplGlfw_Shutdown();
   ImGui::DestroyContext();

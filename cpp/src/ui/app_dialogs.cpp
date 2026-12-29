@@ -228,11 +228,11 @@ void App::dialogs() {
       ImGui::TextWrapped("%s har endringer som ikke er lagret.", d->name.c_str());
       ImGui::Spacing();
       bool next = false;
-      if (priBtn("Lagre")) { if (save(d)) { removeDoc(d); next = true; } }
+      if (priBtn("Lagre")) { if (save(d)) { if (!closingApp) removeDoc(d); next = true; } }
       ImGui::SameLine();
-      if (ImGui::Button("Ikke lagre")) { removeDoc(d); next = true; }
+      if (ImGui::Button("Ikke lagre")) { if (closingApp) d->text.markClean(); else removeDoc(d); next = true; }  // ved avslutning: filen åpnes fra disken neste gang
       ImGui::SameLine();
-      if (ImGui::Button("Avbryt") || ImGui::IsKeyPressed(ImGuiKey_Escape)) { closeQueue.clear(); closingApp = false; close(); }
+      if (ImGui::Button("Avbryt") || ImGui::IsKeyPressed(ImGuiKey_Escape)) { stopClose(); close(); }
       if (next) {
         closeQueue.erase(closeQueue.begin());
         if (closeQueue.empty()) { close(); if (closingApp) quit = true; }
@@ -244,15 +244,15 @@ void App::dialogs() {
       Document* d = nullptr;
       for (auto& x : docs) if (x->id == S.value("doc", -1)) d = x.get();
       if (d) ImGui::TextWrapped("%s er endret på disken av et annet program siden du åpnet den.", d->name.c_str());
-      if (ImGui::Button("Avbryt")) close();
+      if (ImGui::Button("Avbryt")) { stopClose(); close(); }
       ImGui::SameLine();
       if (ImGui::Button("Last inn fra disk") && d) {
         std::string raw;
-        if (files::read(d->path, raw)) { d->enc = validUtf8(raw) ? "utf8" : "latin1"; d->text.setText(d->enc == "utf8" ? raw : latin1ToUtf8(raw)); d->mtime = files::mtime(d->path); changed(d); }
-        close();
+        if (files::read(d->path, raw)) { d->text.setText(decodeText(raw, d->enc)); d->mtime = files::mtime(d->path); changed(d); }
+        close(); nextClose();
       }
       ImGui::SameLine();
-      if (priBtn("Overskriv") && d) { d->mtime = -1; save(d); close(); }
+      if (priBtn("Overskriv") && d) { d->mtime = -1; close(); if (save(d)) nextClose(); else stopClose(); }
       ImGui::EndPopup();
     }
   } else if (dlg == "rename") {
@@ -373,7 +373,7 @@ void App::dialogs() {
           std::string mn = T.mach == "auto" ? "Finn ut selv" : ctlName(T.mach);
           if (ImGui::BeginCombo("##mach", mn.c_str())) {
             if (ImGui::Selectable("Finn ut selv", T.mach == "auto")) T.mach = "auto";
-            for (auto c : {"maz", "ntx", "fl", "qt"}) if (ImGui::Selectable(ctlName(c).c_str(), T.mach == c)) T.mach = c;
+            for (auto& c : machines()) if (ImGui::Selectable(c.name.c_str(), T.mach == c.id)) T.mach = c.id;
             ImGui::EndCombo();
           }
           ImGui::TextUnformatted("Tall uten desimalpunkt");
@@ -411,24 +411,17 @@ void App::dialogs() {
           ImGui::TextUnformatted("Maskin");
           ImGui::SetNextItemWidth(-1);
           if (ImGui::BeginCombo("##tctl", ctlName(tctl).c_str())) {
-            for (auto c : {"maz", "ntx", "fl", "qt"}) if (ImGui::Selectable(ctlName(c).c_str(), tctl == c)) { T.time[tctl] = tc; tctl = c; tc = T.tm(c); }
+            for (auto& c : machines()) if (ImGui::Selectable(c.name.c_str(), tctl == c.id)) { T.time[tctl] = tc; tctl = c.id; tc = T.tm(tctl); }
             ImGui::EndCombo();
           }
           ImGui::PushTextWrapPos(0);
-          ImGui::TextDisabled("Tiden regnes med akselerasjon, fart i hjørner, ilgang per akse og tid uten bevegelse. Integrex er stilt inn etter et virkelig program (1 t 18 min). De andre maskinene har anslåtte verdier: still dem inn, eller bruk Kalibrer i Tidsrapport.");
+          ImGui::TextDisabled("Tiden regnes med akselerasjon, fart i hjørner, ilgang per akse og tid uten bevegelse. %s Still inn verdiene, eller bruk Kalibrer i Tidsrapport.", machineDef(tctl).note.c_str());
           ImGui::PopTextWrapPos();
           if (ImGui::BeginTable("tt", 2, ImGuiTableFlags_SizingStretchSame)) {
-            auto row = [&](const char* l, double& v, const char* f = "%.0f") { ImGui::TableNextColumn(); ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted(l); ImGui::TableNextColumn(); ImGui::SetNextItemWidth(-1); ImGui::InputDouble((std::string("##") + l).c_str(), &v, 0, 0, f); };
-            row("Ilgang X (mm/min)", tc.rapX); row("Ilgang Y (mm/min)", tc.rapY); row("Ilgang Z (mm/min)", tc.rapZ);
-            row("Ilgang B (grader/min)", tc.rapB); row("Ilgang C (grader/min)", tc.rapC);
-            row("Akselerasjon ilgang (m/s²)", tc.accRap, "%.2f"); row("Akselerasjon mating (m/s²)", tc.accFeed, "%.2f");
-            row("Avvik i hjørner (mm)", tc.jdev, "%.3f"); row("Behandlingstid per blokk (ms)", tc.minBlock, "%.2f");
-            row("Største fart B/C under mating (grader/min)", tc.rotFeed);
-            row("Verktøyskifte M6 / G361 (s)", tc.toolChange, "%.1f"); row("Revolverindeksering (s)", tc.turret, "%.2f");
-            row("Fresespindel opp i fart (o/min per s)", tc.spAccMill); row("Dreiespindel opp i fart (o/min per s)", tc.spAccTurn);
-            row("Modusbytte M200/M202 (s)", tc.modeChange, "%.2f"); row("Andre M-funksjoner (s)", tc.mCode, "%.2f");
-            row("B-indeksering (s)", tc.bIndex, "%.2f"); row("Program som ikke er åpnet (s)", tc.extCall, "%.1f");
-            row("Korreksjon på hele tiden (%)", tc.factor, "%.1f");
+            for (auto& f : TIME_FIELDS) {
+              ImGui::TableNextColumn(); ImGui::AlignTextToFramePadding(); ImGui::TextUnformatted(f.label);
+              ImGui::TableNextColumn(); ImGui::SetNextItemWidth(-1); ImGui::InputDouble((std::string("##") + f.key).c_str(), &(tc.*f.p), 0, 0, f.fmt);
+            }
             ImGui::EndTable();
           }
           if (ImGui::Button("Tilbake til standardverdier")) tc = timeDefaults(tctl);
@@ -442,6 +435,7 @@ void App::dialogs() {
       ImGui::SameLine();
       if (priBtn("Lagre")) {
         T.time[tctl] = tc;
+        for (auto& t : T.time) t.second.fix();
         bool rel = T.mach != O.mach;
         auto keepRecent = O.recent;
         O = T;
@@ -458,7 +452,7 @@ void App::dialogs() {
       ImGui::TextUnformatted("Maskin");
       ImGui::SetNextItemWidth(-1);
       if (ImGui::BeginCombo("##lctl", ctlName(ctl).c_str())) {
-        for (auto c : {"maz", "ntx", "fl", "qt"}) if (ImGui::Selectable(ctlName(c).c_str(), ctl == c)) { ctl = c; L = O.lim.count(ctl) ? O.lim[ctl] : LimSet(); }
+        for (auto& c : machines()) if (ImGui::Selectable(c.name.c_str(), ctl == c.id)) { ctl = c.id; L = O.lim.count(ctl) ? O.lim[ctl] : LimSet(); }
         ImGui::EndCombo();
       }
       ImGui::TextDisabled("Grensene lagres for hver maskin. Programmet som er åpent bruker %s.", ctlName(cur()->ctl).c_str());
@@ -482,8 +476,10 @@ void App::dialogs() {
         }
         ImGui::EndTable();
       }
-      if (ctl == "maz" && ImGui::Button("Fyll inn for Integrex i-450H S")) { L.b0 = "-30"; L.b1 = "210"; L.y0 = "-150"; L.y1 = "150"; }
-      if (ctl == "maz" && ImGui::IsItemHovered()) ImGui::SetTooltip("B −30 til 210 og Y ±150, fra Mazaks datablad.\nX og Z avhenger av nullpunktet og verktøylengden, og må settes selv.");
+      if (auto& q = machineDef(ctl).lim; !q.label.empty()) {
+        if (ImGui::Button(q.label.c_str())) { L.b0 = q.b0; L.b1 = q.b1; L.y0 = q.y0; L.y1 = q.y1; }
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", q.tip.c_str());
+      }
       ImGui::PushTextWrapPos(0); ImGui::TextDisabled("Hak av aksene som skal kontrolleres. Tomme felt har ingen grense. C regnes rundt: C370 er det samme som C10."); ImGui::PopTextWrapPos();
       ImGui::PushTextWrapPos(0);
       ImGui::TextDisabled("Bevegelser utenfor grensene vises som feil i Kontroll og blir røde i plottet. I arbeidskoordinater hoppes G28, G30 og G53 over, fordi simulatoren ikke kjenner nullpunktet ditt.");
@@ -590,7 +586,7 @@ void App::dialogs() {
       std::string a = S.value("a", "10"), s = S.value("s", "10");
       field("Start", a); field("Steg", s);
       S["a"] = a; S["s"] = s;
-      ImGui::TextDisabled("GOTO, M99 P og P/Q i G70–G73 oppdateres. Beregnede hopp (GOTO#1) må du kontrollere selv.");
+      ImGui::TextDisabled("GOTO, M98 H/Q, M99 P og P/Q i G70–G73 oppdateres. Beregnede hopp (GOTO#1) må du kontrollere selv.");
       if (ImGui::Button("Avbryt")) close();
       ImGui::SameLine();
       if (priBtn("Omnummerer")) {
@@ -598,7 +594,7 @@ void App::dialogs() {
         auto r = ops::renumber(cur()->text.lines, st, sp, mode == 0 ? "alle" : mode == 1 ? "fins" : "verktoy");
         bool dyn = false;
         for (auto& t : cur()->text.lines) { auto b = parse(t); if (b->st.go.has && b->st.go.f >= 0) dyn = true; }
-        applyLines(r.lines, "Omnummerert, " + std::to_string(r.hop) + " henvisninger oppdatert" + (dyn ? ". Programmet har beregnede hopp: kontroller dem." : ""));
+        applyLines(r.lines, "Omnummerert, " + std::to_string(r.hop) + " henvisninger oppdatert" + (dyn ? ". Programmet har beregnede hopp: kontroller dem." : "") + (r.unsure.empty() ? "" : ". Linje " + std::to_string(r.unsure[0] + 1) + " viser til flere programmer: rett den selv."));
         close();
       }
       ImGui::EndPopup();
@@ -674,7 +670,7 @@ void App::dialogs() {
     }
   } else if (dlg == "about") {
     if (beginDlg("Om ChipHappens", open, W)) {
-      ImGui::PushFont(fUiB, 0); ImGui::TextUnformatted("ChipHappens 2.8.0"); ImGui::PopFont();
+      ImGui::PushFont(fUiB, 0); ImGui::TextUnformatted("ChipHappens " NC_VERSJON); ImGui::PopFont();
       ImGui::TextWrapped("NC-editor med Macro B, simulering og tidsberegning for Mazak Integrex, DMG Mori NTX, Fanuc dreiebenk med C/Y og Mazak QuickTurn. Skrevet i C++ med Dear ImGui, GLFW og OpenGL.");
       ImGui::TextDisabled("Innstillinger og økt: %s", cfgDir.c_str());
       ImGui::TextDisabled("Grafikk: %s", plot.glInfo.c_str());

@@ -1,9 +1,9 @@
 open @INTEGREX@
-wait 12
+ro
 guess
 matsim 1
 view 3D
-wait 25
+ro
 plotshot @UT@/t0.png
 pos 300
 wait 6
@@ -22,6 +22,6 @@ zoom 3
 plotshot @UT@/t4.png
 fit3
 pos 520
-wait 8
+ro
 plotshot @UT@/t5.png
 quit

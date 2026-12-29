@@ -1,21 +1,20 @@
 #include "lang.h"
 #include <map>
+#include "../engine/machines.h"
 using json = nlohmann::json;
 namespace lang {
 static std::map<std::string, json> R;
 static json ADR;
+// Hvem en gruppe i oppslaget gjelder: en maskin (id), «d» for G-kodesystem A, «f» for de andre, eller tom for alle
 static std::string cls(const std::string& t) {
-  if (t.find("NTX") != std::string::npos) return "n";
-  if (t.find("Integrex") != std::string::npos) return "z";
-  if (t.find("QuickTurn") != std::string::npos) return "q";
-  if (t.find("Fanuc dreiebenk") != std::string::npos) return "l";
+  for (auto& m : nc::machines()) if (t.find(m.ref) != std::string::npos) return m.id;
   if (t.find("dreie") != std::string::npos) return "d";
   if (t.find(": fres") != std::string::npos) return "f";
   return "";
 }
 bool fits(const std::string& t, const std::string& c) {
-  std::string k = cls(t);
-  return k.empty() || (k == "n" && c == "ntx") || (k == "z" && c == "maz") || (k == "q" && c == "qt") || (k == "l" && c == "fl") || (k == "d" && c != "maz") || (k == "f" && c == "maz");
+  const std::string k = cls(t);
+  return k.empty() || k == c || k == (nc::machineDef(c).sysA ? "d" : "f");
 }
 void init(const json& data) {
   ADR = data["adr"];
@@ -33,17 +32,14 @@ void init(const json& data) {
       if (!ok || dots > 1 || (dots && num.size() - num.find('.') != 2)) continue;
       double v = std::strtod(num.c_str(), nullptr);
       char b[32]; std::snprintf(b, 32, "%g", v);
-      std::string k = std::string(1, c[0]) + b + cls(t);
+      std::string k = std::string(1, c[0]) + b + ":" + cls(t);
       if (!R.count(k)) R[k] = e;
     }
   }
-  for (int i = 54; i < 60; i++) R["G" + std::to_string(i)] = json{"G" + std::to_string(i), "Nullpunkt " + std::to_string(i - 53), "Forskyvning i #" + std::to_string(5221 + (i - 54) * 20) + " og videre.", ""};
+  for (int i = 54; i < 60; i++) R["G" + std::to_string(i) + ":"] = json{"G" + std::to_string(i), "Nullpunkt " + std::to_string(i - 53), "Forskyvning i #" + std::to_string(5221 + (i - 54) * 20) + " og videre.", ""};
 }
 std::optional<json> code(const std::string& c, const std::string& ctl) {
-  static const std::map<std::string, std::vector<std::string>> ORD = {{"fl", {"l", "d", ""}}, {"qt", {"q", "d", ""}}, {"ntx", {"n", "d", ""}}, {"maz", {"z", "f", ""}}};
-  auto it = ORD.find(ctl);
-  const auto& o = it == ORD.end() ? ORD.at("fl") : it->second;
-  for (auto& x : o) { auto r = R.find(c + x); if (r != R.end()) return r->second; }
+  for (const std::string& x : {ctl, std::string(nc::machineDef(ctl).sysA ? "d" : "f"), std::string()}) { auto r = R.find(c + ":" + x); if (r != R.end()) return r->second; }
   return std::nullopt;
 }
 std::string adr(char L) { std::string k(1, L); return ADR.contains(k) ? ADR[k].get<std::string>() : ""; }

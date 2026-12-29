@@ -1,10 +1,10 @@
 open @EKS@/eksempel-integrex.eia
-wait 10
+ro
 guess
 matsim 1
 scol 1
 pos 20
-wait 15
+ro
 stl @UT@/ex.stl
 model @UT@/ex.stl
 fit
@@ -20,14 +20,14 @@ scol 2
 devwait
 toolwin T3
 toolset PINNEFRES D16 R1
-wait 40
+ro
 devwait
 col 4
 open @EKS@/eksempel-aksel.nc
-wait 10
+ro
 guess
 matsim 1
-wait 10
+ro
 model @UT@/finnes-ikke.stl
 wait 5
 model @UT@/s9.txt

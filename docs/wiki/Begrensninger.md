@@ -7,6 +7,7 @@ Simuleringen erstatter ikke innkjøring på maskinen. Dette bør du vite:
 - **Kjoks og bakker** har typiske katalogmål til du retter dem.
 - **Gjengefresing** vises uten gjengeform.
 - **Tiden** er kalibrert bare for Integrex.
+- **Tommer (G20):** banen blir riktig, men emne, verktøy, grenser og tid regnes i mm. Programmet varsler i Kontroll.
 - **Skjæredata** i kalkulatoren er typiske verdier.
 - **Spindelretning** for roterende verktøy kontrolleres ikke i fresemodus på NTX.
 - **STEP:** filer med bare ferdige trekanter kan ikke åpnes, og enkelte flatetyper leses ikke. Modellvinduet viser antallet.

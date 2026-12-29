@@ -17,7 +17,7 @@ double num(const std::string& s) { double v = parseNum(s); return isNil(v) ? 0 :
 
 ToolGeo toolFromText(const std::string& text) {
   ToolGeo g;
-  std::string t = upper(text);
+  std::string t = upper(text.size() > 400 ? text.substr(0, 400) : text);
   // Ø (UTF-8) som D
   for (size_t i; (i = t.find("\xC3\x98")) != std::string::npos;) t.replace(i, 2, " D");
   for (size_t i; (i = t.find("\xC3\xB8")) != std::string::npos;) t.replace(i, 2, " D");

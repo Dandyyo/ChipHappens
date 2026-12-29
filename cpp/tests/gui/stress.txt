@@ -1,4 +1,4 @@
-open @UT@/fz/c/case60.nc
+open @FUZZ@/f00.nc
 wait 6
 watch #1
 wait 1
@@ -28,7 +28,7 @@ calc SQRT[-1]
 wait 1
 dbgstep 6
 wait 1
-open @UT@/fz/c/case139.nc
+open @FUZZ@/f07.nc
 wait 6
 split
 wait 1
@@ -62,7 +62,7 @@ tab mach
 wait 1
 unfoldall
 wait 1
-open @UT@/fz/c/case33.nc
+open @FUZZ@/f09.nc
 wait 6
 dlg toolr
 wait 2
@@ -96,7 +96,7 @@ view 3D
 wait 1
 dbgstep 5
 wait 1
-open @UT@/fz/c/case94.nc
+open @FUZZ@/f10.nc
 wait 6
 dlg assist
 wait 2
@@ -132,7 +132,7 @@ theme light
 wait 1
 col 0
 wait 1
-open @UT@/fz/c/case121.nc
+open @FUZZ@/f01.nc
 wait 6
 snip
 wait 2
@@ -170,7 +170,7 @@ cond #1 GT 2
 wait 1
 time
 wait 1
-open @UT@/fz/c/case148.nc
+open @FUZZ@/f04.nc
 wait 6
 key end
 wait 1
@@ -204,7 +204,7 @@ dlg toolr
 wait 2
 close
 key esc
-open @UT@/fz/c/case16.nc
+open @FUZZ@/f04.nc
 wait 6
 dlg sheet
 wait 2
@@ -240,7 +240,7 @@ dlg sheet
 wait 2
 close
 key esc
-open @UT@/fz/c/case3.nc
+open @FUZZ@/f03.nc
 wait 6
 view ZX
 wait 1
@@ -274,7 +274,7 @@ close
 key esc
 watch #1
 wait 1
-open @UT@/fz/c/case120.nc
+open @FUZZ@/f00.nc
 wait 6
 dlg toolr
 wait 2
@@ -310,7 +310,7 @@ dlg sheet
 wait 2
 close
 key esc
-open @UT@/fz/c/case66.nc
+open @FUZZ@/f06.nc
 wait 6
 cond ]]
 wait 1

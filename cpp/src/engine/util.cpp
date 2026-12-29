@@ -126,9 +126,9 @@ bool validUtf8(const std::string& s) {
   }
   return true;
 }
-// Windows-1252 for 0x80–0x9F
-static const unsigned short W1252[32] = {0x20AC, 0xFFFD, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0xFFFD, 0x017D, 0xFFFD,
-                                          0xFFFD, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0xFFFD, 0x017E, 0x0178};
+// Windows-1252 for 0x80–0x9F. De fem ubrukte kodene beholdes som de er, så filen blir lik når den lagres
+static const unsigned short W1252[32] = {0x20AC, 0x81, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039, 0x0152, 0x8D, 0x017D, 0x8F,
+                                          0x90, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC, 0x2122, 0x0161, 0x203A, 0x0153, 0x9D, 0x017E, 0x0178};
 static void putU(std::string& o, unsigned cp) {
   if (cp < 0x80) o += char(cp);
   else if (cp < 0x800) { o += char(0xC0 | (cp >> 6)); o += char(0x80 | (cp & 63)); }
@@ -143,7 +143,7 @@ std::string latin1ToUtf8(const std::string& s) {
   }
   return o;
 }
-std::string utf8ToLatin1(const std::string& s) {
+std::string utf8ToLatin1(const std::string& s, int* lost) {
   std::string o;
   for (size_t i = 0; i < s.size();) {
     unsigned char c = s[i];
@@ -155,11 +155,17 @@ std::string utf8ToLatin1(const std::string& s) {
     else { cp = '?'; k = 1; }
     i += k;
     if (cp < 0x80 || (cp >= 0xA0 && cp < 0x100)) { o += char(cp); continue; }
-    char r = '?';
-    for (int j = 0; j < 32; j++) if (W1252[j] == cp) r = char(0x80 + j);
-    o += r;
+    int j = 0;
+    while (j < 32 && W1252[j] != cp) j++;
+    if (j == 32 && lost) ++*lost;
+    o += j < 32 ? char(0x80 + j) : '?';
   }
   return o;
+}
+std::string decodeText(const std::string& raw, std::string& enc) {
+  if (!validUtf8(raw)) { enc = "latin1"; return latin1ToUtf8(raw); }
+  enc = "utf8";
+  return raw.compare(0, 3, "\xEF\xBB\xBF") == 0 ? raw.substr(3) : raw;
 }
 double parseNum(std::string_view sv) {
   std::string s = trim(sv);

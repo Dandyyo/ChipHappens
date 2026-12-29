@@ -102,7 +102,8 @@ struct Machine : Ctx {
   std::vector<IndexP> all;
   const Index* ix = nullptr;
   std::string ctl;
-  bool maz = false, itx = false, mt = false, tl_ = true, lathe = false, dia = true, atc = false;
+  const MachineDef* md = nullptr;  // egenskapene til maskinen, se machines.h
+  bool maz = false, mt = false, tl_ = true, lathe = false, dia = true, atc = false;
   // resultater
   std::vector<double> pts;
   std::vector<Step> steps;
@@ -190,7 +191,7 @@ struct Machine : Ctx {
   std::array<bool, 3> spinRun{false, false, false};
 
   double ang() const { return abc[ci]; }
-  bool tcpFix() const { return mod.len > 431 && mod.len < 440 && !(itx && !opt.tcpT); }
+  bool tcpFix() const { return mod.len > 431 && mod.len < 440 && !(md->tcpOpt && !opt.tcpT); }
   double xs() const { return dia ? 2 : 1; }
   bool cOn() const { return tl_ && cm && !g12 && !(rot && rot->twp) && !tcpFix(); }
   Frame& top() { return fr.back(); }

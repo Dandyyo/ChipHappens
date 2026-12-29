@@ -9,9 +9,9 @@ Funksjonene ligger under **NC-funksjoner**. Alt kan angres med <kbd>Ctrl</kbd>+<
 1. Velg alle linjer, bare linjer som har N, eller bare verktøyskifter.
 2. Skriv start og steg, og trykk **Omnummerer**.
 
-`GOTO`, `M99 P` og P/Q i G70–G73 rettes automatisk. Beregnede hopp, som `GOTO#1`, må du kontrollere selv.
+`GOTO`, `M98 H`, `M99 P` og P/Q i G70–G73 rettes automatisk. Beregnede hopp, som `GOTO#1`, må du kontrollere selv.
 
-**Fjern N** tar bort alle N-numre. Den gjør ingenting når programmet bruker N-numre i GOTO eller G70–G73.
+**Fjern N** tar bort alle N-numre. Den gjør ingenting når programmet viser til N-numre i GOTO, M98 H, M99 P eller G70–G73.
 
 ## Endre mange verdier
 

@@ -1,11 +1,14 @@
 #!/bin/bash
-# Lager alle pakkene i ../ut: build-release.sh X.Y.Z
+# Lager alle pakkene, samlepakken og utgivelsesteksten i ../ut. Versjonen står i filen VERSJON.
 set -e
-V=${1:?bruk: build-release.sh X.Y.Z}
-cd "$(dirname "$0")"; ROT=$(cd .. && pwd); O=$ROT/ut; mkdir -p "$O"
-grep -q "$V" README.md || { echo "README.md nevner ikke $V"; exit 1; }
-./build-windows.sh; cp build-win/chiphappens.exe "$O/ChipHappens-$V-Windows.exe"
-./build-linux.sh
+cd "$(dirname "$0")"; V=$(cat VERSJON); ROT=$(cd .. && pwd); O=$ROT/ut; mkdir -p "$O"
+[ -z "$1" ] || [ "$1" = "$V" ] || { echo "VERSJON sier $V, ikke $1"; exit 1; }
+grep -q "^## Nytt i $V\$" README.md || { echo "README.md mangler «## Nytt i $V»"; exit 1; }
+# begge systemene samtidig
+./build-windows.sh > "$O/windows.log" 2>&1 & PW=$!
+./build-linux.sh > "$O/linux.log" 2>&1 || { tail -30 "$O/linux.log"; exit 1; }
+wait $PW || { tail -30 "$O/windows.log"; exit 1; }
+cp build-win/chiphappens.exe "$O/ChipHappens-$V-Windows.exe"
 if [ -x build-zig/chiphappens ]; then B=build-zig/chiphappens; else B=build/chiphappens; fi
 W=$(mktemp -d); mkdir -p "$W/ChipHappens-$V" "$W/App/usr/bin"
 cp $B "$W/ChipHappens-$V/chiphappens"; strip "$W/ChipHappens-$V/chiphappens"; cp README.md "$W/ChipHappens-$V/"
@@ -18,4 +21,5 @@ rm -rf "$W"
 # kildekoden slik den er lagret i git, så private filer aldri kommer med
 git -C "$ROT" diff --quiet HEAD || echo "NB: endringer som ikke er lagret i git, er ikke med i kildekodepakken"
 git -C "$ROT" archive --format=zip -o "$O/ChipHappens-$V-kildekode.zip" HEAD
+python3 tools/utgivelse.py "$O"
 ls -la "$O"/*"$V"*

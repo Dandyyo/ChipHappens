@@ -5,6 +5,7 @@
 #include <functional>
 #include <string>
 
+#include "engine/analyze.h"
 #include "engine/machine.h"
 #include "engine/xform.h"
 using namespace nc;
@@ -141,8 +142,35 @@ static void xforms() {
   { Xform q; q.d = {0, 0, 1}; one("/N5G1X10.Z-3.F.2", q, "/N5G1X10.Z-2.F.2"); one("G28 Z0", q, "G28 Z0"); one("G10 L2 P1 Z5.", q, "G10 L2 P1 Z5."); q.calc = false; one("G1 Z1500", q, "G1 Z2.5"); }
   { Xform q; q.kind = Xform::TO_INC; auto r = xform({"G90 G17", "G0 X10. Y5.", "G1 X12.", "X#1"}, 2, 4, q); ok(!r.ok && r.lines[2] == "G1 X12." && r.skipped.size() == 1, "G91 avvises når en linje ikke kan regnes om"); }
 }
+// Omnummerering: hopp og kall må peke på de samme blokkene etterpå
+static void numbers() {
+  auto go = [](const std::string& t, const char* mode = "alle") { return ops::renumber(splitLines(t), 100, 10, mode); };
+  auto line = [](const ops::Renum& r, size_t i, const std::string& want) { ok(r.lines[i] == want, "omnummerering: «" + r.lines[i] + "», ventet «" + want + "»"); };
+  auto a = go("O1\nN1 G0 X1.\nM98 H50 L2\nIF [#1 EQ 1] GOTO 1\nM30\nN50 G1 X2.\nM99");
+  line(a, 2, "N110 M98 H140 L2"); line(a, 3, "N120 IF [#1 EQ 1] GOTO100"); line(a, 5, "N140 G1 X2."); ok(a.hop == 2, "to henvisninger");
+  auto b = go("O1\nN1 M98 P2\nN2 G0 X1.\nN77 M98 P2 H5\nM30\nO2\nN77 G1 X1.\nN5 G1 X2.\nM99 P77");
+  line(b, 3, "N120 M98 P2 H110"); line(b, 8, "N120 M99 P120");  // M99 P viser til N77 i O1, ikke i O2
+  auto v = go("O1\nN1 M98 P2\nN2 G0 X1.\nN77 G0 X2.\nN3 T1 M6\nM30\nO2\nG1 X1.\nM99 P77", "verktoy");
+  line(v, 2, "G0 X1."); line(v, 3, "N100 G0 X2."); line(v, 8, "M99 P100");
+  auto c = go("O1\nM98 P3\nN7 G0 X1.\nM30\nO2\nN7 M98 P3\nM99\nO3\nM99 P7");
+  ok(c.unsure.size() == 1 && c.unsure[0] == 8 && c.lines[8] == "N100 M99 P7", "to som kaller med ulike nummer meldes: " + c.lines[8]);
+  ok(ops::usesN({"M98 H5"}) && ops::usesN({"M99 P10"}) && ops::usesN({"GOTO 5"}) && ops::usesN({"GOTO #1"}) && ops::usesN({"G71 P1 Q2"}) && !ops::usesN({"M98 P5", "N1 G1 X1.", "M99"}), "usesN");
+}
+// Ødelagte og uvanlige program
+static void odd() {
+  for (const std::string& x : {std::string(200000, '['), std::string(200000, '-'), "1" + [] { std::string s; for (int i = 0; i < 100000; i++) s += "+1"; return s; }()}) {
+    auto r = run("O1\n#1=" + x + "\nM30", "fl");
+    ok(!r->m->probs.empty(), "svært langt uttrykk gir en feil, ikke en stans");
+  }
+  auto r = run("O1\n#1=[[[[[1+1]*2]*2]*2]*2]\nG0 X#1\nM30", "maz");
+  ok(r->m->steps.size() == 1 && std::fabs(pt(*r->m, r->m->steps[0].b)[0] - 16) < 1e-9, "fem nivåer med klammer");
+  // G51.1 X er diameter på dreiebenk: speiling om X20 (radius 10) flytter X10 (radius 5) til X30 (radius 15)
+  auto q = run("O1\nG21 G0 X100. Z0.\nG51.1 X20.\nG0 X10.\nM30", "fl");
+  ok(std::fabs(pt(*q->m, q->m->steps.back().b)[0] - 15) < 1e-9, "speiling i X på dreiebenk: " + std::to_string(pt(*q->m, q->m->steps.back().b)[0]));
+  ok(has(*run("O1\nG20 G0 X1.\nM30", "fl")->m, "tommer") && !has(*run("O1\nG21 G0 X1.\nM30", "fl")->m, "tommer"), "G20 gir et varsel");
+}
 int main() {
-  corners(); checks(); xforms();
+  corners(); checks(); xforms(); numbers(); odd();
   std::printf("%d av %d like\n", n - bad, n);
   return bad ? 1 : 0;
 }

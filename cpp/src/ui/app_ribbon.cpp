@@ -240,9 +240,7 @@ void App::ribbon() {
     gBegin("Nummerering");
     if (big(IC_LIST_ORDERED, "Omnummerer")) openDlg("renum", {{"mode", 0}, {"a", "10"}, {"s", "10"}});
     if (big(IC_LIST_X, "Fjern N")) {
-      bool j = false;
-      for (auto& t : d->text.lines) { auto b = parse(t); if (b->st.go.has) j = true; for (int g : b->G) if (g >= 700 && g <= 730) j = true; }
-      if (j) msg("Programmet bruker N-numre i GOTO eller G70–G73. Bruk Omnummerer i stedet.", 8);
+      if (ops::usesN(d->text.lines)) msg("Programmet viser til N-numre (GOTO, M98 H, M99 P eller G70–G73). Bruk Omnummerer i stedet.", 8);
       else applyLines(ops::unnumber(d->text.lines), "");
     }
     gEnd();
@@ -1026,6 +1024,29 @@ void App::fetchFrom(int i) {
   if (!r.empty()) openFiles(r);
 }
 
+// Finnes filen eller mappen? Spørres i bakgrunnen, for en nettverksmappe som ikke svarer, kan bruke et halvt minutt
+namespace {
+struct DiskStat { std::mutex mu; bool busy = false, known = false, exists = false; int64_t mt = -1; double when = -1e9; };
+struct DiskAns { bool known, exists; int64_t mt; };
+DiskAns diskStat(const std::string& path) {
+  static std::map<std::string, std::shared_ptr<DiskStat>> all;
+  if (path.empty()) return {true, false, -1};
+  if (all.size() > 60) all.clear();
+  auto& p = all[path];
+  if (!p) p = std::make_shared<DiskStat>();
+  auto s = p;
+  std::lock_guard<std::mutex> g(s->mu);
+  if (!s->busy && ImGui::GetTime() - s->when > 2) {
+    s->busy = true; s->when = ImGui::GetTime();
+    bg::start("disk", [s, path] {
+      const bool e = files::exists(path); const int64_t t = e ? files::mtime(path) : -1;
+      std::lock_guard<std::mutex> h(s->mu);
+      s->exists = e; s->mt = t; s->known = true; s->busy = false;
+    }, [s](const char*) { std::lock_guard<std::mutex> h(s->mu); s->busy = false; });
+  }
+  return {s->known, s->exists, s->mt};
+}
+}  // namespace
 void App::destDlg() {
   bool open = dlgState.value("_o", true);
   dlgState["_o"] = false;
@@ -1057,7 +1078,7 @@ void App::destDlg() {
     std::string cc = "Som filen"; for (auto& x : C) if (d.enc == x[0]) cc = x[1];
     if (ImGui::BeginCombo("##enc", cc.c_str())) { for (auto& x : C) if (ImGui::Selectable(x[1], d.enc == x[0])) d.enc = x[0]; ImGui::EndCombo(); }
     ImGui::SameLine(); ImGui::Checkbox("Kontroller før sending", &d.check);
-    if (!d.dir.empty() && !files::exists(d.dir)) ImGui::TextColored(col4(TH.warn), "Mappen finnes ikke eller er ikke tilgjengelig nå.");
+    if (auto q = diskStat(d.dir); !d.dir.empty() && q.known && !q.exists) ImGui::TextColored(col4(TH.warn), "Mappen finnes ikke eller er ikke tilgjengelig nå.");
     ImGui::Separator();
     ImGui::PopID();
   }
@@ -1071,8 +1092,6 @@ void App::destDlg() {
   ImGui::PopStyleColor(3);
   ImGui::EndPopup();
 }
-
-void App::sendTo(int, const std::string&) {}
 
 // Dialog for sending: mål, filnavn, kontroll og overskriving
 void sendDialog(App& a) {
@@ -1121,15 +1140,18 @@ void sendDialog(App& a) {
   ImGui::TextDisabled("Filnavn"); ImGui::SameLine(110 * a.scale);
   ImGui::SetNextItemWidth(-1); ImGui::InputText("##nm", &name);
   std::string target = dir.empty() ? "" : dir + (dir.back() == '/' || dir.back() == '\\' ? "" : "/") + name;
-  bool dirOk = !dir.empty() && files::exists(dir), exists = dirOk && files::exists(target);
+  const DiskAns qd = diskStat(dir), qt = diskStat(target);
+  const bool wait = !qd.known || (qd.exists && !qt.known);
+  bool dirOk = !dir.empty() && !wait && qd.exists, exists = dirOk && qt.exists;
   if (a.O.dests.empty()) ImGui::TextDisabled("Tips: legg inn maskinene under Overføring → Maskinmapper.");
-  if (!dir.empty() && !dirOk) ImGui::TextColored(col4(TH.err), "Mappen finnes ikke eller er ikke tilgjengelig (nettverk eller minnepinne frakoblet?).");
+  if (wait) ImGui::TextDisabled("Ser etter mappen …");
+  else if (!dir.empty() && !dirOk) ImGui::TextColored(col4(TH.err), "Mappen finnes ikke eller er ikke tilgjengelig (nettverk eller minnepinne frakoblet?).");
   bool check = di < 0 || a.O.dests[di].check;
   if (check && errs) ImGui::TextColored(col4(TH.err), "Programmet har %d feil i Kontroll. Kontroller dem før du sender.", errs);
   else if (check && warns) ImGui::TextColored(col4(TH.warn), "Programmet har %d advarsler i Kontroll.", warns);
   if (d->text.dirty()) ImGui::TextColored(col4(TH.warn), "Programmet har endringer som ikke er lagret. Det som står i editoren blir sendt.");
   if (exists) {
-    int64_t t = files::mtime(target);
+    int64_t t = qt.mt;
     std::time_t tt = (std::time_t)t; char b[64]; std::strftime(b, sizeof b, "%d.%m.%Y %H:%M", std::localtime(&tt));
     ImGui::TextColored(col4(TH.warn), "%s finnes fra før (endret %s) og blir erstattet.", name.c_str(), b);
   }
@@ -1145,9 +1167,10 @@ void sendDialog(App& a) {
     std::string eol = di >= 0 && a.O.dests[di].eol != "keep" ? a.O.dests[di].eol : d->eol;
     std::string enc = di >= 0 && a.O.dests[di].enc != "keep" ? a.O.dests[di].enc : d->enc;
     std::string t = d->text.text(eol == "crlf" ? "\r\n" : "\n");
-    if (enc == "latin1") t = utf8ToLatin1(t);
+    int lost = 0;
+    if (enc == "latin1") t = utf8ToLatin1(t, &lost);
     std::string err;
-    if (files::writeAtomic(target, t, &err)) { a.msg("Sendt til " + (di >= 0 ? a.O.dests[di].name : dir) + ": " + name, 8); close(); }
+    if (files::writeAtomic(target, t, &err)) { a.msg("Sendt til " + (di >= 0 ? a.O.dests[di].name : dir) + ": " + name + (lost ? ". " + std::to_string(lost) + " tegn finnes ikke i tegnsettet og ble til «?»" : ""), 8); close(); }
     else a.msg("Sending feilet: " + err, 10);
   }
   ImGui::EndPopup();

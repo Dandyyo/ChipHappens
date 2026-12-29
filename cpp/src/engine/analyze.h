@@ -42,7 +42,8 @@ std::string normLine(const std::string& t, const NormOpt& o);
 std::string onCode(const std::string& t, const std::function<std::string(const std::string&)>& f);
 namespace ops {
 std::vector<std::string> unnumber(const std::vector<std::string>& ls);
-struct Renum { std::vector<std::string> lines; int hop = 0; };
+bool usesN(const std::vector<std::string>& ls);  // finnes det hopp eller kall til N-numre?
+struct Renum { std::vector<std::string> lines; int hop = 0; std::vector<int> unsure; };  // unsure: linjer der henvisningen ikke har ett svar
 Renum renumber(const std::vector<std::string>& ls, long long start, long long step, const std::string& mode);
 std::vector<std::string> spaces(const std::vector<std::string>& ls);
 std::vector<std::string> nospaces(const std::vector<std::string>& ls);

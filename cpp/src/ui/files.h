@@ -6,7 +6,7 @@
 namespace files {
 bool read(const std::string& path, std::string& out);
 // Skriver til en midlertidig fil og bytter den inn, så en avbrutt lagring aldri ødelegger filen
-bool writeAtomic(const std::string& path, const std::string& data, std::string* err = nullptr);
+bool writeAtomic(const std::string& path, const std::string& data, std::string* err = nullptr, bool sync = true);  // sync: vent til disken har skrevet
 bool exists(const std::string& path);
 int64_t mtime(const std::string& path);  // sekunder, -1 hvis ukjent
 std::string configDir();                 // ~/.config/chiphappens eller %APPDATA%\ChipHappens

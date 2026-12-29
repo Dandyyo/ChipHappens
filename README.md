@@ -180,7 +180,7 @@ build/chiphappens tests/eksempler/eksempel-integrex.eia
 | `tests/kjor.sh alt` | Alle testene, også fuzzing og grensesnitt med minnesjekk |
 | `./build-windows.sh` | Bygger `chiphappens.exe` fra Linux |
 | `./build-linux.sh` | Bygger for Linux, også eldre distribusjoner |
-| `./build-release.sh X.Y.Z` | Lager alle pakkene i `ut/` |
+| `./build-release.sh` | Lager alle pakkene i `ut/` |
 
 Motoren kan også brukes fra kommandolinjen. Dette skriver ut tiden per verktøy:
 

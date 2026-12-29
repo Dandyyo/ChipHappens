@@ -8,6 +8,7 @@
 #ifdef _WIN32
 #include <windows.h>
 #include <shlobj.h>
+#include <io.h>
 #else
 #include <unistd.h>
 #endif
@@ -28,8 +29,10 @@ static std::string U(const std::wstring& w) {
   return s;
 }
 static FILE* fop(const std::string& p, const char* m) { return _wfopen(W(p).c_str(), W(m).c_str()); }
+static void del(const std::string& p) { DeleteFileW(W(p).c_str()); }
 #else
 static FILE* fop(const std::string& p, const char* m) { return std::fopen(p.c_str(), m); }
+static void del(const std::string& p) { std::remove(p.c_str()); }
 #endif
 
 bool read(const std::string& path, std::string& out) {
@@ -39,25 +42,39 @@ bool read(const std::string& path, std::string& out) {
   char buf[65536];
   size_t n;
   while ((n = std::fread(buf, 1, sizeof buf, f)) > 0) out.append(buf, n);
+  const bool ok = !std::ferror(f);  // en mappe, eller et nettverk som falt ut midt i filen
   std::fclose(f);
-  return true;
+  if (!ok) out.clear();
+  return ok;
 }
-bool writeAtomic(const std::string& path, const std::string& data, std::string* err) {
-  std::string tmp = path + ".tmp-nc";
+bool writeAtomic(const std::string& path, const std::string& data, std::string* err, bool sync) {
+#ifdef _WIN32
+  const std::string& to = path;
+#else
+  std::string to = path;  // en lenke skal fortsatt være en lenke: skriv til filen den peker på
+  { std::error_code ec; auto p = std::filesystem::canonical(path, ec); if (!ec) to = p.string(); }
+#endif
+  std::string tmp = to + ".tmp-nc";
   FILE* f = fop(tmp, "wb");
   if (!f) { if (err) *err = "Kan ikke skrive til " + path; return false; }
   bool ok = std::fwrite(data.data(), 1, data.size(), f) == data.size();
   ok = std::fflush(f) == 0 && ok;
-  std::fclose(f);
-  if (!ok) { if (err) *err = "Disken er full eller skrivebeskyttet"; std::remove(tmp.c_str()); return false; }
 #ifdef _WIN32
-  if (!MoveFileExW(W(tmp).c_str(), W(path).c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+  if (sync) ok = _commit(_fileno(f)) == 0 && ok;
+#else
+  { struct stat st; if (::stat(to.c_str(), &st) == 0) (void)!::fchmod(::fileno(f), st.st_mode & 07777); }
+  if (sync) (void)!::fsync(::fileno(f));  // noen nettverksmapper har ikke fsync
+#endif
+  ok = std::fclose(f) == 0 && ok;
+  if (!ok) { if (err) *err = "Disken er full eller skrivebeskyttet"; del(tmp); return false; }
+#ifdef _WIN32
+  if (!MoveFileExW(W(tmp).c_str(), W(path).c_str(), MOVEFILE_REPLACE_EXISTING | (sync ? MOVEFILE_WRITE_THROUGH : 0))) {
     if (err) *err = "Kan ikke erstatte " + path + " (er filen åpen i et annet program?)";
-    DeleteFileW(W(tmp).c_str());
+    del(tmp);
     return false;
   }
 #else
-  if (std::rename(tmp.c_str(), path.c_str()) != 0) { if (err) *err = "Kan ikke erstatte " + path; std::remove(tmp.c_str()); return false; }
+  if (std::rename(tmp.c_str(), to.c_str()) != 0) { if (err) *err = "Kan ikke erstatte " + path; del(tmp); return false; }
 #endif
   return true;
 }

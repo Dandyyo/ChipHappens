@@ -71,17 +71,16 @@ int main(int argc, char** argv) {
       else if (k == "--tools") showTools = true;
       else { std::fprintf(stderr, "ukjent valg %s\n%s", k.c_str(), use); return 2; }
     }
-    if (!ctl.empty() && ctl != "maz" && ctl != "ntx" && ctl != "fl" && ctl != "qt") { std::fprintf(stderr, "ukjent maskin %s (maz, ntx, fl eller qt)\n", ctl.c_str()); return 2; }
+    if (!ctl.empty() && !knownMachine(ctl)) { std::fprintf(stderr, "ukjent maskin %s. Kjenner:", ctl.c_str()); for (auto& m : machines()) std::fprintf(stderr, " %s", m.id.c_str()); std::fprintf(stderr, "\n"); return 2; }
     d.ctl = ctl.empty() ? detect(d.lines, "auto") : ctl; d.lathe = true;
     o.tm = timeDefaults(d.ctl);
     for (auto& kv : sets) {
       { auto e = kv.find('='); if (e == std::string::npos) { std::fprintf(stderr, "--set trenger navn=verdi\n"); return 2; }
         std::string n = kv.substr(0, e); double v = parseNum(kv.substr(e + 1)); if (isNil(v)) { std::fprintf(stderr, "ugyldig tall i %s\n", kv.c_str()); return 2; }
         auto& c = o.tm;
-        if (n == "accFeed") c.accFeed = v; else if (n == "jdev") c.jdev = v; else if (n == "minBlock") c.minBlock = v; else if (n == "toolChange") c.toolChange = v;
-        else if (n == "rotFeed") c.rotFeed = v; else if (n == "mCode") c.mCode = v; else if (n == "modeChange") c.modeChange = v; else if (n == "accRap") c.accRap = v;
-        else if (n == "spAccTurn") c.spAccTurn = v; else if (n == "spAccMill") c.spAccMill = v; else if (n == "bIndex") c.bIndex = v; else if (n == "factor") c.factor = v;
-        else if (n == "rapX") c.rapX = v; else if (n == "rapY") c.rapY = v; else if (n == "rapZ") c.rapZ = v; else if (n == "turret") c.turret = v; else if (n == "extCall") c.extCall = v; else if (n == "rapC") c.rapC = v;
+        const TimeField* tf = nullptr;
+        for (auto& f : TIME_FIELDS) if (n == f.key) tf = &f;
+        if (tf) c.*tf->p = v;
         else { std::fprintf(stderr, "ukjent %s\n", n.c_str()); return 2; }
       }
     }

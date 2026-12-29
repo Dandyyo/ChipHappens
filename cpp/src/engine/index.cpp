@@ -42,7 +42,7 @@ static IndexP index0(const Doc& doc) {
       ix.progs.push_back(std::move(p)); cur = &ix.progs.back();
     }
   }
-  bool maz = isMaz(ix.ctl);
+  const bool maz = machineDef(ix.ctl).mazatrol;
   int dmax = maz ? 127 : 3;
   bool par = false; int inl = -9;
   for (auto& pr : ix.progs) {
@@ -182,11 +182,7 @@ bool detectLathe(const std::vector<std::string>& lines) {
   }
   return l > 0 && !m6;
 }
-bool isWait(double m, const std::string& c) {
-  if (c == "ntx") return m >= 100 && m <= 197;
-  if (c == "maz") return m >= 950 && m <= 997;
-  return false;
-}
+bool isWait(double m, const std::string& c) { return machineDef(c).isWait(m); }
 std::map<int, std::vector<WaitCode>> waits(const Doc& d) {
   std::map<int, std::vector<WaitCode>> out;
   out[1]; out[2];
@@ -195,7 +191,7 @@ std::map<int, std::vector<WaitCode>> waits(const Doc& d) {
   for (int line = 0; line < (int)d.lines.size(); line++) {
     auto bp = parse(d.lines[line]);
     const Block& b = *bp;
-    if (c == "maz") {
+    if (machineDef(c).g109) {
       if (b.hasG(1090)) { auto l = b.word('L'); if (l && l->hasStatic() && l->v) h = (int)l->v; }
       if (b.st.words.size() == 1 && b.st.words[0].L == 'P' && !b.st.words[0].comma && b.st.words[0].hasStatic() && b.st.words[0].v)
         out[h].push_back({"P" + jsNum(b.st.words[0].v), line});

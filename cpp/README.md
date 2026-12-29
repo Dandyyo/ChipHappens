@@ -1,7 +1,34 @@
-# ChipHappens 2.8 (C++)
+# ChipHappens (C++)
 
 NC-editor for Mazak Integrex (SmoothAi), DMG Mori NTX, Fanuc dreiebenk med C/Y og Mazak QuickTurn med C/Y og bakdokke.
 Skrevet i C++17 med Dear ImGui, GLFW og OpenGL 3.3. Samme kode for Windows og Linux.
+
+## Nytt i 2.9.0
+
+ChipHappens 2.9.0 er en gjennomgang av hele programmet: feil som kunne gi tapte endringer er rettet, og grensesnittet svarer raskere.
+
+- **Endringer rett etter lagring** kunne gå tapt: det du skrev like etter Ctrl+S, ble ikke regnet som ulagret, og programmet spurte ikke ved lukking.
+- **Listene over sist brukte filer, maskinmapper, egne verktøy og overvåkninger** ble doblet hver gang programmet startet. De ryddes ved første start.
+- **Ulagrede endringer fra forrige økt** kunne skrive over en nyere fil på disken uten å spørre. Nå spør programmet.
+- **Omnummerer** retter også M98 H, og M99 P i et underprogram viser til riktig N i programmet som kaller. «Fjern N» stopper når numrene er i bruk.
+- **Lagre når du avslutter:** programmet åpnes igjen neste gang. Før forsvant filen fra økten.
+- Finner programmet ikke igjen en fil fra forrige økt, får du beskjed.
+- Tegn som ikke finnes i filens tegnsett, gir et varsel når de blir til «?».
+- G51 og G51.1 regner X som diameter på dreiebenk. G20 gir et varsel, fordi emne og verktøy er i mm.
+- Overføring fryser ikke når en nettverksmappe er borte. Vinduet åpnes ikke på en skjerm som er koblet fra.
+- Resultater fra bakgrunnen vises med en gang de er ferdige.
+- En ødelagt fil med svært mange klammer kan ikke stoppe programmet.
+
+## Prøvd
+
+Linux-versjonen er startet og prøvd. Windows-versjonen er prøvd i Wine på Linux, men ikke på en ekte Windows-maskin. Den er ikke signert, så Windows kan vise en advarsel første gang.
+
+## Vær oppmerksom på
+
+- Mål på kjoks og bakker er typiske katalogmål. Kontroller dem mot din egen maskin.
+- Fresehode og revolver er ikke med i kollisjonskontrollen.
+- Skjæredataene i kalkulatoren er typiske verdier, ikke anbefalinger fra verktøyleverandøren.
+- Står ikke antall skjær i kommentaren, blir det anslått. Da er sponlykkelsen også et anslag.
 
 ## Nytt i 2.8.0
 
@@ -114,9 +141,9 @@ Ideene er hentet fra OpenMill (MIT/Apache-2.0) og BlenderCAM/Fabex (GPL-3.0). Al
 - Overføring via mappe: maskinmapper på nettverk eller minnepinne, med navn etter O-nummer, filtype, linjeslutt (CRLF/LF) og tegnsett. Fanen «Maskiner» i sidepanelet viser filene i mappene og åpner dem med ett klikk.
 
 ## Kjøre
-- **Windows:** `ChipHappens-2.8.0-Windows.exe` er én fil uten installasjon. Krever OpenGL 3.3 (alle skjermkort fra de siste ti årene).
-- **Linux:** `ChipHappens-2.8.0-Linux.AppImage` (gjør den kjørbar). Kjører på distribusjoner med glibc 2.27 eller nyere (Ubuntu 18.04+, Debian 10+).
-  AppImage trenger libfuse2. Uten den: `./ChipHappens-2.8.0-Linux.AppImage --appimage-extract-and-run`, eller bruk `chiphappens` fra kildekoden.
+- **Windows:** `ChipHappens-X.Y.Z-Windows.exe` er én fil uten installasjon. Krever OpenGL 3.3 (alle skjermkort fra de siste ti årene).
+- **Linux:** `ChipHappens-X.Y.Z-Linux.AppImage` (gjør den kjørbar). Kjører på distribusjoner med glibc 2.27 eller nyere (Ubuntu 18.04+, Debian 10+).
+  AppImage trenger libfuse2. Uten den: `./ChipHappens-X.Y.Z-Linux.AppImage --appimage-extract-and-run`, eller bruk `chiphappens` fra kildekoden.
 - Fildialogene på Linux bruker zenity eller kdialog, som følger med vanlige skrivebord.
 
 Innstillinger og økt lagres i `%APPDATA%\ChipHappens` (Windows) eller `~/.config/chiphappens` (Linux), alltid med trygg lagring (midlertidig fil som byttes inn).
@@ -135,13 +162,16 @@ Innstillinger og økt lagres i `%APPDATA%\ChipHappens` (Windows) eller `~/.confi
 ./build-windows.sh    # Windows-exe fra Linux med MinGW-w64
 ```
 Krever cmake, ninja og g++. For Linux også X11-utviklingshoder (libx11-dev, libxrandr-dev, libxinerama-dev, libxcursor-dev, libxi-dev).
+Pakkene til en utgivelse lages med `./build-release.sh`. Versjonen står i filen `VERSJON`.
 Etter endring i `fonts/` eller `data/`: kjør skriptet i `tools/embed.py` for å bygge `gen/embedded.cpp` på nytt.
 
 ## Teste
 ```
-tests/kjor.sh            # motor mot JS, eksempler, G41/G42, avspilling (et par minutter)
+tests/kjor.sh            # motor mot JS, eksempler, håndregnede tester, STEP-leser (under ett minutt)
+tests/kjor.sh alt        # alt
 tests/kjor.sh fuzz       # ødelagte programmer og kommentarer med ASan/UBSan
-tests/kjor.sh gui        # skriptede GUI-tester med ASan (tregt)
+tests/kjor.sh gui        # skriptede GUI-tester med ASan
+tests/kjor.sh windows    # Windows-programmet i Wine
 tests/kjor.sh privat     # testprogrammet for Integrex mot CAD-modellen (testdata/privat)
 ```
 Hvert testverktøy i `tests/verktoy/` har bruken på første linje.
