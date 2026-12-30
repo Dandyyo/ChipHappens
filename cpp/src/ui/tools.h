@@ -22,6 +22,10 @@ struct ToolDef {
   double kr = 0;       // innstillingsvinkel (0 = finnes fra banen); også planfres
   int ref = 0;         // stikk, programmert punkt: 0 midt, 1 venstre/ytre, 2 høyre/indre hjørne
   int inferred = 0;    // funnet fra programmet (inferGrooves): 1 hjørnet, 2 hjørnet og bredden
+  // Skjæret mot grunnholderen: vinkelen mellom holderaksen og retningen fra spissen inn i skjæret (platens midtlinje på
+  // dreiestål). Følger holderen, så samme verktøy blir riktig ved alle B-vinkler. -1: finnes fra banen.
+  double sa = -1;
+  int saSide = 0;      // hvilken vei skjæret er vridd: 0 finnes fra banen, 1 samme vei som B+, 2 motsatt
   // fres og bor
   double cr = 0;       // hjørneradius på fres
   double lc = 0;       // skjærlengde, stikkdybde (0 = standard)

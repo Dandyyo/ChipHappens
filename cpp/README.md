@@ -3,6 +3,29 @@
 NC-editor for Mazak Integrex (SmoothAi), DMG Mori NTX, Fanuc dreiebenk med C/Y og Mazak QuickTurn med C/Y og bakdokke.
 Skrevet i C++17 med Dear ImGui, GLFW og OpenGL 3.3. Samme kode for Windows og Linux.
 
+## Nytt i 2.12.0
+
+ChipHappens 2.12.0 lar deg bestemme vinkelen på skjæret i forhold til grunnholderen, så gjengestål, stikkstål og dreiestål står riktig også når holderen står på B45. Feltet ligger under Plott > Verktøy.
+
+- **Skjærvinkel mot holder:** 0 når skjæret peker rett fram i holderen, 45 når det er vridd så det står rett på emnet med B45, og 90 når det står på tvers. Vinkelen følger holderen når B endres.
+- **Skjæret er vridd:** velg side selv, eller la programmet finne den siden som passer med banen. Vinduet viser hvilken vinkel holderen og skjæret får fra Z.
+- **Uten oppgitt vinkel** finner programmet nå ut fra bevegelsene om et stikk- eller gjengestål på en skråstilt holder står rett på emnet. Før fulgte skjæret alltid holderen.
+- **Gjengeskjæret** ble vridd når programmet matet inn med G1 før gjengen. Nå står det rett.
+- **Samme verktøy ved flere B-vinkler** får riktig stilling for hver vinkel. Før gjaldt den første vinkelen for alle.
+- Vinkelen brukes i materialet som tas bort, 3D-verktøyet, kollisjonskontrollen, sponlykkelsen og kalkulatoren.
+
+## Prøvd
+
+Linux-versjonen er startet og prøvd. Windows-versjonen er prøvd i Wine på Linux, men ikke på en ekte Windows-maskin. Den er ikke signert, så Windows kan vise en advarsel første gang.
+
+## Vær oppmerksom på
+
+- Mål på kjoks og bakker, også segmentbakkene, er typiske katalogmål. Kontroller dem mot din egen maskin.
+- Skjærvinkelen som finnes fra banen, er et anslag. Kontroller den mot verktøyet i maskinen.
+- Fresehode og revolver er ikke med i kollisjonskontrollen.
+- Skjæredataene i kalkulatoren er typiske verdier, ikke anbefalinger fra verktøyleverandøren.
+- Står ikke antall skjær i kommentaren, blir det anslått. Da er sponlykkelsen også et anslag.
+
 ## Nytt i 2.11.0
 
 ChipHappens 2.11.0 lar deg bestemme selv hvor bakkene står, og har fått segmentbakker og radius på toppen av bakkene. Alt er under Plott > Kjoks og bakker.
@@ -14,17 +37,6 @@ ChipHappens 2.11.0 lar deg bestemme selv hvor bakkene står, og har fått segmen
 - Kollisjonskontrollen regner med bakkene slik du har plassert og formet dem.
 - Vinduet sier fra når bakkene går inn i emnet, eller når det er luft mellom bakke og emne.
 - Smale emner: bakkene møtes nå på gjæring midt mellom hverandre i stedet for å gå gjennom hverandre i bildet.
-
-## Prøvd
-
-Linux-versjonen er startet og prøvd. Windows-versjonen er prøvd i Wine på Linux, men ikke på en ekte Windows-maskin. Den er ikke signert, så Windows kan vise en advarsel første gang.
-
-## Vær oppmerksom på
-
-- Mål på kjoks og bakker, også segmentbakkene, er typiske katalogmål. Kontroller dem mot din egen maskin.
-- Fresehode og revolver er ikke med i kollisjonskontrollen.
-- Skjæredataene i kalkulatoren er typiske verdier, ikke anbefalinger fra verktøyleverandøren.
-- Står ikke antall skjær i kommentaren, blir det anslått. Da er sponlykkelsen også et anslag.
 
 ## Nytt i 2.10.0
 

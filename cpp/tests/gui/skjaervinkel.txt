@@ -1,0 +1,56 @@
+open tests/gui/skjaervinkel.eia
+ro
+guess
+matsim 1
+ro
+toolwin MGMN
+dirgis 45 90
+toolang 45
+ro
+dirgis 45 90
+view ZX
+pos 3
+ro
+shot @UT@/stikk.png
+toolang 0
+ro
+dirgis 45 45
+shot @UT@/stikk-feil.png
+toolang 45 2
+ro
+dirgis 45 0
+toolang 45 1
+ro
+dirgis 45 90
+toolwin GJENGE
+dirgis 45 90
+toolang 45
+ro
+dirgis 45 90
+pos 9
+view 3D
+ro
+shot @UT@/gjenge.png
+toolwin CNMG
+toolang 0
+ro
+dirgis 45 45
+pos 21
+view ZX
+ro
+shot @UT@/dreie.png
+quit
+=== ny start
+open tests/gui/skjaervinkel.eia
+ro
+guess
+matsim 1
+ro
+toolwin CNMG
+dirgis 45 45
+toolwin MGMN
+dirgis 45 90
+toolang -1
+ro
+dirgis 45 90
+quit

@@ -39,6 +39,21 @@ Dimensions that are not given are estimated. A collision with estimated dimensio
 
 Check **Width** and **Programmed point**, that is, which corner the zero point is set to. The program tries to find them from the rest of the machining. If you have a CAD model, you can also use **Find grooving tool dimensions from the model**.
 
+## Insert angle to holder
+
+With the holder at B45, the insert is often turned in the holder so that it still stands square to the part. Enter the angle between the base holder (the tool axis) and the insert in **Insert angle to holder**. The field is there for grooving, threading and turning tools.
+
+| Angle | Meaning |
+|---|---|
+| 0 | The insert points straight ahead in the holder |
+| 45 | The insert is turned 45°, and stands square to the part with B45 |
+| 90 | The insert is across the holder |
+
+- For **turning tools** the angle is that of the centre line of the insert: 0 for a neutral holder, 45 for PCLNR. It replaces the lead angle κ, which applies when the holder is not tilted.
+- **The insert is turned** picks the side. **Automatic** takes the side that fits the toolpath. Choose yourself if the insert ends up on the wrong side.
+- The line below shows the angle of the holder and the insert, measured from Z. The angle follows the holder, so the same tool stays correct when B changes.
+- **Empty field:** the angle is found from the toolpath. That is an estimate, so check it against the tool in the machine.
+
 ## G41/G42
 
 **The path with G41/G42** says whether the program describes the contour, or whether the path is the cutter centre and G41/G42 is only used for wear. **Automatic** decides from the lead-ins.
