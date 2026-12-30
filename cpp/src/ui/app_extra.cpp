@@ -301,7 +301,7 @@ void App::toolWindow() {
     std::vector<std::string> ws;
     { std::string u = upper(toolFind), w; for (char c : u + " ") { if (c == ' ') { if (!w.empty()) ws.push_back(w); w.clear(); } else w += c; } }
     auto match = [&](const std::string& n) { std::string u = upper(n); for (auto& w : ws) if (u.find(w) == std::string::npos) return false; return true; };
-    auto pick = [&](const ToolDef& c) { ToolDef n = c; n.hd = d.hd; n.out = d.out; n.comp = d.comp; n.rot = d.rot; if (n.kind == ToolDef::GROOVE) n.ref = d.ref; apply(n); ImGui::CloseCurrentPopup(); };
+    auto pick = [&](const ToolDef& c) { ToolDef n = c; n.hd = d.hd; n.out = d.out; n.comp = d.comp; n.rot = d.rot; if (n.kind == ToolDef::GROOVE) n.ref = d.ref; if (n.turning() && d.turning() && n.sa < 0) { n.sa = d.sa; n.saSide = d.saSide; if (n.sa >= 0) n.kr = 0; } apply(n); ImGui::CloseCurrentPopup(); };
     if (!O.myTools.empty() && ImGui::TreeNodeEx(tr("Mine verktøy"), ImGuiTreeNodeFlags_DefaultOpen)) {
       for (size_t i = 0; i < O.myTools.size(); i++) {
         if (!match("MINE " + O.myTools[i].name)) continue;
@@ -353,7 +353,7 @@ void App::toolWindow() {
   label(tr("Type"), nullptr);
   if (ImGui::BeginCombo("##k", toolKindName(d.kind))) {
     for (int k = 0; k < ToolDef::UNKNOWN; k++) if (ImGui::Selectable(toolKindName(k), k == d.kind) && k != d.kind) {
-      ToolDef n; n.kind = k; n.hd = d.hd; n.out = d.out;
+      ToolDef n; n.kind = k; n.hd = d.hd; n.out = d.out; if (k <= ToolDef::THREAD) { n.sa = d.sa; n.saSide = d.saSide; }
       ToolDef probe; probe.kind = k;
       n.R = probe.round() ? (d.round() ? d.R : 5) : (d.turning() ? d.R : 0.4);
       n.ang = k == ToolDef::DRILL ? 118 : k == ToolDef::SPOT || k == ToolDef::CHAMFER ? 90 : k == ToolDef::THREAD ? 60 : 80;
@@ -382,7 +382,7 @@ void App::toolWindow() {
         if (!d.shape) field(tr("Platevinkel"), "", d.ang, 10, 170, nullptr, [](ToolDef& n, double x) { if (x > 0) n.ang = x; });
         field(tr("Innskrevet sirkel"), tr("ukjent"), d.ic, 2, 60, tr("9.525 for plater med 09/11/16, 12.7 for 12/15/22/08. Uten verdi regnes platen som stor nok."), [](ToolDef& n, double x) { n.ic = x; n.name.clear(); });
         if (d.ic > 0 && d.shape) { ImGui::SetCursorPosX(ImGui::GetCursorPosX() + lw - ImGui::GetStyle().WindowPadding.x); ImGui::TextDisabled(tr("skjærlengde %s mm"), fmt(insertEdge(d.shape, d.ic), 1).c_str()); }
-        field(tr("Innstillingsvinkel κ"), tr("fra banen"), d.kr, 20, 160, tr("Vinkelen på holderen: 95 for PCLNR, 93 for PDJNR og SVJBR, 72.5 for SVVBN, 107.5 for SDQCR.\nTom: stillingen finnes ut fra banen. På B-akse varierer vinkelen, så la feltet stå tomt der."), [](ToolDef& n, double x) { n.kr = x; });
+        field(tr("Innstillingsvinkel κ"), tr("fra banen"), d.kr, 20, 160, tr("Vinkelen på holderen: 95 for PCLNR, 93 for PDJNR og SVJBR, 72.5 for SVVBN, 107.5 for SDQCR.\nTom: stillingen finnes ut fra banen. På B-akse varierer vinkelen, så bruk «Skjærvinkel mot holder» der."), [](ToolDef& n, double x) { n.kr = x; if (x > 0) n.sa = -1; });
       }
       break;
     }
@@ -412,6 +412,37 @@ void App::toolWindow() {
     case ToolDef::UNKNOWN: ImGui::TextWrapped("%s", tr("Kommentaren sier ikke hva slags verktøy dette er. Velg type eller hent det fra katalogen.")); break;
     case ToolDef::LOLLI: dia(); break;
     default: dia(); len(tr("Skjærlengde"), nullptr);
+  }
+  if (d.turning()) {
+    // Skjæret mot grunnholderen. 0 er en gyldig vinkel, så feltet kan ikke bruke field()
+    auto deg = [](double rad) { return rad * 180 / PI; };
+    auto rel = [&](const TurnShape& s) { return std::fabs(std::remainder(deg(s.dir - s.base), 360.0)); };
+    ImGui::PushID(key.c_str());
+    label(tr("Skjærvinkel mot holder"), tr("Vinkelen mellom grunnholderen (verktøyaksen) og skjæret.\n0: skjæret peker rett fram i holderen. 45: skjæret er vridd 45°, så det står rett på emnet med B45. 90: på tvers av holderen.\nPå dreiestål gjelder den midtlinjen på platen: 0 for en nøytral holder, 45 for PCLNR.\nVinkelen følger holderen når B endres. Tom: finnes fra banen."));
+    std::string s = d.sa >= 0 ? fmt(d.sa, 3) : "";
+    const std::string hint = shs.empty() ? std::string(tr("fra banen")) : tr("fra banen: ") + fmt(rel(*shs[0]), 1);
+    const bool e = ImGui::InputTextWithHint("##sa", hint.c_str(), &s, ImGuiInputTextFlags_EnterReturnsTrue);
+    if (e || ImGui::IsItemDeactivatedAfterEdit()) {
+      std::string t = trim(s);
+      for (char& c : t) if (c == ',') c = '.';
+      const double x = t.empty() ? -1 : parseNum(t);
+      if (!isNil(x) && (t.empty() || (x >= 0 && x <= 180)) && std::fabs(x - d.sa) > 1e-9) { ToolDef n = d; n.sa = x; if (x < 0) n.saSide = 0; else n.kr = 0; apply(n); }
+    }
+    if (d.sa > 0 && d.sa < 180) {
+      label(tr("Skjæret er vridd"), tr("Hvilken vei skjæret er vridd i holderen. Automatisk velger den siden som passer med banen.\nVelg selv når skjæret havner på feil side."));
+      const char* SN[] = {tr("Automatisk"), tr("Samme vei som B+"), tr("Motsatt vei (B−)")};
+      int c = d.saSide;
+      if (ImGui::Combo("##sas", &c, SN, 3) && c != d.saSide) { ToolDef n = d; n.saSide = c; apply(n); }
+    }
+    ImGui::PopID();
+    // én linje per stilling verktøyet brukes i, så vinkelen kan kontrolleres mot maskinen
+    std::vector<std::pair<long, long>> seen;
+    for (auto* q : shs) {
+      const std::pair<long, long> k{std::lround(deg(q->base) * 10), std::lround(deg(q->dir) * 10)};
+      if (std::find(seen.begin(), seen.end(), k) != seen.end() || seen.size() >= 4) continue;
+      seen.push_back(k);
+      ImGui::TextDisabled(tr("Holder %s° og skjær %s° fra Z"), fmt(k.first / 10.0, 1).c_str(), fmt(k.second / 10.0, 1).c_str());
+    }
   }
   if (d.kind == ToolDef::LOLLI || d.kind == ToolDef::TSLOT) field(tr("Halsdiameter"), tr("standard"), d.neck, 0.1, 400, tr("Når halsdiameteren er oppgitt, kontrolleres den mot materialet"), [](ToolDef& n, double x) { n.neck = x; });
   if (d.kind >= ToolDef::CHAMFER && d.kind < ToolDef::UNKNOWN && d.kind != ToolDef::TAP && d.kind != ToolDef::REAM) {
@@ -464,7 +495,7 @@ void App::toolWindow() {
   for (auto* s : shs) worst = std::max(worst, s->gouge);
   if (d.kind == ToolDef::TURN && worst > 0.5) {
     ImGui::PushStyleColor(ImGuiCol_Text, warn);
-    ImGui::TextWrapped(tr("Platen går ikke klar av konturen på %s mm av banen. Kontroller plateform og innstillingsvinkel."), fmt(worst, 1).c_str());
+    ImGui::TextWrapped(tr("Platen går ikke klar av konturen på %s mm av banen. Kontroller plateform, innstillingsvinkel og skjærvinkel."), fmt(worst, 1).c_str());
     ImGui::PopStyleColor();
   }
   auto ld = loads.find(key);

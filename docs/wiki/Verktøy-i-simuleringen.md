@@ -39,6 +39,21 @@ Mål som ikke er oppgitt, anslås. Et treff med anslåtte mål gir bare en merkn
 
 Kontroller **Bredde** og **Programmert punkt**, altså hvilket hjørne nullpunktet er satt til. Programmet prøver å finne dem ut fra resten av bearbeidingen. Har du en CAD-modell, kan du også bruke **Finn mål på stikkstål fra modellen**.
 
+## Skjærvinkel mot holder
+
+Står holderen på B45, er skjæret ofte vridd i holderen så det likevel står rett på emnet. Skriv vinkelen mellom grunnholderen (verktøyaksen) og skjæret i **Skjærvinkel mot holder**. Feltet finnes for stikkstål, gjengestål og dreiestål.
+
+| Vinkel | Betydning |
+|---|---|
+| 0 | Skjæret peker rett fram i holderen |
+| 45 | Skjæret er vridd 45°, og står rett på emnet med B45 |
+| 90 | Skjæret står på tvers av holderen |
+
+- På **dreiestål** gjelder vinkelen midtlinjen på platen: 0 for en nøytral holder, 45 for PCLNR. Den erstatter innstillingsvinkelen κ, som gjelder når holderen står rett.
+- **Skjæret er vridd** velger side. **Automatisk** tar den siden som passer med banen. Velg selv hvis skjæret havner på feil side.
+- Linjen under viser hvilken vinkel holderen og skjæret får, målt fra Z. Vinkelen følger holderen, så samme verktøy blir riktig også når B endres.
+- **Tomt felt:** vinkelen finnes fra banen. Det er et anslag, så kontroller den mot verktøyet i maskinen.
+
 ## G41/G42
 
 **Banen ved G41/G42** sier om programmet beskriver konturen, eller om banen er fresens senter og G41/G42 bare brukes til slitasje. **Automatisk** avgjør det ut fra innkjøringene.

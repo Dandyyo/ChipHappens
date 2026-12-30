@@ -270,7 +270,7 @@ void refineTool(ToolDef& d, const std::string& more) {
   }
 }
 
-std::string toolSummary(const ToolDef& d) {
+static std::string sizeText(const ToolDef& d) {
   auto D = [&] { return "\xC3\x98" + fmt(2 * d.R, 3); };
   std::string s;
   switch (d.kind) {
@@ -291,6 +291,11 @@ std::string toolSummary(const ToolDef& d) {
     default: s = D();
   }
   if (d.lc > 0) s += "  L" + fmt(d.lc, 1);
+  return s;
+}
+std::string toolSummary(const ToolDef& d) {
+  std::string s = sizeText(d);
+  if (d.turning() && d.sa >= 0) s += (s.empty() ? "" : "  ") + std::string(tr("skjær ")) + fmt(d.sa, 1) + "°";
   return s;
 }
 
@@ -494,6 +499,7 @@ nlohmann::json toolToJson(const ToolDef& d) {
   auto opt = [&](const char* k, double v) { if (v != 0) j[k] = v; };
   opt("w", d.w); opt("ic", d.ic); opt("kr", d.kr); opt("cr", d.cr); opt("lc", d.lc); opt("tip", d.tip); opt("neck", d.neck); opt("dr", d.dr); opt("hd", d.hd); opt("out", d.out);
   if (d.ref) j["ref"] = d.ref;
+  if (d.sa >= 0) { j["sa"] = d.sa; if (d.saSide) j["saSide"] = d.saSide; }  // 0 er en gyldig vinkel
   if (d.comp) j["comp"] = d.comp;
   if (d.rot) j["rot"] = d.rot;
   if (d.z) j["z"] = d.z;
@@ -510,6 +516,7 @@ bool toolFromJson(const nlohmann::json& j, ToolDef& d) {
   d.R = n("R", 0, 500, 0.4); d.ang = n("ang", 1, 180, 80); d.w = n("w", 0, 200, 0); d.ic = n("ic", 0, 100, 0); d.kr = n("kr", 0, 180, 0);
   d.cr = n("cr", 0, 200, 0); d.lc = n("lc", 0, 1000, 0); d.tip = n("tip", 0, 500, 0); d.neck = n("neck", 0, 500, 0); d.dr = n("dr", 0, 500, 0); d.hd = n("hd", 0, 500, 0); d.out = n("out", 0, 2000, 0);
   d.ref = (int)n("ref", 0, 2, 0); d.comp = (int)n("comp", 0, 2, 0);
+  d.sa = n("sa", 0, 180, -1); d.saSide = d.sa >= 0 ? (int)n("saSide", 0, 2, 0) : 0;
   d.z = (int)n("z", 0, 200, 0);
   d.rot = (int)n("rot", 0, 4, 0); if (d.rot != 3 && d.rot != 4) d.rot = 0;
   if (j.contains("shape") && j["shape"].is_string()) { std::string s = j["shape"]; if (s.size() == 1 && std::string("CDVWTSREK").find(s[0]) != std::string::npos) d.shape = s[0]; }

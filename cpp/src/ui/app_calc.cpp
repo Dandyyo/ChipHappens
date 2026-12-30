@@ -91,6 +91,7 @@ void App::calcFetch() {
     const double* p = &sim->m->pts[(size_t)s->a * 3], *q = &sim->m->pts[(size_t)s->b * 3];
     const double Dm = 2 * std::max(std::hypot(p[0], p[1]), std::hypot(q[0], q[1]));
     C.want = 1; C.re = d.R; if (d.kr > 0) C.tkr = d.kr;
+    if (d.sa >= 0 && solidRun && solidFresh()) { const size_t k = (size_t)(s - S.data()); if (k < solidRun->shapeOf.size() && solidRun->shapeOf[k] >= 0 && solidRun->shapes[(size_t)solidRun->shapeOf[k]].kr >= 5) C.tkr = std::min(120.0, solidRun->shapes[(size_t)solidRun->shapeOf[k]].kr); }
     if (Dm > 0.1) C.tD = Dm;
     if (n > 0 && Dm > 0.1) { C.tvc = calc::speed(n, Dm); if (vf > 0) C.f = vf / n; }
   }

@@ -59,7 +59,8 @@ std::vector<CutLoad> cutLoads(const Machine& m, const SolidRun& run) {
         c.fz = (float)(rate / n / z); c.ap = (float)d.R; c.ae = (float)(2 * d.R); c.hex = (float)(c.fz * std::sin(d.ang / 2 * calc::RAD));
       } else {
         const double R = Rl / Ln, ap = R > 0.05 ? V / (2 * calc::PI * R * Ln) : 0, f = rate / n;
-        double kr = d.kr > 0 ? d.kr : 90;
+        const int si = i < run.shapeOf.size() ? run.shapeOf[i] : -1;
+        double kr = d.sa >= 0 && si >= 0 && run.shapes[(size_t)si].kr > 0 ? std::min(175.0, run.shapes[(size_t)si].kr) : d.kr > 0 ? d.kr : 90;
         if (d.kind == ToolDef::TURN && ap < d.R) kr = std::min(kr, calc::krRadius(ap, d.R));
         c.fz = (float)f; c.ap = (float)ap; c.ae = (float)f; c.hex = (float)(f * std::sin(kr * calc::RAD));
       }

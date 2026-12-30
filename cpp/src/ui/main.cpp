@@ -363,6 +363,15 @@ void App::runTest() {
     else if (cmd == "modelmove") { if (cur()->model) { cur()->model->z += std::atof(arg.c_str()); modelUpdate(); } }
     else if (cmd == "toolcat") { toolCat = true; toolFind = arg; }
     else if (cmd == "toolset") { ToolDef d = toolDefFromText(arg); d.src = 2; O.tools[toolSel] = d; toolsRev++; cutUpdate(); }
+    // toolang VINKEL [SIDE]: skjæret mot holderen (-1: fra banen). dirgis HOLDER SKJÆR: vinklene fra Z i første operasjon med verktøyet
+    else if (cmd == "toolang") { double a = -1; int k = 0; std::sscanf(arg.c_str(), "%lf %d", &a, &k); for (size_t i = 0; i < tdefs.size(); i++) if (toolKey(tnames[i], ttexts[i]) == toolSel) { ToolDef d = tdefs[i]; d.src = 2; d.known = true; d.sa = a; d.saSide = k; if (a >= 0) d.kr = 0; O.tools[toolSel] = d; break; } toolsRev++; cutUpdate(); }
+    else if (cmd == "dirgis") {
+      double b = 0, w = 0; std::sscanf(arg.c_str(), "%lf %lf", &b, &w);
+      const TurnShape* q = nullptr;
+      if (solidRun) for (auto& s : solidRun->shapes) if (!q && s.tool >= 0 && s.tool < (int)tdefs.size() && toolKey(tnames[(size_t)s.tool], ttexts[(size_t)s.tool]) == toolSel) q = &s;
+      const double gb = q ? q->base * 180 / PI : 1e9, gw = q ? q->dir * 180 / PI : 1e9;
+      std::fprintf(stderr, "%s holder %.1f skjær %.1f\n", std::fabs(gb - b) < 0.6 && std::fabs(gw - w) < 0.6 ? "OK" : "AVVIK", gb, gw);
+    }
     else if (cmd == "guess") { if (sim && sim->m) { auto g = guessStock(*sim->m, &tdefs); Stock k; k.d = g.d; k.l = g.l; k.z = g.z; k.subL = g.subL; k.sub = g.hasSub; cur()->stock = k; plotExtra(); std::fprintf(stderr, "emne: d %.1f l %.1f z %.1f avstand %.1f\n", g.d, g.l, g.z, g.subL); } }
     else if (cmd == "comp") { O.showComp = arg != "0"; cutUpdate(); size_t n = 0; for (auto& c : plot.comp) n += c.st.size(); std::fprintf(stderr, "kompensert bane: %zu deler, %zu punkter\n", plot.comp.size(), n); }
     else if (cmd == "snip") { snipReq = true; }

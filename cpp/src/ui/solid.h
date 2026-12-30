@@ -31,6 +31,8 @@ struct SubXf {
 struct TurnShape {
   std::vector<std::array<double, 2>> poly;
   double beta = 0, w = 0;   // retning mot holderen (rad), stikkbredde
+  double base = 0, dir = 0; // grunnholderens akse, og retningen fra spissen inn i skjæret (rad fra Z+ mot X+)
+  double kr = 0;            // innstillingsvinkelen skjæret får når vinkelen mot holderen er oppgitt (grader, 0 = ikke regnet)
   double cz = 0, cr = 0;    // fra programmert punkt til senter av neseradien
   double gouge = 0;             // mm av konturen der platen ikke går klar
   int tool = -1;

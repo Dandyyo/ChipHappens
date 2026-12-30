@@ -48,6 +48,12 @@ static void grooveSide(double ez, double er, double& pz, double& pr) {
   if (std::fabs(er) > std::fabs(ez) ? pz > 0 : pr < 0) { pz = -pz; pr = -pr; }
 }
 
+// verktøyaksens andel utover i dreieplanet. Negativ B peker holderen inn mot spindelaksen.
+static double axisR(const Step& s) { return std::fabs(s.v[1]) < 1e-9 ? s.v[0] : std::hypot(s.v[0], s.v[1]); }
+
+// Første mating i operasjonen: B kan settes etter første ilgang, så det er her holderen står slik den skjærer
+static const Step& cutStep(const Machine& m, const std::vector<int>& steps) { for (int i : steps) if (m.steps[i].t > 0) return m.steps[i]; return m.steps[steps.front()]; }
+
 TurnShape makeTurnShape(const ToolDef& d, const Machine& m, const std::vector<int>& steps) {
   const auto& P = m.pts;
   // 1. retning fra skjæret mot holderen: snittet av retningene verktøyet trekker seg tilbake i
@@ -62,7 +68,7 @@ TurnShape makeTurnShape(const ToolDef& d, const Machine& m, const std::vector<in
     if (afterFeed) { bz += dzv / L; br += drv / L; }
     if (beforeFeed) { bz -= 0.5 * dzv / L; br -= 0.5 * drv / L; }
   }
-  const Step& s0 = m.steps[steps.front()];
+  const Step& s0 = cutStep(m, steps);
   int sp = s0.sp;
   // mating inn til og ut fra konturen peker også mot holderen, f.eks. X16 -> X14 før retrett i en boring
   double fr = 0, fl = 0, r0a = -1;
@@ -82,19 +88,45 @@ TurnShape makeTurnShape(const ToolDef& d, const Machine& m, const std::vector<in
   }
   if (fl > 0 && r0a >= 0 && std::fabs(r0a - fr / fl) > 0.2) br += r0a > fr / fl ? 0.3 : -0.3;
   if (std::hypot(bz, br) < 0.2) {
-    if (s0.hasV) { bz = s0.v[2]; br = std::hypot(s0.v[0], s0.v[1]); }
+    if (s0.hasV) { bz = s0.v[2]; br = axisR(s0); }
     else { bz = sp == 2 ? -1 : 1; br = 1; }
   }
   double beta = std::atan2(br, bz);
-  if (d.kind == ToolDef::GROOVE || d.kind == ToolDef::THREAD) {  // står langs eller på tvers av verktøyaksen
-    double base = s0.hasV ? std::atan2(std::hypot(s0.v[0], s0.v[1]), s0.v[2]) : 0;
-    double k = std::round(normA(beta - base) / (PI / 2));
-    beta = normA(base + k * PI / 2);
-    bz = std::cos(beta); br = std::sin(beta);
+  const bool narrow = d.kind == ToolDef::GROOVE || d.kind == ToolDef::THREAD;
+  // grunnholderens akse. Uten B-akse: langs spindelen når skjæret trekkes inn mot midten, ellers på tvers
+  const double base = s0.hasV ? std::atan2(axisR(s0), s0.v[2]) : std::sin(beta) < -0.05 ? (std::cos(beta) >= 0 ? 0 : PI) : PI / 2;
+  // hvor godt en retning passer med inn- og utkjøringene, og for gjenger: på tvers av gjengen
+  auto fits = [&](double t) {
+    double sum = 0;
+    for (size_t q = 0; q < steps.size(); q++) {
+      const Step& s = m.steps[steps[q]];
+      if (s.ref) continue;
+      const double dzv = P[s.b * 3 + 2] - P[s.a * 3 + 2], drv = std::fabs(sr(P[s.b * 3], P[s.b * 3 + 1])) - std::fabs(sr(P[s.a * 3], P[s.a * 3 + 1])), L = std::hypot(dzv, drv);
+      if (L < 0.01) continue;
+      const double c = (std::cos(t) * dzv + std::sin(t) * drv) / L;
+      if (s.t == 4) { sum += std::fabs(dzv) >= std::fabs(drv) ? 4 * std::fabs(std::sin(t)) : 4 * std::fabs(std::cos(t)); continue; }
+      const bool afterRapid = q > 0 && m.steps[steps[q - 1]].t == 0, afterFeed = q > 0 && m.steps[steps[q - 1]].t > 0, beforeFeed = q + 1 < steps.size() && m.steps[steps[q + 1]].t > 0;
+      if (s.t == 0) { if (afterFeed) sum += std::pow(std::max(0.0, c), 8); if (beforeFeed) sum += 0.5 * std::pow(std::max(0.0, -c), 8); }
+      else if (afterRapid) sum += std::pow(std::max(0.0, -c), 8);
+    }
+    return sum + 0.01 * std::cos(t - beta);
+  };
+  if (narrow && d.sa >= 0) {
+    const double p = normA(base + d.sa * DEG), n = normA(base - d.sa * DEG);
+    beta = d.saSide == 1 ? p : d.saSide == 2 ? n : fits(p) >= fits(n) ? p : n;
+  } else if (narrow) {  // står langs eller på tvers av verktøyaksen
+    const double b0 = s0.hasV ? base : 0, raw = beta;
+    beta = normA(b0 + std::round(normA(raw - b0) / (PI / 2)) * PI / 2);
+    // Holderen står på skrå, f.eks. B45: skjæret kan være vridd i holderen så det står rett på emnet. Bevegelsene avgjør.
+    if (std::fabs(b0 - std::round(b0 / (PI / 2)) * PI / 2) > 15 * DEG) {
+      double best = -1e30;
+      for (double o : {b0, 0.0}) for (int k = 0; k < 4; k++) { const double t = normA(o + k * PI / 2), f = fits(t); if (f > best + 0.05) { best = f; beta = t; } }
+    }
   }
+  if (narrow) { bz = std::cos(beta); br = std::sin(beta); }
   double R = std::max(0.02, d.R);
   TurnShape sh;
-  sh.beta = beta; sh.tool = s0.ti;
+  sh.beta = sh.dir = beta; sh.base = base; sh.tool = s0.ti;
   // på aksen: bor
   bool axial = true;
   for (int si : steps) { const Step& s = m.steps[si]; if (s.t == 0) continue; for (int k = s.a; k <= s.b; k++) if (std::fabs(P[k * 3]) > 0.05 || std::fabs(P[k * 3 + 1]) > 0.05) { axial = false; break; } if (!axial) break; }
@@ -174,7 +206,15 @@ TurnShape makeTurnShape(const ToolDef& d, const Machine& m, const std::vector<in
   };
   sh.gouge = 0;
   double e0, a = ang, bd = beta / DEG;
-  if (d.kr > 0 && d.shape != 'R') {
+  if (d.sa >= 0 && d.kind == ToolDef::TURN) {
+    // skjæret er fast i holderen. Er siden ikke oppgitt, velges den som går klar av konturen
+    const double p = normA(base + d.sa * DEG), n = normA(base - d.sa * DEG);
+    auto cost = [&](double t) { return (d.shape == 'R' ? 0 : gouge(t / DEG)) + 0.01 * std::fabs(normA(t - beta)) / DEG; };
+    const double t = d.saSide == 1 ? p : d.saSide == 2 ? n : cost(p) <= cost(n) ? p : n;
+    if (d.shape != 'R') { sh.gouge = gouge(t / DEG); sh.kr = 180 - std::atan2(std::fabs(std::sin(t)), std::fabs(std::cos(t))) / DEG - half; }
+    beta = sh.beta = t;
+    e0 = -a / 2;
+  } else if (d.kr > 0 && d.shape != 'R') {
     // innstillingsvinkelen måles fra materetningen mot spindelen; skjærkanten ligger da i 180° - κ
     double sz = bz >= 0 ? 1 : -1, srr = br >= 0 ? 1 : -1;
     double lead = PI - d.kr * DEG, back = lead - ang;
@@ -184,6 +224,7 @@ TurnShape makeTurnShape(const ToolDef& d, const Machine& m, const std::vector<in
     e0 = t0;
     sh.gouge = gouge(bd + e0 / DEG + half);
   } else if (d.shape == 'R') e0 = -a / 2;
+  else if (d.kind == ToolDef::THREAD) { e0 = -a / 2; sh.gouge = gouge(bd); }  // gjengeskjæret står rett i retningen, også når en matebevegelse går langs en flanke
   else {
     // stillingen nærmest beta der platen går klar av hele konturen
     double best = 1e30, bo = 0;
@@ -199,6 +240,7 @@ TurnShape makeTurnShape(const ToolDef& d, const Machine& m, const std::vector<in
     if (h - l < 60) bo = std::fabs(bo) < 1e-9 ? std::max(l + std::min(5.0, (h - l) / 2), std::min(h - std::min(5.0, (h - l) / 2), 0.0)) : bo + (bo > 0 ? std::min(5.0, (h - bo) / 2) : -std::min(5.0, (bo - l) / 2));
     e0 = bo * DEG - a / 2;
   }
+  sh.dir = normA(beta + e0 + a / 2);
   sh.poly = insertPoly(d, beta, e0, a, sh.cz, sh.cr);
   return sh;
 }
@@ -206,13 +248,25 @@ TurnShape makeTurnShape(const ToolDef& d, const Machine& m, const std::vector<in
 /* ---------- Holderen bak dreieplaten ---------- */
 // Mål etter ISO 5608 (PCLNR 2525M12: skaft 25 x 25, spissen 32 fra baksiden, hode 33–39) og
 // borestenger (A25R-SCLCR 09: Ø25, spissen 17 fra midten, minste hull Ø32).
+// den delen av en konveks mangekant der n·p >= c
+static std::vector<P2> keep(const std::vector<P2>& p, const P2& n, double c) {
+  std::vector<P2> o;
+  for (size_t i = 0; i < p.size(); i++) {
+    const P2 &a = p[i], &b = p[(i + 1) % p.size()];
+    const double u = a[0] * n[0] + a[1] * n[1] - c, w = b[0] * n[0] + b[1] * n[1] - c;
+    if (u >= 0) o.push_back(a);
+    if ((u > 0) != (w > 0) && std::fabs(u - w) > 1e-12) { const double t = u / (u - w); o.push_back({a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t}); }
+  }
+  return o;
+}
 void addHolder(TurnShape& sh, const ToolDef& d, const Step& s0, double rmin, double depth) {
   if (sh.poly.size() < 3 || d.round()) return;
   double cz = 0, cr = 0;
   for (auto& p : sh.poly) { cz += p[0]; cr += p[1]; }
   cz /= (double)sh.poly.size(); cr /= (double)sh.poly.size();
   double az = 0, ar = 1;  // retningen skaftet peker
-  if (s0.hasV) { az = s0.v[2]; ar = std::hypot(s0.v[0], s0.v[1]); double l = std::hypot(az, ar); if (l > 1e-6) { az /= l; ar /= l; } else { az = 0; ar = 1; } }
+  if (d.sa >= 0) { az = std::cos(sh.base); ar = std::sin(sh.base); }
+  else if (s0.hasV) { az = s0.v[2]; ar = axisR(s0); double l = std::hypot(az, ar); if (l > 1e-6) { az /= l; ar /= l; } else { az = 0; ar = 1; } }
   else if (sh.beta < -0.05 || std::sin(sh.beta) < -0.05) { az = std::cos(sh.beta) >= 0 ? 1 : -1; ar = 0; }
   sh.az = az; sh.ar = ar;
   double lz = -ar, lr = az;                     // på tvers av skaftet
@@ -228,6 +282,28 @@ void addHolder(TurnShape& sh, const ToolDef& d, const Step& s0, double rmin, dou
   double k = std::max(0.5, 1 - 1.6 / std::max(2.0, size));
   for (auto& p : sh.poly) seat.push_back({cz + (p[0] - cz) * k, cr + (p[1] - cr) * k});
   sh.est = d.hd <= 0;
+  const double c = std::cos(sh.dir) * az + std::sin(sh.dir) * ar;  // skjæret mot skaftet
+  if (d.kind == ToolDef::GROOVE && (std::fabs(ar) < 0.3 ? std::fabs(c) > 0.17 && (d.sa >= 0 || c < 0.98) : c < 0.98)) {
+    // Bladet står på skrå eller på tvers i holderen: bladet følger skjæret, og skaftet begynner bak stikkdybden.
+    // Skaftet er skåret av i flukt med bladet på den siden det heller bort fra.
+    const P2 u = {std::cos(sh.dir), std::sin(sh.dir)};
+    P2 v = {az - c * u[0], ar - c * u[1]};
+    const double s = std::hypot(v[0], v[1]);
+    if (s > 0.02) { v[0] /= s; v[1] /= s; } else v = {-u[1], u[0]};
+    double b = d.hd;
+    if (b <= 0) { b = 25; if (u[1] < -0.3) { b = 6; for (double q : {8., 10., 12., 16., 20., 25.}) if (q <= 1.45 * rmin) b = q; } }
+    const double w = sh.w > 0 ? sh.w : 3, hw = std::max(0.3, w / 2 - 0.12), dp = d.lc > 0 ? d.lc : 20, L = d.out > 0 ? d.out : std::max(6 * b, depth + 30), mid = sh.cz * v[0] + sh.cr * v[1];
+    auto at = [&](double x, double y) { return P2{u[0] * x + v[0] * y, u[1] * x + v[1] * y}; };
+    sh.barD = b;
+    sh.hold.push_back(hull({at(1.2, mid - hw), at(1.2, mid + hw), at(dp + 1, mid + hw), at(dp + 1, mid - hw)}));
+    const double off = b / 2 * (1 - 2 * std::max(0.0, c)) + hw * std::max(0.0, c);
+    auto sk = [&](double x, double y) { return at(dp + c * x + s * y, mid + s * x - c * y); };  // x langs skaftet, y på tvers
+    std::vector<P2> q = {sk(-3 * b, off - b / 2), sk(L, off - b / 2), sk(L, off + b / 2), sk(-3 * b, off + b / 2)};
+    if (c > -0.05) q = keep(q, u, dp);
+    if (s > 0.02) q = keep(q, v, mid - hw);
+    sh.hold.push_back(hull(q));
+    return;
+  }
   if (std::fabs(ar) < 0.3) {  // langs spindelen: borestang når den går inn i et hull, ellers skaft for planing
     sh.bore = lr < 0;  // midten av stangen ligger innenfor spissen
     double D = d.hd;
@@ -463,7 +539,7 @@ struct Runner {
     if (std::max(fx.depth(za), fx.depth(zb)) < -400) return;
     // Uten oppgitt innstillingsvinkel er stillingen på platen gjettet. Regn da med et stål som når frem med spissen først,
     // slik at bare det som ligger bak spissen kontrolleres, og meld det som anslått.
-    const bool guess = d.kind == ToolDef::TURN && d.kr <= 0 && d.shape != 'R';
+    const bool guess = d.kind == ToolDef::TURN && d.kr <= 0 && d.sa < 0 && d.shape != 'R';
     double lead = 1e30;
     if (guess) { lead = -1e30; for (auto& q : sh.nose) lead = std::max(lead, q[0] * fx.dir); }
     auto cut = [&](const std::vector<P2>& p) {
@@ -843,7 +919,8 @@ std::vector<std::array<double, 2>> insertPoly(const ToolDef& d, double beta, dou
 // stikkbredder i handelen: metriske, og tommemål som 3/32 (2,39), 1/8 (3,18) og 3/16 (4,76)
 static const double GROOVE_W[] = {1, 1.5, 1.6, 2, 2.39, 2.5, 2.65, 3, 3.18, 4, 4.76, 5, 6, 6.35, 8};
 
-// Dreieoperasjoner: sammenhengende steg i dreiemodus med samme verktøy og spindel
+// Dreieoperasjoner: sammenhengende steg i dreiemodus med samme verktøy, spindel og B-vinkel. B som går under matingen
+// deler ikke, og ilgang uten mating etterpå hører til operasjonen før.
 static std::vector<std::vector<int>> turnOps(const Machine& m) {
   const auto& S = m.steps;
   const int N = (int)S.size();
@@ -852,7 +929,19 @@ static std::vector<std::vector<int>> turnOps(const Machine& m) {
     const Step& s = S[i];
     if (s.mill || s.ti < 0 || s.ref) { i++; continue; }
     std::vector<int> st;
-    for (; i < N && !S[i].mill && S[i].ti == s.ti && S[i].sp == s.sp && S[i].hd == s.hd; i++) if (!S[i].ref) st.push_back(i);
+    bool fed = false;                // mating siden vinkelen sist ble endret
+    size_t cut = 0; int vi = -1;     // der en ny B-vinkel begynte, og steget som gir vinkelen
+    for (; i < N && !S[i].mill && S[i].ti == s.ti && S[i].sp == s.sp && S[i].hd == s.hd; i++) {
+      if (S[i].ref) continue;
+      const bool turned = vi >= 0 && S[i].t == 0 && S[i].hasV && S[vi].hasV && S[i].v[0] * S[vi].v[0] + S[i].v[1] * S[vi].v[1] + S[i].v[2] * S[vi].v[2] < std::cos(0.5 * DEG);
+      if (turned) { if (fed) cut = st.size(); fed = false; vi = i; }
+      st.push_back(i);
+      if (S[i].t > 0) {
+        if (!fed) vi = i;
+        if (!fed && cut > 0) { ops.emplace_back(st.begin(), st.begin() + (long)cut); st.erase(st.begin(), st.begin() + (long)cut); cut = 0; }
+        fed = true;
+      } else if (vi < 0) vi = i;
+    }
     ops.push_back(std::move(st));
   }
   return ops;
@@ -874,7 +963,7 @@ void inferGrooves(const Machine& m, std::vector<ToolDef>& defs) {
   for (size_t i = 0; i < defs.size() && i < m.tools.size(); i++) {
     if (defs[i].kind != ToolDef::GROOVE) continue;
     size_t k = 0;
-    for (; k < G.size(); k++) { const ToolDef& d = defs[G[k].ti[0]]; if (m.tools[G[k].ti[0]].T == m.tools[i].T && d.R == defs[i].R && d.w == defs[i].w && d.src == defs[i].src && d.ref == defs[i].ref) break; }
+    for (; k < G.size(); k++) { const ToolDef& d = defs[G[k].ti[0]]; if (m.tools[G[k].ti[0]].T == m.tools[i].T && d.R == defs[i].R && d.w == defs[i].w && d.src == defs[i].src && d.ref == defs[i].ref && d.sa == defs[i].sa && d.saSide == defs[i].saSide) break; }
     if (k == G.size()) { G.emplace_back(); G[k].fixed = defs[i].src == 2 && defs[i].w > 0; G[k].width = defs[i].w > 0 || defs[i].R > 0.7; G[k].w = defs[i].w; G[k].ref = defs[i].ref; }
     G[k].ti.push_back((int)i);
     gOf[i] = (int)k;
@@ -1104,7 +1193,7 @@ void runSolid(SolidRun& run, const Machine& m) {
   }
   for (auto it = run.compOf.begin(); it != run.compOf.end();) if (it->second.size() < 2 || it->first < 0 || it->first >= N) it = run.compOf.erase(it); else ++it;
   for (auto& st : turnOps(m)) {
-    const Step& s = S0[st.front()];
+    const Step& s = cutStep(m, st);
     double rmin = 1e30, zl = 1e30, zh = -1e30;
     for (int q : st) if (S0[q].t > 0) for (int k = S0[q].a; k <= S0[q].b; k++) { rmin = std::min(rmin, std::hypot(m.pts[k * 3], m.pts[k * 3 + 1])); zl = std::min(zl, m.pts[k * 3 + 2]); zh = std::max(zh, m.pts[k * 3 + 2]); }
     if (rmin > 1e29 || s.ti >= (int)run.defs.size()) continue;
