@@ -91,6 +91,8 @@ Står holderen på B45, er skjæret ofte vridd i holderen så det likevel står 
 
 **Banen ved G41/G42** sier om programmet beskriver konturen, eller om banen er fresens senter og G41/G42 bare brukes til slitasje. **Automatisk** avgjør det ut fra innkjøringene.
 
+Med bevegelse i G40-blokken går verktøyet rett fra korrigert til programmert punkt. Står G40 alene, viser simuleringen bevegelsen først i neste blokk. Manualen for eldre Mazak-styringer (Matrix) sier at maskinen da går inn til det programmerte punktet med en gang, så kontroller det på maskinen.
+
 ## Kommentarer programmet forstår
 
 Norske og engelske ord virker, uansett språk.

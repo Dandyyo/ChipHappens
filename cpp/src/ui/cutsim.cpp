@@ -72,15 +72,16 @@ std::vector<CompPath> compensate(const Machine& m, const std::vector<ToolInfo>& 
   const auto& S = m.steps;
   const auto& P = m.pts;
   int n = (int)S.size();
+  auto length = [&](int s) { double L = 0; for (int k = S[s].a; k < S[s].b; k++) L += std::hypot(std::hypot(P[(k + 1) * 3] - P[k * 3], P[(k + 1) * 3 + 1] - P[k * 3 + 1]), P[(k + 1) * 3 + 2] - P[k * 3 + 2]); return L; };
+  // Gjentar blokken med G41/G42 bare punktet verktøyet står i, er neste blokk med bevegelse innkjøringen
+  auto entry = [&](int i) { int s = i; while (s + 1 < n && length(s) < 1e-7 && S[s + 1].comp == S[i].comp && S[s + 1].ti == S[i].ti && S[s + 1].plane == S[i].plane && !S[s + 1].ref) s++; return s; };
   // Fresing: gir programmet konturen eller senteret av fresen (bare slitasje)? CAM-systemer lager innkjøringen
   // minst like lang som radiusen når maskinen skal legge inn hele radiusen. Flertallet av verktøyene avgjør.
   std::map<int, double> ratio;  // største innkjøring / radius per verktøy
   for (int i = 1; i < n; i++) {
     int t = S[i].ti;
     if (S[i].comp == 40 || S[i].ref || S[i - 1].comp != 40 || !S[i].mill || t < 0 || t >= (int)tools.size() || !(tools[t].geo.r > 0)) continue;
-    double L = 0;
-    for (int k = S[i].a; k < S[i].b; k++) L += std::hypot(std::hypot(P[(k + 1) * 3] - P[k * 3], P[(k + 1) * 3 + 1] - P[k * 3 + 1]), P[(k + 1) * 3 + 2] - P[k * 3 + 2]);
-    ratio[t] = std::max(ratio[t], L / tools[t].geo.r);
+    ratio[t] = std::max(ratio[t], length(entry(i)) / tools[t].geo.r);
   }
   int shortN = 0;
   for (auto& x : ratio) shortN += x.second < 0.95;
@@ -92,6 +93,7 @@ std::vector<CompPath> compensate(const Machine& m, const std::vector<ToolInfo>& 
     bool start = i == 0 || S[i - 1].comp == 40;
     bool cancel = j + 1 < n && S[j + 1].comp == 40 && S[j + 1].ti == S[i].ti && !S[j + 1].ref;
     int last = cancel ? j + 1 : j;
+    const int in = start ? entry(i) : -1;  // steget med innkjøringen
     int ti = S[i].ti;
     double r = ti >= 0 && ti < (int)tools.size() ? tools[ti].geo.r : 0;
     if (S[i].mill && r > 0 && (tools[ti].geo.comp ? tools[ti].geo.comp == 2 : wearAll)) { i = last + 1; continue; }
@@ -121,10 +123,13 @@ std::vector<CompPath> compensate(const Machine& m, const std::vector<ToolInfo>& 
     auto co = [&](int c, int pi) { return P[pi * 3] * E[c][0] + P[pi * 3 + 1] * E[c][1] + P[pi * 3 + 2] * E[c][2]; };
     struct Q { double u, v; int k; double w; };
     std::vector<Q> q;
+    // Blokker uten bevegelse får ikke eget punkt, for hjørnet regnes mellom naboene. De blir stående der blokken foran
+    // sluttet. G40 er unntaket: da går verktøyet fra korrigert til programmert punkt selv om blokken ikke flytter noe.
+    std::vector<std::pair<int, int>> still;  // punkt, steg
     auto add = [&](int pi, int st, double w) {
       Q x{co(0, pi), co(1, pi), pi, w};
-      if (!q.empty() && std::hypot(x.u - q.back().u, x.v - q.back().v) < 1e-7 && std::fabs(co(2, pi) - co(2, q.back().k)) < 1e-7) { q.back().w = w; q.back().k = pi; return; }
-      q.push_back(x); (void)st;
+      if (!(cancel && st == j + 1) && !q.empty() && std::hypot(x.u - q.back().u, x.v - q.back().v) < 1e-7 && std::fabs(co(2, pi) - co(2, q.back().k)) < 1e-7) { q.back().w = w; q.back().k = pi; return; }
+      q.push_back(x);
     };
     std::vector<int> stOf;
     int kS = -1, kC = 1 << 30;  // slutten på innkjøringen og starten på utkjøringen
@@ -137,12 +142,12 @@ std::vector<CompPath> compensate(const Machine& m, const std::vector<ToolInfo>& 
       for (int k = a + 1; k <= b; k++) {
         acc += std::hypot(co(0, k) - co(0, k - 1), co(1, k) - co(1, k - 1));
         double f = L > 0 ? acc / L : 1;
-        double w = (s == i && start) ? f : (s == j + 1 && cancel) ? 1 - f : 1;
+        double w = s < in ? 0 : s == in ? f : (s == j + 1 && cancel) ? 1 - f : 1;
         size_t before = q.size();
         add(k, s, w);
-        if (s == i && start) kS = (int)q.size() - 1;
+        if (s == in) kS = (int)q.size() - 1;
         if (cancel && s == j) kC = (int)q.size() - 1;
-        if (q.size() > before) stOf.push_back(s); else stOf.back() = s;
+        if (q.size() > before) stOf.push_back(s); else still.push_back({(int)q.size() - 1, s});
       }
     }
     if (q.size() >= 2 && r > 0) {
@@ -162,18 +167,18 @@ std::vector<CompPath> compensate(const Machine& m, const std::vector<ToolInfo>& 
       }
       for (int k = 1; k + 1 < N; k++) if (nrm[k][0] == 0 && nrm[k][1] == 0) nrm[k] = nrm[k - 1];
       for (int k = N - 3; k >= 0; k--) if (nrm[k][0] == 0 && nrm[k][1] == 0) nrm[k] = nrm[k + 1];
-      for (int k = 0; k < N; k++) {
+      auto corner = [&](int k) {
         double rr = r * q[k].w;
         // oppstart og avslutning: vinkelrett på første og siste bevegelse langs konturen
-        if (kS >= 0 && k <= kS && kS < N - 1) { emit(q[k].u + nrm[kS][0] * rr, q[k].v + nrm[kS][1] * rr, q[k].k, stOf[k]); continue; }
-        if (k >= kC && kC > 0) { emit(q[k].u + nrm[kC - 1][0] * rr, q[k].v + nrm[kC - 1][1] * rr, q[k].k, stOf[k]); continue; }
-        if (k == 0) { emit(q[k].u + nrm[0][0] * rr, q[k].v + nrm[0][1] * rr, q[k].k, stOf[k]); continue; }
-        if (k == N - 1) { emit(q[k].u + nrm[k - 1][0] * rr, q[k].v + nrm[k - 1][1] * rr, q[k].k, stOf[k]); continue; }
+        if (kS >= 0 && k <= kS && kS < N - 1) { emit(q[k].u + nrm[kS][0] * rr, q[k].v + nrm[kS][1] * rr, q[k].k, stOf[k]); return; }
+        if (k >= kC && kC > 0) { emit(q[k].u + nrm[kC - 1][0] * rr, q[k].v + nrm[kC - 1][1] * rr, q[k].k, stOf[k]); return; }
+        if (k == 0) { emit(q[k].u + nrm[0][0] * rr, q[k].v + nrm[0][1] * rr, q[k].k, stOf[k]); return; }
+        if (k == N - 1) { emit(q[k].u + nrm[k - 1][0] * rr, q[k].v + nrm[k - 1][1] * rr, q[k].k, stOf[k]); return; }
         auto n0 = nrm[k - 1], n1 = nrm[k];
         double du0 = q[k].u - q[k - 1].u, dv0 = q[k].v - q[k - 1].v, du1 = q[k + 1].u - q[k].u, dv1 = q[k + 1].v - q[k].v;
         double cr = (du0 * dv1 - dv0 * du1) * side;  // > 0: svinger mot kompensasjonssiden (innerhjørne)
         double dot = n0[0] * n1[0] + n0[1] * n1[1];
-        if (dot > 0.9998 || rr < 1e-9) { emit(q[k].u + (n0[0] + n1[0]) / 2 * rr, q[k].v + (n0[1] + n1[1]) / 2 * rr, q[k].k, stOf[k]); continue; }
+        if (dot > 0.9998 || rr < 1e-9) { emit(q[k].u + (n0[0] + n1[0]) / 2 * rr, q[k].v + (n0[1] + n1[1]) / 2 * rr, q[k].k, stOf[k]); return; }
         if (cr > 0) {  // innerhjørne: skjæringspunkt
           double bu = n0[0] + n1[0], bv = n0[1] + n1[1], bl = std::hypot(bu, bv);
           double k2 = bl > 1e-9 ? std::min(3.0, 2 / bl) : 3.0;
@@ -185,6 +190,11 @@ std::vector<CompPath> compensate(const Machine& m, const std::vector<ToolInfo>& 
           int ns = std::max(1, (int)std::ceil(std::fabs(d) / (PI / 18)));
           for (int s = 0; s <= ns; s++) { double a = a0 + d * s / ns; emit(q[k].u + std::cos(a) * rr, q[k].v + std::sin(a) * rr, q[k].k, stOf[k]); }
         }
+      };
+      size_t z = 0;
+      for (int k = 0; k < N; k++) {
+        corner(k);
+        for (; z < still.size() && still[z].first == k; z++) { for (int c = 0; c < 3; c++) cp.p.push_back(cp.p[cp.p.size() - 3]); cp.st.push_back(still[z].second); }
       }
       out.push_back(std::move(cp));
     }

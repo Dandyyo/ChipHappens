@@ -3,14 +3,13 @@
 NC-editor for Mazak Integrex (SmoothAi), DMG Mori NTX, Fanuc dreiebenk med C/Y og Mazak QuickTurn med C/Y og bakdokke.
 Skrevet i C++17 med Dear ImGui, GLFW og OpenGL 3.3. Samme kode for Windows og Linux.
 
-## Nytt i 2.13.1
+## Nytt i 2.13.2
 
-ChipHappens 2.13.1 retter krysningspunktet på dreiestål, så det ligger der linjene som tangerer hele skjæret i X og Z møtes. Det gjelder utvendig, innvendig og ved planing.
+ChipHappens 2.13.2 retter banen ved G41/G42 når en blokk gjentar punktet verktøyet allerede står i.
 
-- **Krysningspunkt:** i 2.13.0 lå punktet der de to skjærkantene ville ha møtt hverandre, og det var feil. Med CNMG 120408 på 75°-holderne ligger det riktige punktet 2,917 mm fra tuppen: i Z på DCRNR og A..-PCKNR, og i X (radius) på DCKNR.
-- **Verktøyvinduet** viser de to linjene og punktet, og avstanden fra tuppen.
-- **Platen** har nå samme radius på alle hjørnene når størrelsen er kjent. Før var bare nesen rund.
-- Valget gjelder dreiestål. På gjengestål er det tatt bort.
+- **Samme punkt to ganger:** etter for eksempel `X20.` og `G40 X20.` fulgte blokken foran den programmerte linjen, uten radiuskorreksjon. Nå følger den den korrigerte banen. Det gjelder også doble punkter midt i konturen og i blokken med G41/G42.
+- **G40 i samme punkt** viser nå at verktøyet går fra korrigert til programmert punkt i den blokken.
+- Programmer uten slike blokker får samme bane som før.
 
 ## Prøvd
 
@@ -21,9 +20,19 @@ Linux-versjonen er startet og prøvd. Windows-versjonen er prøvd i Wine på Lin
 - Mål på kjoks og bakker, også segmentbakkene, er typiske katalogmål. Kontroller dem mot din egen maskin.
 - Skjærvinkelen som finnes fra banen, er et anslag. Kontroller den mot verktøyet i maskinen.
 - Krysningspunkt brukes bare når du velger det. Kontroller at verktøyet er målt likt i maskinen.
+- Står G40 alene på en blokk, viser simuleringen at verktøyet går rett fra korrigert punkt til neste programmerte punkt. Manualen for eldre Mazak-styringer (Matrix) sier at det først går inn til det programmerte punktet, altså inn i konturen. Kontroller det på maskinen.
 - Fresehode og revolver er ikke med i kollisjonskontrollen.
 - Skjæredataene i kalkulatoren er typiske verdier, ikke anbefalinger fra verktøyleverandøren.
 - Står ikke antall skjær i kommentaren, blir det anslått. Da er sponlykkelsen også et anslag.
+
+## Nytt i 2.13.1
+
+ChipHappens 2.13.1 retter krysningspunktet på dreiestål, så det ligger der linjene som tangerer hele skjæret i X og Z møtes. Det gjelder utvendig, innvendig og ved planing.
+
+- **Krysningspunkt:** i 2.13.0 lå punktet der de to skjærkantene ville ha møtt hverandre, og det var feil. Med CNMG 120408 på 75°-holderne ligger det riktige punktet 2,917 mm fra tuppen: i Z på DCRNR og A..-PCKNR, og i X (radius) på DCKNR.
+- **Verktøyvinduet** viser de to linjene og punktet, og avstanden fra tuppen.
+- **Platen** har nå samme radius på alle hjørnene når størrelsen er kjent. Før var bare nesen rund.
+- Valget gjelder dreiestål. På gjengestål er det tatt bort.
 
 ## Nytt i 2.13.0
 

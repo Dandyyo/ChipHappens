@@ -91,6 +91,8 @@ With the holder at B45, the insert is often turned in the holder so that it stil
 
 **The path with G41/G42** says whether the program describes the contour, or whether the path is the cutter centre and G41/G42 is only used for wear. **Automatic** decides from the lead-ins.
 
+With a move in the G40 block, the tool goes straight from the compensated point to the programmed point. With G40 alone, the simulation shows the move in the next block. The manual for older Mazak controls (Matrix) says that the machine then moves in to the programmed point at once, so check it on your machine.
+
 ## Comments the program understands
 
 English and Norwegian words both work, in either language.
