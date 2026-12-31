@@ -102,7 +102,7 @@ test_alt() {
   fi
   if [ -f "$ARB/testet" ]; then TESTER=$(cat "$ARB/testet"); si "Testene er bestått fra før: $TESTER"; return; fi
   lag_beholder
-  si "Kjører hele testsettet (10–20 minutter)"
+  si "Kjører hele testsettet (rundt 5 minutter)"
   cp "$LOKAL"/testdata/privat/* "$KODE/testdata/privat/"
   [ -f "$KODE/testdata/privat/integrex-test.eia" ] || stopp "det private testprogrammet mangler i $LOKAL/testdata/privat"
   local kode=0; i_beholder tests/kjor.sh alt > "$LOGG/tester.log" 2>&1 || kode=$?

@@ -15,7 +15,7 @@ Daniel bestemte 31.12.2026 at utgivelsene går gjennom prosjektet «ChipHappens 
 
    | Siste linje | Gjør dette |
    |---|---|
-   | `KJØRER` | Kjør `runner/gi-ut.sh vent`. Gjenta til linjen er en annen. En utgivelse tar rundt en halvtime, den første lenger. |
+   | `KJØRER` | Kjør `runner/gi-ut.sh vent`. Gjenta til linjen er en annen. En utgivelse tar rundt ti minutter. |
    | `FERDIG: …` | Meld tilbake det som står etter `FERDIG:`, og legg ved revisjonsdokumentet hvis du kan. |
    | `STOPPET: …` | Meld tilbake hele linjen ordrett, og stopp. |
 
