@@ -172,7 +172,7 @@ TurnShape makeTurnShape(const ToolDef& d, const Machine& m, const std::vector<in
     double off = d.ref == 1 ? -hw : d.ref == 2 ? hw : 0;
     std::vector<P2> pts;
     double cz = ez * R + pz * off, cr = er * R + pr * off;
-    sh.cz = cz; sh.cr = cr;
+    sh.cz = sh.tz = cz; sh.cr = sh.tr = cr;
     circle(pts, cz + pz * (hw - R), cr + pr * (hw - R), R);
     circle(pts, cz - pz * (hw - R), cr - pr * (hw - R), R);
     pts.push_back({ez * L + pz * (off + hw), er * L + pr * (off + hw)});
@@ -242,7 +242,7 @@ TurnShape makeTurnShape(const ToolDef& d, const Machine& m, const std::vector<in
     e0 = bo * DEG - a / 2;
   }
   sh.dir = normA(beta + e0 + a / 2);
-  sh.poly = insertPoly(d, beta, e0, a, sh.cz, sh.cr);
+  sh.poly = insertPoly(d, beta, e0, a, sh.cz, sh.cr, &sh.tz, &sh.tr);
   return sh;
 }
 
@@ -673,8 +673,8 @@ struct Runner {
       if (C) {  // senteret av neseradien: flytt formen tilbake til spissen
         auto &A = (*C)[q0], &B = (*C)[q0 + 1];
         ra = sr(A[0], A[1]); rb = sr(B[0], B[1]);
-        ra -= (ra < 0 ? -1 : 1) * sh.cr; rb -= (rb < 0 ? -1 : 1) * sh.cr;
-        za = A[2] - sh.cz + shift; zb = B[2] - sh.cz + shift;
+        ra -= (ra < 0 ? -1 : 1) * sh.tr; rb -= (rb < 0 ? -1 : 1) * sh.tr;
+        za = A[2] - sh.tz + shift; zb = B[2] - sh.tz + shift;
       } else {
         int q = s.a + q0;
         za = P[q * 3 + 2] + shift; ra = sr(P[q * 3], P[q * 3 + 1]); zb = P[(q + 1) * 3 + 2] + shift; rb = sr(P[(q + 1) * 3], P[(q + 1) * 3 + 1]);
@@ -890,7 +890,7 @@ struct Runner {
 };
 }  // namespace
 
-std::vector<std::array<double, 2>> insertPoly(const ToolDef& d, double beta, double e0, double a, double& cz, double& cr) {
+std::vector<std::array<double, 2>> insertPoly(const ToolDef& d, double beta, double e0, double a, double& cz, double& cr, double* tz, double* tr) {
   double R = std::max(0.02, d.R);
   double rn = d.kind == ToolDef::THREAD ? std::min(R, 0.1) : d.shape == 'R' ? std::max(R, d.ic / 2) : R;
   // programmert punkt er den tenkte spissen (hjørnet av omskrevet kvadrat rundt neseradien)
@@ -899,8 +899,8 @@ std::vector<std::array<double, 2>> insertPoly(const ToolDef& d, double beta, dou
   const double lim = 0.2;
   double sz = cb > lim ? 1 : cb < -lim ? -1 : 0, srr = sb > lim ? 1 : sb < -lim ? -1 : 0;
   cz = sz * rn; cr = srr * rn;
-  // programmert i krysningspunktet: skjærkantene, forlenget forbi neseradien, møtes i origo
-  if (d.ref == ToolDef::CROSS && d.shape != 'R') { const double q = rn / std::sin(std::max(0.05, a / 2)); cz = cb * q; cr = sb * q; }
+  if (tz) *tz = cz;
+  if (tr) *tr = cr;
   std::vector<P2> pts;
   if (d.shape == 'R') { circle(pts, cz, cr, rn, 32); return hull(pts); }
   circle(pts, cz, cr, rn);
@@ -911,11 +911,31 @@ std::vector<std::array<double, 2>> insertPoly(const ToolDef& d, double beta, dou
   // skarp spiss utenfor neseradien skal ikke med: start kantene i tangeringspunktet
   double L = std::max(le, ap * std::cos(a / 2) + 0.1);
   P2 A{az + std::cos(t0) * L, ar + std::sin(t0) * L}, B{az + std::cos(t1) * L, ar + std::sin(t1) * L};
-  pts.push_back(A); pts.push_back(B);
+  std::vector<P2> cor = {{az, ar}, A};  // hjørnene i rekkefølge, skarpe
   if (d.ic > 0 && d.shape && d.shape != 'T') {
     double far = d.shape == 'W' ? d.ic / 2 / std::sin(a / 2) + d.ic / 2 : 2 * L * std::cos(a / 2);
-    pts.push_back({az + std::cos(tm) * far, ar + std::sin(tm) * far});
-  } else if (!(d.ic > 0)) pts.push_back({az + std::cos(tm) * L * 1.05, ar + std::sin(tm) * L * 1.05});
+    cor.push_back({az + std::cos(tm) * far, ar + std::sin(tm) * far});
+  } else if (!(d.ic > 0)) cor.push_back({az + std::cos(tm) * L * 1.05, ar + std::sin(tm) * L * 1.05});
+  cor.push_back(B);
+  // de andre hjørnene har samme radius som nesen. Er størrelsen ukjent, er formen bare et anslag og blir stående skarp
+  for (size_t i = 1; i < cor.size(); i++) {
+    const P2 &p = cor[i], &u = cor[i - 1], &v = cor[(i + 1) % cor.size()];
+    double x0 = u[0] - p[0], y0 = u[1] - p[1], x1 = v[0] - p[0], y1 = v[1] - p[1];
+    const double l0 = std::hypot(x0, y0), l1 = std::hypot(x1, y1);
+    const double h = l0 > 1e-9 && l1 > 1e-9 ? std::acos(std::max(-1.0, std::min(1.0, (x0 * x1 + y0 * y1) / l0 / l1))) / 2 : PI / 2, t = rn / std::tan(std::max(0.05, h));
+    if (!(d.ic > 0 && d.shape) || h > 75 * DEG || t > 0.45 * std::min(l0, l1)) { pts.push_back(p); continue; }
+    x0 /= l0; y0 /= l0; x1 /= l1; y1 /= l1;
+    const double m = std::hypot(x0 + x1, y0 + y1), q = rn / std::sin(h);
+    circle(pts, p[0] + (x0 + x1) / m * q, p[1] + (y0 + y1) / m * q, rn);
+    pts.push_back({p[0] + x0 * t, p[1] + y0 * t}); pts.push_back({p[0] + x1 * t, p[1] + y1 * t});
+  }
+  if (d.ref == ToolDef::CROSS && d.kind == ToolDef::TURN) {  // målt til ytterpunktene på hele skjæret, på de samme sidene som tuppen
+    double mz = 1e30, mr = 1e30;
+    for (auto& p : pts) { mz = std::min(mz, sz * p[0]); mr = std::min(mr, srr * p[1]); }
+    const double oz = sz * mz, ov = srr * mr;
+    for (auto& p : pts) { p[0] -= oz; p[1] -= ov; }
+    cz -= oz; cr -= ov;
+  }
   return hull(pts);
 }
 

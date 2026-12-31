@@ -61,14 +61,16 @@ Choose the holder under **Holder** to set the insert shape, corner and angle in 
 
 ## Programmed point on turning tools
 
-**Programmed point** says where on the insert the tool is measured. It is there for turning and threading tools.
+**Programmed point** says where on the insert the tool is measured. It is there for turning tools, external, internal and facing.
 
 | Choice | Meaning |
 |---|---|
-| Tip | Where the tangents to the nose radius along X and Z meet. This is what you get when the insert is touched off in X and Z. |
-| Intersection point | Where the two cutting edges would have met without a nose radius |
+| Tip | Where the tangents to the nose radius along X and Z meet. |
+| Intersection point | Where the lines touching the whole insert in X and Z meet. This is what you get when the insert is touched off in X and Z. |
 
-The line below shows how far the intersection point is from the tip. With R0.8 on a DCRNR it is 0.055 mm in X (radius) and 0.201 mm in Z. Choose the one used when the tool was measured, otherwise the dimensions in the simulation are off by that distance.
+With a lead angle above 90° the two points are the same. Below 90° the next corner of the insert is outermost in the feed direction. With CNMG 120408 the intersection point is 2.917 mm from the tip: in Z on DCRNR and the PCKNR boring bar, and in X (radius) on DCKNR. The drawing shows the lines, and the text below the field shows the distance. **Inscribed circle** must be filled in, otherwise the point is an estimate.
+
+Choose the one used when the tool was measured, otherwise the dimensions in the simulation are off by that distance.
 
 ## Insert angle to holder
 

@@ -1,5 +1,6 @@
 // 75°-holdere (DCRNR, DCKNR, PCKNR) med 100°-hjørnet på platen, og krysningspunkt som programmert punkt. Regnet for hånd.
-// R0,8 og 100°: senteret til krysningspunktet er 0,8/sin 50 = 1,0443. Midtlinjen er 55° fra Z på DCRNR og 35° på DCKNR.
+// Tuppen: de skarpe kantene møtes 0,8/sin 50 = 1,0443 fra senteret av nesen. Midtlinjen er 55° fra Z på DCRNR og 35° på DCKNR.
+// Krysningspunktet: neste hjørne (80°, R0,8) ligger 12,896 mm langs kanten, og med κ 75 rekker det 2,917 mm lenger enn tuppen.
 #include <cstdio>
 #include <functional>
 #include <memory>
@@ -54,41 +55,47 @@ int main() {
   const std::string OD2 = "G0 X110. Z2.\nX90.\nG1 Z-40. F0.2\nG0 X110.\nZ2.\nM30\n%", ID2 = "G0 X50. Z2.\nG1 Z-40. F0.2\nG0 X38.\nZ2.\nM30\n%";
   auto use = [&](const char* c, bool rel, int ref = 0) { return [=](ToolDef& d) { applyHolder(d, H(c), rel); d.ref = ref; }; };
   const double q = 0.8 / std::sin(50 * nc::PI / 180), c55 = std::cos(55 * nc::PI / 180), s55 = std::sin(55 * nc::PI / 180);
-  const double lo = 0.8 - q * s55, hi = 0.8 - q * c55;  // krysningspunktet sett fra tuppen: -0,055 og 0,201
+  const double lo = 0.8 - q * s55, hi = 0.8 - q * c55;  // der kantene møtes, sett fra tuppen: -0,055 og 0,201
+  const double RD = nc::PI / 180, ext = -(hi - 12.7 / std::sin(80 * RD) * std::cos(75 * RD) + 0.8 / std::sin(40 * RD) * std::cos(35 * RD) - 0.8);  // hvor langt neste hjørne stikker forbi tuppen
+  near("ytterpunktet", ext, 2.917, 1e-3);
   near("0,8 - 1,0443 sin 55", lo, -0.0555, 1e-3); near("0,8 - 1,0443 cos 55", hi, 0.2010, 1e-3);
   for (int ref : {0, (int)ToolDef::CROSS}) for (bool rel : {false, true}) {
     const std::string nm = std::string(ref ? "krysningspunkt " : "tupp ") + (rel ? "mot holder " : "κ ");
-    const double a = ref ? 0 : hi, b = ref ? 0 : lo, up = ref ? -lo : 0;  // krysningspunktet fra det programmerte
+    const double a = ref ? hi + ext : hi, b = lo, up = 0;  // krysningspunktet flytter skjæret 2,917 mm i materetningen, og ingenting på tvers
     // utvendig lengdedreiing: 45 mm radius, og skulderen heller 15°
     auto r = go(A + OD2, use("DCRNR", rel, ref));
     near(nm + "DCRNR midtlinje", deg(r->run.shapes[0].dir), 55, 1e-6); near(nm + "DCRNR går klar", r->run.shapes[0].gouge, 0, 1e-9);
     if (rel) near(nm + "DCRNR κ", r->run.shapes[0].kr, 75, 1e-6);
     double z = -20, v = rad(*r, z); near(nm + "DCRNR radius", v, 45 + up, 0.01);
-    z = -40.9; v = rad(*r, z); near(nm + "DCRNR skulder", v, 45 + b + (a - z - 40) / T15, 0.03);
+    z = -40.9 + (ref ? ext : 0); v = rad(*r, z); near(nm + "DCRNR skulder", v, 45 + b + (a - z - 40) / T15, 0.03);
     ok(nm + "DCRNR uten treff", r->run.hits.empty());
     // planing mot senter: flaten i Z-3, og skulderen heller 15° den andre veien
     r = go(A + FACE, use("DCKNR", rel, ref));
     near(nm + "DCKNR midtlinje", deg(r->run.shapes[0].dir), 35, 1e-6); near(nm + "DCKNR går klar", r->run.shapes[0].gouge, 0, 1e-9);
     if (rel) near(nm + "DCKNR κ", r->run.shapes[0].kr, 75, 1e-6);
     double x = 30; v = top(*r, x); near(nm + "DCKNR flate", v, -3 + up, 0.01);
-    x = 19.7; v = top(*r, x); near(nm + "DCKNR skulder", v, -3 + b + (20 + a - x) / T15, 0.03);
+    x = 19.7 + (ref ? ext : 0); v = top(*r, x); near(nm + "DCKNR skulder", v, -3 + b + (20 + a - x) / T15, 0.03);
     // innvendig lengdedreiing i Ø40: hull Ø50, skulderen heller 15°
     r = go(B0 + ID2, use("A..-PCKNR", rel, ref), 40);
     near(nm + "PCKNR midtlinje", deg(r->run.shapes[0].dir), -55, 1e-6);
     ok(nm + "PCKNR er borestang", r->run.shapes[0].bore);
     z = -20; v = rad(*r, z, true); near(nm + "PCKNR radius", v, 25 - up, 0.01);
-    z = -40.9; v = rad(*r, z, true); near(nm + "PCKNR skulder", v, 25 - b - (a - z - 40) / T15, 0.03);
+    z = -40.9 + (ref ? ext : 0); v = rad(*r, z, true); near(nm + "PCKNR skulder", v, 25 - b - (a - z - 40) / T15, 0.03);
   }
   // 75° kan ikke dreie en skulder på 90°, og det skal meldes
   near("75° mot 90° skulder meldes", go(A + "G0 X110. Z2.\nX90.\nG1 Z-40. F0.2\nX99.\nX104. Z-42.\nG0 Z2.\nM30\n%", use("DCRNR", false))->run.shapes[0].gouge, 4.5, 0.1);
   // Fanuc uten B-akse, holderkoden rett fra kommentaren
   { auto r = go("%\nO1\nG21 G40 G97 G99 S500 M3\nT0101 (DCKNR 2525M12)\n" + FACE, {}, 0, "fl"); near("Fanuc DCKNR", deg(r->run.shapes[0].dir), 35, 1e-6); }
-  // samme flate med G41: banen er konturen, så det programmerte punktet skal ikke ha noe å si
+  // samme flate med G41: banen er konturen, og X måles til nesen på begge punktene
   { const std::string G = "G0 X110. Z2.\nG42 X90.\nG1 Z-40. F0.2\nG40 G0 X110.\nZ2.\nM30\n%"; double z = -20; for (int ref : {0, (int)ToolDef::CROSS}) near("G42 radius", rad(*go(A + G, use("DCRNR", false, ref)), z), 45, 0.02); }
+  // κ over 90°: nesen er ytterst begge veier, så krysningspunktet er tuppen
+  for (const char* c : {"PCLNR", "PDJNR", "SVJBR"}) { ToolDef d = D("CNMG 120408"); applyHolder(d, H(c), false); d.ic = 12.7; const double w = d.ang * RD, m = (180 - d.kr) * RD - w / 2; double e, f, g, h; insertPoly(d, m, -w / 2, w, e, f); d.ref = ToolDef::CROSS; insertPoly(d, m, -w / 2, w, g, h); near(std::string(c) + " Z", g, e, 1e-9); near(std::string(c) + " X", h, f, 1e-9); }
+  // alle holderne: ingen del av skjæret ligger utenfor linjene, og begge linjene tangerer det
+  for (auto& t : turnHolders()) { ToolDef d = D("CNMG 120408"); applyHolder(d, t, false); d.ref = ToolDef::CROSS; const double w = d.ang * RD, l = (180 - d.kr) * RD - w / 2, m = d.face ? nc::PI / 2 - l : l; double e, f; auto P = insertPoly(d, m, -w / 2, w, e, f); double z = 1e9, x = 1e9; for (auto& p : P) { z = std::min(z, p[0]); x = std::min(x, p[1]); } near(std::string(t.code) + " tangerer X", x, 0, 1e-9); if (std::cos(m) > 0.2) near(std::string(t.code) + " tangerer Z", z, 0, 1e-9); }
   // rund plate har ikke noe krysningspunkt
   { ToolDef d = D("RCMT 1204M0"); double a, b, c, e; insertPoly(d, 1, -0.7, 1.4, a, b); d.ref = ToolDef::CROSS; insertPoly(d, 1, -0.7, 1.4, c, e); ok("rund plate uendret", a == c && b == e); }
   // lagring
-  { ToolDef d = D("DCKNR 2525M12"), e; d.ref = ToolDef::CROSS; ok("lagres", toolFromJson(toolToJson(d), e) && e.face && e.ref == ToolDef::CROSS && e.ang == 100 && e.kr == 75); auto j = toolToJson(d); j["ref"] = 1; ok("ugyldig punkt på dreiestål", toolFromJson(j, e) && e.ref == 0); d = D("MGMN 300"); j = toolToJson(d); j["ref"] = 3; ok("ugyldig punkt på stikkstål", toolFromJson(j, e) && e.ref == 0); j["ref"] = 2; ok("stikkstål som før", toolFromJson(j, e) && e.ref == 2); ok("eldre lagring uten feltene", !toolToJson(D("CNMG 120408")).contains("face")); }
+  { ToolDef d = D("DCKNR 2525M12"), e; d.ref = ToolDef::CROSS; ok("lagres", toolFromJson(toolToJson(d), e) && e.face && e.ref == ToolDef::CROSS && e.ang == 100 && e.kr == 75); auto j = toolToJson(d); j["ref"] = 1; ok("ugyldig punkt på dreiestål", toolFromJson(j, e) && e.ref == 0); d = D("MGMN 300"); j = toolToJson(d); j["ref"] = 3; ok("ugyldig punkt på stikkstål", toolFromJson(j, e) && e.ref == 0); j = toolToJson(D("GJENGE 60 GRADER")); j["ref"] = 3; ok("ugyldig punkt på gjengestål", toolFromJson(j, e) && e.ref == 0); j = toolToJson(d); j["ref"] = 2; ok("stikkstål som før", toolFromJson(j, e) && e.ref == 2); ok("eldre lagring uten feltene", !toolToJson(D("CNMG 120408")).contains("face")); }
   std::printf("%d kontroller, %d feil\n", n, bad);
   return bad ? 1 : 0;
 }

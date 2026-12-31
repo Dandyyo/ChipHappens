@@ -34,6 +34,7 @@ struct TurnShape {
   double base = 0, dir = 0; // grunnholderens akse, og retningen fra spissen inn i skjæret (rad fra Z+ mot X+)
   double kr = 0;            // innstillingsvinkelen skjæret får når vinkelen mot holderen er oppgitt (grader, 0 = ikke regnet)
   double cz = 0, cr = 0;    // fra programmert punkt til senter av neseradien
+  double tz = 0, tr = 0;    // det samme slik styringen regner ved G41/G42: fra tuppen, uansett hvor verktøyet er målt
   double gouge = 0;             // mm av konturen der platen ikke går klar
   int tool = -1;
   // holderen i samme plan: konvekse mangekanter rundt spissen (sete, skaft eller borestang)
@@ -44,7 +45,7 @@ struct TurnShape {
   double barZ = 0, barR = 0, barL = 0;      // borestang: fra-punkt på midtlinjen og lengde
 };
 // Form på dreieplaten i (z, r): spiss i origo, holder i retning beta, nedre skjærkant i vinkel beta+e0
-std::vector<std::array<double, 2>> insertPoly(const ToolDef& d, double beta, double e0, double ang, double& cz, double& cr);
+std::vector<std::array<double, 2>> insertPoly(const ToolDef& d, double beta, double e0, double ang, double& cz, double& cr, double* tz = nullptr, double* tr = nullptr);
 
 struct SolidRun {
   Solid start;

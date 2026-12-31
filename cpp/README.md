@@ -3,17 +3,14 @@
 NC-editor for Mazak Integrex (SmoothAi), DMG Mori NTX, Fanuc dreiebenk med C/Y og Mazak QuickTurn med C/Y og bakdokke.
 Skrevet i C++17 med Dear ImGui, GLFW og OpenGL 3.3. Samme kode for Windows og Linux.
 
-## Nytt i 2.13.0
+## Nytt i 2.13.1
 
-ChipHappens 2.13.0 har fått 75°-holderne DCRNR og DCKNR, den samme vinkelen innvendig, og krysningspunktet som programmert punkt på skjæret. Alt ligger under Plott > Verktøy.
+ChipHappens 2.13.1 retter krysningspunktet på dreiestål, så det ligger der linjene som tangerer hele skjæret i X og Z møtes. Det gjelder utvendig, innvendig og ved planing.
 
-- **Holder:** velg holderen fra en liste, så settes plateform, hjørne og vinkel under ett. DCRNR er 75° for utvendig lengdedreiing, DCKNR 75° for planing og A..-PCKNR 75° for innvendig dreiing.
-- **100°-hjørnet** på C-plater kan velges. DCRNR, DCKNR og PCKNR skjærer med det, ikke med hjørnet på 80°.
-- **Planing:** innstillingsvinkelen κ kan gjelde planing (målt fra matingen langs X) i stedet for lengdedreiing.
-- **Krysningspunkt:** velg om det programmerte punktet er tuppen, der tangentene til neseradien møtes i X og Z, eller punktet der de to skjærkantene ville ha møtt hverandre. Vinduet viser avstanden mellom dem.
-- **Holderkoder i kommentaren** som DCRNR, DCKNR og A25R-PCKNR gir riktig vinkel og hjørne. PCKNR og PCBNR ble før lest med 80°-hjørnet, og K-holdere som lengdedreiing.
-- **Skaftet** i koder som PCLNR 2525M12 og DCKNR 12 4B leses nå. Før ble bare «PCLNR 2525» forstått.
-- Bytter du plate fra katalogen, beholdes holderen når plateformen er den samme.
+- **Krysningspunkt:** i 2.13.0 lå punktet der de to skjærkantene ville ha møtt hverandre, og det var feil. Med CNMG 120408 på 75°-holderne ligger det riktige punktet 2,917 mm fra tuppen: i Z på DCRNR og A..-PCKNR, og i X (radius) på DCKNR.
+- **Verktøyvinduet** viser de to linjene og punktet, og avstanden fra tuppen.
+- **Platen** har nå samme radius på alle hjørnene når størrelsen er kjent. Før var bare nesen rund.
+- Valget gjelder dreiestål. På gjengestål er det tatt bort.
 
 ## Prøvd
 
@@ -27,6 +24,18 @@ Linux-versjonen er startet og prøvd. Windows-versjonen er prøvd i Wine på Lin
 - Fresehode og revolver er ikke med i kollisjonskontrollen.
 - Skjæredataene i kalkulatoren er typiske verdier, ikke anbefalinger fra verktøyleverandøren.
 - Står ikke antall skjær i kommentaren, blir det anslått. Da er sponlykkelsen også et anslag.
+
+## Nytt i 2.13.0
+
+ChipHappens 2.13.0 har fått 75°-holderne DCRNR og DCKNR, den samme vinkelen innvendig, og krysningspunktet som programmert punkt på skjæret. Alt ligger under Plott > Verktøy.
+
+- **Holder:** velg holderen fra en liste, så settes plateform, hjørne og vinkel under ett. DCRNR er 75° for utvendig lengdedreiing, DCKNR 75° for planing og A..-PCKNR 75° for innvendig dreiing.
+- **100°-hjørnet** på C-plater kan velges. DCRNR, DCKNR og PCKNR skjærer med det, ikke med hjørnet på 80°.
+- **Planing:** innstillingsvinkelen κ kan gjelde planing (målt fra matingen langs X) i stedet for lengdedreiing.
+- **Krysningspunkt:** velg om det programmerte punktet er tuppen, der tangentene til neseradien møtes i X og Z, eller krysningspunktet (rettet i 2.13.1). Vinduet viser avstanden mellom dem.
+- **Holderkoder i kommentaren** som DCRNR, DCKNR og A25R-PCKNR gir riktig vinkel og hjørne. PCKNR og PCBNR ble før lest med 80°-hjørnet, og K-holdere som lengdedreiing.
+- **Skaftet** i koder som PCLNR 2525M12 og DCKNR 12 4B leses nå. Før ble bare «PCLNR 2525» forstått.
+- Bytter du plate fra katalogen, beholdes holderen når plateformen er den samme.
 
 ## Nytt i 2.12.0
 
