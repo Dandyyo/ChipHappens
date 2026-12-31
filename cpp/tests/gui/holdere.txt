@@ -1,0 +1,53 @@
+open tests/gui/holdere.eia
+ro
+stock 100 80 0
+matsim 1
+ro
+toolwin DCRNR
+sumis CNMG 120408  R0.8  100°  κ75°
+dirgis 90 55
+pos 10
+view ZX
+ro
+shot @UT@/dcrnr.png
+toolwin DCKNR
+sumis CNMG 120408  R0.8  100°  κ75° plan
+dirgis 90 35
+pos 18
+ro
+shot @UT@/dcknr.png
+toolref 3
+ro
+sumis CNMG 120408  R0.8  100°  κ75° plan  krysningspunkt
+shot @UT@/krysningspunkt.png
+toolwin T3
+toolhold A..-PCKNR
+ro
+sumis CNMG 120408  R0.8  100°  κ75°
+dirgis 0 -55
+pos 27
+view 3D
+ro
+shot @UT@/pcknr.png
+toolwin T4
+toolhold DCRNR
+ro
+sumis CNMG 120408  R0.8  100°  κ75°
+toolang 35
+ro
+sumis CNMG 120408  R0.8  100°  skjær 35°
+toolhold DCKNR
+ro
+sumis CNMG 120408  R0.8  100° plan  skjær 55°
+quit
+=== ny start
+open tests/gui/holdere.eia
+ro
+stock 100 80 0
+matsim 1
+ro
+toolwin DCKNR
+sumis CNMG 120408  R0.8  100°  κ75° plan  krysningspunkt
+toolwin T4
+sumis CNMG 120408  R0.8  100° plan  skjær 55°
+quit

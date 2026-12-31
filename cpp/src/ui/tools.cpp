@@ -49,6 +49,34 @@ double insertEdge(char s, double ic) {
   }
   return ic / std::sin(insertAngle(s) * DEG);
 }
+const std::vector<TurnHolder>& turnHolders() {
+  static const std::vector<TurnHolder> H = {
+    {"PCLNR", 95, 'C', 80, false, false}, {"DCRNR", 75, 'C', 100, false, false}, {"DCKNR", 75, 'C', 100, true, false}, {"A..-PCKNR", 75, 'C', 100, false, true},
+    {"DSRNR", 75, 'S', 90, false, false}, {"DSKNR", 75, 'S', 90, true, false}, {"PWLNR", 95, 'W', 80, false, false},
+    {"PDJNR", 93, 'D', 55, false, false}, {"A..-SDQCR", 107.5, 'D', 55, false, true}, {"SVJBR", 93, 'V', 35, false, false}, {"SVVBN", 72.5, 'V', 35, false, false}};
+  return H;
+}
+double holderAngle(const TurnHolder& h) {
+  const double lead = 180 - h.kr - h.ang / 2, c = h.face ? 90 - lead : lead;  // midtlinjen fra Z
+  return std::fabs(h.bar ? c : 90 - c);
+}
+void applyHolder(ToolDef& d, const TurnHolder& h, bool rel) {
+  if (d.shape != h.shape) { d.shape = h.shape; d.name.clear(); }
+  d.ang = h.ang; d.face = h.face;
+  if (rel) { d.sa = holderAngle(h); d.saSide = 0; d.kr = 0; } else { d.kr = h.kr; d.sa = -1; d.saSide = 0; }
+}
+int holderOf(const ToolDef& d, bool bar) {
+  if (d.kind != ToolDef::TURN) return -1;
+  int r = -1;
+  const auto& H = turnHolders();
+  for (size_t i = 0; i < H.size(); i++) {
+    const auto& h = H[i];
+    if (h.shape != d.shape || std::fabs(h.ang - d.ang) > 0.01 || h.face != d.face) continue;
+    if (d.sa >= 0 ? std::fabs(holderAngle(h) - d.sa) > 0.01 || h.bar != bar : std::fabs(h.kr - d.kr) > 0.01) continue;
+    if (r < 0 || h.bar == bar) r = (int)i;
+  }
+  return r;
+}
 bool parseInsert(const std::string& text, ToolDef& d) {
   std::string t = upper(text);
   std::smatch mm;
@@ -114,7 +142,7 @@ ToolDef toolDefFromText(const std::string& text) {
   static const std::regex reDrill("\\b(?:46\\d|86\\d)\\.\\d-(\\d{4})\\b");
   static const std::regex re880("\\b88[01]-D(\\d{4})\\b");
   static const std::regex reThr("\\bM\\s*(\\d+\\.?\\d*)\\s*(?:X\\s*(\\d+\\.?\\d*))?");
-  static const std::regex reHold("\\b[CDMPSTW]([CDVWTSREK])([ABDEFGHJKLNPQSUVXY])([NBCPDEFG])[LRN]\\b");
+  static const std::regex reHold("\\b[CDMPSTW]([CDVWTSREK])([ABDEFGHJKLNPQRSUVXY])([NBCPDEFG])[LRN]\\b");
   std::smatch mm;
   bool millWord = has(t, "MILL") || has(t, "FRES");
   bool tap = std::regex_search(t, reTap);
@@ -150,17 +178,23 @@ ToolDef toolDefFromText(const std::string& text) {
   }
   // holderkode, f.eks. PDJNL 2525: plateform og innstillingsvinkel
   if ((g.kind == ToolDef::TURN || g.kind == ToolDef::UNKNOWN) && std::regex_search(t, mm, reHold)) {
-    static const std::map<char, double> KR = {{'A', 91}, {'B', 75}, {'D', 45}, {'E', 60}, {'F', 91}, {'G', 91}, {'H', 107.5}, {'J', 93}, {'K', 75}, {'L', 95}, {'N', 63}, {'P', 62.5}, {'Q', 107.5}, {'S', 45}, {'U', 93}, {'V', 72.5}, {'Y', 85}};
+    static const std::map<char, double> KR = {{'A', 91}, {'B', 75}, {'D', 45}, {'E', 60}, {'F', 91}, {'G', 91}, {'H', 107.5}, {'J', 93}, {'K', 75}, {'L', 95}, {'N', 63}, {'P', 62.5}, {'Q', 107.5}, {'R', 75}, {'S', 45}, {'U', 93}, {'V', 72.5}, {'Y', 85}};
     auto k = KR.find(mm[2].str()[0]);
     if (k != KR.end()) {
       g.kr = k->second; g.kind = ToolDef::TURN;
       // skaftet: «2525» er høyde og bredde, «A25R-» er borestang Ø25
       std::smatch q;
-      static const std::regex reSq("\\b[CDMPSTW][CDVWTSREK][A-Z][A-Z][LRN]\\s?-?\\s?(\\d{2})(\\d{2})\\b"), reBar("\\b[ASEFGH](\\d{2})[A-Z]-[CDMPSTW]");
-      if (std::regex_search(t, q, reBar)) g.hd = num(q[1]);
+      static const std::regex reSq("\\b[CDMPSTW][CDVWTSREK][A-Z][A-Z][LRN]\\s?-?\\s?(\\d{2})(\\d{2})(?!\\d)"), reBar("\\b[ASEFGH](\\d{2})[A-Z][ -][CDMPSTW][CDVWTSREK][A-Z][A-Z][LRN]"),
+        reAnsi("\\b[CDMPSTW][CDVWTSREK][A-Z][A-Z][LRN]\\s?-?\\s?(\\d{2})[ -]?\\d[A-Z]");  // «DCRNR 16 4D»: skaftet i 1/16 tomme
+      const char style = mm[2].str()[0];
+      const bool bar = std::regex_search(t, q, reBar);
+      if (bar) g.hd = num(q[1]);
       else if (std::regex_search(t, q, reSq)) g.hd = num(q[2]);
+      else if (std::regex_search(t, q, reAnsi)) g.hd = num(q[1]) * 25.4 / 16;
       if (g.hd < 6 || g.hd > 80) g.hd = 0;
       if (!g.shape) { g.shape = mm[1].str()[0]; g.ang = insertAngle(g.shape); g.name = mm[0].str(); if (g.R <= 0) g.R = 0.8; ins = true; }
+      g.face = style == 'K' && !bar;                                          // K er planing på skaft, men lengdedreiing på borestang
+      if (g.shape == 'C' && (style == 'B' || style == 'K' || style == 'R')) g.ang = 100;  // 75°: det stumpe hjørnet skjærer
     }
   }
   if (g.round()) {
@@ -279,6 +313,7 @@ static std::string sizeText(const ToolDef& d) {
       s = d.name.empty() ? (d.shape ? std::string(1, d.shape) + tr("-plate") : tr("Plate")) : d.name;
       s += "  R" + fmt(d.R, 2) + "  " + fmt(d.ang, 1) + "°";
       if (d.kr > 0) s += "  κ" + fmt(d.kr, 1) + "°";
+      if (d.face && (d.kr > 0 || d.sa >= 0)) s += std::string(" ") + tr("plan");
       return s;
     case ToolDef::GROOVE: return (d.w > 0 ? "B" + fmt(d.w, 2) : std::string(tr("Bredde fra banen"))) + "  R" + fmt(d.R, 2);
     case ToolDef::THREAD: return fmt(d.ang, 0) + "°";
@@ -296,6 +331,7 @@ static std::string sizeText(const ToolDef& d) {
 std::string toolSummary(const ToolDef& d) {
   std::string s = sizeText(d);
   if (d.turning() && d.sa >= 0) s += (s.empty() ? "" : "  ") + std::string(tr("skjær ")) + fmt(d.sa, 1) + "°";
+  if (d.ref == ToolDef::CROSS && d.turning() && d.kind != ToolDef::GROOVE && d.shape != 'R') s += std::string("  ") + tr("krysningspunkt");
   return s;
 }
 
@@ -499,6 +535,7 @@ nlohmann::json toolToJson(const ToolDef& d) {
   auto opt = [&](const char* k, double v) { if (v != 0) j[k] = v; };
   opt("w", d.w); opt("ic", d.ic); opt("kr", d.kr); opt("cr", d.cr); opt("lc", d.lc); opt("tip", d.tip); opt("neck", d.neck); opt("dr", d.dr); opt("hd", d.hd); opt("out", d.out);
   if (d.ref) j["ref"] = d.ref;
+  if (d.face) j["face"] = 1;
   if (d.sa >= 0) { j["sa"] = d.sa; if (d.saSide) j["saSide"] = d.saSide; }  // 0 er en gyldig vinkel
   if (d.comp) j["comp"] = d.comp;
   if (d.rot) j["rot"] = d.rot;
@@ -515,7 +552,9 @@ bool toolFromJson(const nlohmann::json& j, ToolDef& d) {
   if (d.kind < 0) return false;
   d.R = n("R", 0, 500, 0.4); d.ang = n("ang", 1, 180, 80); d.w = n("w", 0, 200, 0); d.ic = n("ic", 0, 100, 0); d.kr = n("kr", 0, 180, 0);
   d.cr = n("cr", 0, 200, 0); d.lc = n("lc", 0, 1000, 0); d.tip = n("tip", 0, 500, 0); d.neck = n("neck", 0, 500, 0); d.dr = n("dr", 0, 500, 0); d.hd = n("hd", 0, 500, 0); d.out = n("out", 0, 2000, 0);
-  d.ref = (int)n("ref", 0, 2, 0); d.comp = (int)n("comp", 0, 2, 0);
+  d.ref = (int)n("ref", 0, 3, 0); if (d.kind == ToolDef::GROOVE ? d.ref > 2 : d.ref != ToolDef::CROSS) d.ref = 0;
+  d.face = d.kind == ToolDef::TURN && n("face", 0, 1, 0) > 0.5;
+  d.comp = (int)n("comp", 0, 2, 0);
   d.sa = n("sa", 0, 180, -1); d.saSide = d.sa >= 0 ? (int)n("saSide", 0, 2, 0) : 0;
   d.z = (int)n("z", 0, 200, 0);
   d.rot = (int)n("rot", 0, 4, 0); if (d.rot != 3 && d.rot != 4) d.rot = 0;

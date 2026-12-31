@@ -60,6 +60,7 @@ Kjør bare testen det gjelder underveis, og `alt` til slutt.
 - `src/ui/solid.*` – program til former som tas bort (`Runner`), dreieplatens stilling, holdere, treff, `guessStock`, `fitGroove`.
 - `src/ui/tools.*` – verktøy fra kommentarer, katalog, profiler og kropp. `refineTool` leser hele kommentarblokken.
 - Skjæret mot holderen: `ToolDef::sa` (0–180, -1 = fra banen) og `saSide`, regnet i `makeTurnShape` fra holderaksen `TurnShape::base` til `dir`. `turnOps` deler operasjonen når B endres. `skjaervinkel.cpp` prøver det.
+- Dreieholdere: tabellen `turnHolders()` i `tools.cpp` (κ, plateform, hjørne, planing, borestang). C-plater skjærer med 100°-hjørnet på 75°-holdere (`ToolDef::ang` = 100). `ToolDef::face`: κ måles fra X-matingen. `ref = CROSS`: programmert i krysningspunktet mellom skjærkantene i stedet for tuppen, regnet i `insertPoly`. `holdere.cpp` prøver det.
 - `src/ui/cutsim.*` – G41/G42. `model.*` – CAD-modell, avvik og tilpasning. `toolmesh.*` – 3D-verktøy. `plot.*` – OpenGL.
 - `src/engine/xform.*` – endring av kode (flytt, speil, roter, skaler, R til I/J/K, G90/G91). Nye regler i motoren som JS-versjonen ikke har, står bak `!opt.legacyTime`.
 - `src/ui/checks.*` – spindelretning mot verktøy. `calc.h` – formlene i kalkulatoren. `measure.*` – måling og flate til linje.

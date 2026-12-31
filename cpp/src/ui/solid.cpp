@@ -211,13 +211,14 @@ TurnShape makeTurnShape(const ToolDef& d, const Machine& m, const std::vector<in
     const double p = normA(base + d.sa * DEG), n = normA(base - d.sa * DEG);
     auto cost = [&](double t) { return (d.shape == 'R' ? 0 : gouge(t / DEG)) + 0.01 * std::fabs(normA(t - beta)) / DEG; };
     const double t = d.saSide == 1 ? p : d.saSide == 2 ? n : cost(p) <= cost(n) ? p : n;
-    if (d.shape != 'R') { sh.gouge = gouge(t / DEG); sh.kr = 180 - std::atan2(std::fabs(std::sin(t)), std::fabs(std::cos(t))) / DEG - half; }
+    if (d.shape != 'R') { sh.gouge = gouge(t / DEG); const double c = std::atan2(std::fabs(std::sin(t)), std::fabs(std::cos(t))) / DEG; sh.kr = (d.face ? 90 + c : 180 - c) - half; }
     beta = sh.beta = t;
     e0 = -a / 2;
   } else if (d.kr > 0 && d.shape != 'R') {
     // innstillingsvinkelen måles fra materetningen mot spindelen; skjærkanten ligger da i 180° - κ
     double sz = bz >= 0 ? 1 : -1, srr = br >= 0 ? 1 : -1;
     double lead = PI - d.kr * DEG, back = lead - ang;
+    if (d.face) { lead = PI / 2 - lead; back = PI / 2 - back; }  // planing: det samme, målt fra matingen mot senter
     auto mir = [&](double t) { return std::atan2(srr * std::sin(t), sz * std::cos(t)); };
     double t0 = normA(mir(lead) - beta), t1 = normA(mir(back) - beta);
     if (normA(t1 - t0) < 0) std::swap(t0, t1);
@@ -898,6 +899,8 @@ std::vector<std::array<double, 2>> insertPoly(const ToolDef& d, double beta, dou
   const double lim = 0.2;
   double sz = cb > lim ? 1 : cb < -lim ? -1 : 0, srr = sb > lim ? 1 : sb < -lim ? -1 : 0;
   cz = sz * rn; cr = srr * rn;
+  // programmert i krysningspunktet: skjærkantene, forlenget forbi neseradien, møtes i origo
+  if (d.ref == ToolDef::CROSS && d.shape != 'R') { const double q = rn / std::sin(std::max(0.05, a / 2)); cz = cb * q; cr = sb * q; }
   std::vector<P2> pts;
   if (d.shape == 'R') { circle(pts, cz, cr, rn, 32); return hull(pts); }
   circle(pts, cz, cr, rn);

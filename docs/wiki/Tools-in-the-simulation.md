@@ -39,6 +39,37 @@ Dimensions that are not given are estimated. A collision with estimated dimensio
 
 Check **Width** and **Programmed point**, that is, which corner the zero point is set to. The program tries to find them from the rest of the machining. If you have a CAD model, you can also use **Find grooving tool dimensions from the model**.
 
+## Turning holder
+
+Choose the holder under **Holder** to set the insert shape, corner and angle in one go. You can also enter the values yourself in **Lead angle κ**, **κ applies to** and **Corner**.
+
+| Holder | Angle | Used for | Corner |
+|---|---|---|---|
+| PCLNR, PWLNR | 95° | Longitudinal turning and facing | 80° |
+| DCRNR | 75° | External longitudinal turning | 100° |
+| DCKNR | 75° | Facing | 100° |
+| A..-PCKNR (boring bar) | 75° | Internal longitudinal turning | 100° |
+| DSRNR, DSKNR | 75° | Longitudinal turning and facing | 90° |
+| PDJNR, SVJBR | 93° | Profiling | 55°, 35° |
+| SVVBN | 72.5° | Neutral | 35° |
+| A..-SDQCR (boring bar) | 107.5° | Internal | 55° |
+
+- A CNMG insert has two 80° corners and two 100° corners. The 75° holders cut with the **100° corner**.
+- **κ applies to** says whether the angle is measured from the feed along Z (**Longitudinal turning**) or along X (**Facing**).
+- If the holder is tilted with the B axis, **Insert angle to holder** is set instead of κ, so the angle follows the holder.
+- A 75° holder does not produce a 90° shoulder. The program warns when the insert does not clear the contour.
+
+## Programmed point on turning tools
+
+**Programmed point** says where on the insert the tool is measured. It is there for turning and threading tools.
+
+| Choice | Meaning |
+|---|---|
+| Tip | Where the tangents to the nose radius along X and Z meet. This is what you get when the insert is touched off in X and Z. |
+| Intersection point | Where the two cutting edges would have met without a nose radius |
+
+The line below shows how far the intersection point is from the tip. With R0.8 on a DCRNR it is 0.055 mm in X (radius) and 0.201 mm in Z. Choose the one used when the tool was measured, otherwise the dimensions in the simulation are off by that distance.
+
 ## Insert angle to holder
 
 With the holder at B45, the insert is often turned in the holder so that it still stands square to the part. Enter the angle between the base holder (the tool axis) and the insert in **Insert angle to holder**. The field is there for grooving, threading and turning tools.
@@ -49,7 +80,7 @@ With the holder at B45, the insert is often turned in the holder so that it stil
 | 45 | The insert is turned 45°, and stands square to the part with B45 |
 | 90 | The insert is across the holder |
 
-- For **turning tools** the angle is that of the centre line of the insert: 0 for a neutral holder, 45 for PCLNR. It replaces the lead angle κ, which applies when the holder is not tilted.
+- For **turning tools** the angle is that of the centre line of the insert: 0 for a neutral holder, 45 for PCLNR, 35 for DCRNR and 55 for DCKNR. It replaces the lead angle κ, which applies when the holder is not tilted.
 - **The insert is turned** picks the side. **Automatic** takes the side that fits the toolpath. Choose yourself if the insert ends up on the wrong side.
 - The line below shows the angle of the holder and the insert, measured from Z. The angle follows the holder, so the same tool stays correct when B changes.
 - **Empty field:** the angle is found from the toolpath. That is an estimate, so check it against the tool in the machine.
@@ -66,6 +97,8 @@ English and Norwegian words both work, in either language.
 |---|---|
 | `CNMG 120408` | Turning tool, 80°, nose radius 0.8 |
 | `PCLNR 2525M12` | Holder with 95° angle and 25 mm shank |
+| `DCRNR 2525M12` | 75° holder for longitudinal turning, 100° corner |
+| `DCKNR 2525M12` | 75° holder for facing, 100° corner |
 | `A25R-SCLCR 09` | Boring bar Ø25 |
 | `MGMN 300` | Grooving tool, width 3 |
 | `D16 R1` or `END MILL D16 R1` | End mill Ø16 with corner radius 1 |
