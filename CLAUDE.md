@@ -4,27 +4,45 @@ Het NC Editor til og med 2.6.2. Editor og simulator for NC-programmer til Mazak 
 
 ## Arbeidsregler
 - Svar alltid på norsk. Kommentarer i koden er også på norsk. Grensesnittet er på norsk og engelsk: norsk står i koden, engelsk i `cpp/data/en.json`. `README.md` er på engelsk, `cpp/README.md` og utgivelsesteksten på norsk, og wikien på begge språk (bestemt av Daniel 29.12.2026).
-- Feilsøk hele programmet og prosjektet før hver bygging, ikke bare det som er endret: `tests/kjor.sh alt`.
+- Feilsøk hele programmet og prosjektet før hver bygging, ikke bare det som er endret: `tests/kjor.sh alt`. Runner kjører det før hver utgivelse. Underveis holder det med `tests/kjor.sh` og testene endringen gjelder.
 - Brukerens egne NC-programmer og modeller skal aldri inn i git eller i kildekodepakker. De ligger i `testdata/privat/`, som git ignorerer.
 - Bruk verktøyinformasjonen i programkommentarene. Mål brukeren har satt, går foran.
 - Ta bare ideer fra GPL-prosjekter (CAMotics, BlenderCAM). All kode skrives selv.
-- Ny versjon: skriv nummeret i `cpp/VERSJON` («Om» og Windows-manifestet følger den) og «## Nytt i X.Y.Z» i `cpp/README.md` (én setning som ingress, så punktene). Se over «Prøvd» og «Vær oppmerksom på». Kjør `tests/kjor.sh alt`, lagre i git, og så `./build-release.sh`. Den lager pakkene, samlepakken og `ut/utgivelsestekst.md` med SHA-256. Minn brukeren på revisjonsdokumentet («ChipHappens – revisjonshistorikk»).
-- Når en ny versjon er ferdig og alle testene er bestått, legges den ut på GitHub uten å spørre (bestemt av Daniel 29.12.2026): flett pull requesten for versjonen inn i `main`, og lag utgivelsen `vX.Y.Z` fra `main` med pakkene, norsk tekst og SHA-256 som i tidligere utgivelser. Repoet er offentlig, så se etter private filer og navn først. Si fra i tråden når den er ute.
-- Skyøkter får ikke lage utgivelser eller skrive til wikien (HTTP 403). Flett pull requesten, legg pakkene i `~/nc-editor/ut` på maskinen til Daniel, og lag utgivelsen (utkast, kontroll av SHA-256, publisering) og kjør `docs/wiki/publiser.sh` derfra med en fjernøkt. Slik er alle utgivelsene fra 2.7.0 lagt ut.
+- Utgivelser går gjennom prosjektet «ChipHappens Runner» (bestemt av Daniel 31.12.2026). Se «Ny versjon» under. Runner trenger ikke godkjenning fra Daniel for å oppdatere og legge ut. Repoet er offentlig, så se etter private filer og navn før du pusher.
 - Si fra når noe er anslått eller ikke prøvd. Se på bilder av simuleringen før du sier at den er riktig, og finn årsaken når noe ser rart ut.
+
+## Ny versjon
+Arbeidet er delt i to. **Er du i prosjektet «ChipHappens Runner»: følg bare `runner/LES-MEG.md`.** Resten av denne filen gjelder prosjektet «ChipHappens».
+
+«ChipHappens» gjør klart alt som krever at man forstår endringen, på én gren:
+1. Kode og nye tester. Kjør `tests/kjor.sh` og testene endringen gjelder.
+2. Nummeret i `cpp/VERSJON` («Om» og Windows-manifestet følger den).
+3. «## Nytt i X.Y.Z» i `cpp/README.md` (én setning som ingress, så punktene). Se over «Prøvd» og «Vær oppmerksom på». Dette blir utgivelsesteksten.
+4. `docs/revisjon/X.Y.Z.md`, teksten til revisjonsdokumentet: første linje til oversikten, så ingressen, så punktene. `{tester}` byttes med antall tester som besto. Se `docs/revisjon/2.13.2.md`.
+5. `docs/wiki/` på begge språk og `README.md` når funksjoner er nye eller endret.
+6. Flett inn det nyeste fra `main`, push, og lag en pull request til `main`. Ikke flett den selv, og ikke lag pakker eller utgivelse.
+7. Overlever til Runner: tråden melder til koordinatoren, som sender videre, i denne formen:
+   > Klar for Runner. Gren: `GREN`. Versjon: X.Y.Z. Pull request: NR. Kjør på maskinen til Daniel, i `/home/daniel/nc-editor`: `runner/gi-ut.sh ny X.Y.Z GREN`. Følg `runner/LES-MEG.md`.
+
+   Uten nytt versjonsnummer (for eksempel bare wiki eller skript): `runner/gi-ut.sh endring GREN`.
+8. Melder Runner `STOPPET`, rettes feilen her på samme gren, og den samme overleveringen sendes på nytt. Melder den `FERDIG`, si fra til Daniel at versjonen er ute.
+
+Runner kjører hele testsettet, bygger, fletter, lager utgivelsen `vX.Y.Z`, legger ut wikien, fører inn i revisjonsdokumentet og oppdaterer `/home/daniel/nc-editor`. Skyøkter får ikke lage utgivelser eller skrive til wikien (HTTP 403), så alt dette går fra maskinen til Daniel.
 
 ## Mapper
 - `cpp/` – programmet (C++17, Dear ImGui, GLFW, OpenGL 3.3). Alt arbeid skjer her.
 - `app/`, `test/` – JavaScript-versjonen 1.5.3. `app/engine.js` er fasit for motoren; ikke endre den.
 - `desktop/` – gammelt Electron-skall, ikke i bruk.
-- `docs/wiki/` – kilden til wikien på GitHub, én side per funksjon på hvert språk (`Måling.md` og `Measuring.md`, `Home.md` er den engelske forsiden og `Forsiden.md` den norske). Begge språkene endres samtidig. Endres her, ikke på nettsiden, og legges ut med `docs/wiki/publiser.sh` etter fletting til `main`.
+- `runner/` – skriptet som tester, bygger og legger ut (`gi-ut.sh`), og reglene for Runner. Etter endring: `runner/prov-skriptet.sh`, og så `runner/gi-ut.sh prov X.Y.Z GREN` på maskinen til Daniel.
+- `docs/revisjon/` – teksten til revisjonsdokumentet, én fil per versjon fra 2.13.2. Selve dokumentet ligger i `dokumentasjon/` på maskinen til Daniel, utenfor git.
+- `docs/wiki/` – kilden til wikien på GitHub, én side per funksjon på hvert språk (`Måling.md` og `Measuring.md`, `Home.md` er den engelske forsiden og `Forsiden.md` den norske). Begge språkene endres samtidig. Endres her, ikke på nettsiden, og legges ut av Runner med `docs/wiki/publiser.sh` etter fletting til `main`.
 - `testdata/privat/` – `integrex-test.eia` og `Test.STEP` (eller `Test.stl`). Mangler de, hopper testene over dem.
 
 ## Kommandoer (kjøres i `cpp/`)
 ```
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release && ninja -C build
 tests/kjor.sh            # «rask»: motor mot JS, eksempler, håndregnede tester, STEP (under ett minutt)
-tests/kjor.sh alt        # alt, før hver bygging av ny versjon (rundt 10 min på fire kjerner)
+tests/kjor.sh alt        # alt. Runner kjører den før hver utgivelse (rundt 10 min på fire kjerner)
 tests/kjor.sh kjoks gui-okt   # bare tester med dette i navnet. --feilet: bare de som feilet sist. --liste: alle
 tests/kjor.sh privat     # testprogrammet mot CAD-modellen
 tests/kjor.sh fuzz       # ASan/UBSan; N=36 gir flere tilfeller
@@ -38,7 +56,7 @@ Kjør `cmake .` på nytt i byggemappen når det kommer nye filer (GLOB). Etter e
 Skriptet GUI: `build/chiphappens --test skript.txt`. Kommandoene står i `src/ui/main.cpp` (`open`, `guess`, `matsim 1`, `pos N`, `yaw a b`, `zoom k`, `plotshot fil`, `shot fil`, `wait bilder` …). `ro` venter til alt arbeid i bakgrunnen er ferdig; bruk den før et bilde eller en kontroll. `wait` teller bare bilder. `=== ny start` i en fil i `tests/gui` starter programmet på nytt med samme innstillinger.
 
 ## Oppskrifter
-Kjør bare testen det gjelder underveis, og `alt` til slutt.
+Kjør bare testen det gjelder underveis. Runner kjører `alt` til slutt.
 - **Ny maskin:** én oppføring i `table()` i `src/engine/machines.cpp` (feltene er forklart i `machines.h`), en regel i `detect()` i `index.cpp`, et eksempel under `samples` og en gruppe med maskinens `ref` i overskriften under `ref` i `data/data.json`, så `python3 tools/embed.py`. Menyer, tidsmodell, kontroller, oppslag og snutter følger tabellen. `tests/kjor.sh maskiner` sier hva som mangler. Skill aldri maskiner med `ctl == "…"` i koden: legg til en egenskap i `MachineDef`.
 - **Ny M-kode som gjelder en maskin** (spindel, C-akse, ventekode): tabellen i `machines.cpp`.
 - **Ny G-kode:** `gcodes()` i `machine.cpp` (kodene er ganget med 10: G43.4 = 434), kontroll i `analyze.cpp`, forklaring i `data/data.json`. Regler JavaScript-versjonen ikke har, står bak `!opt.legacyTime`. Prøv i `tests/verktoy/nytt.cpp`.
@@ -88,6 +106,7 @@ Kjør bare testen det gjelder underveis, og `alt` til slutt.
 - `Step.dt` er i minutter.
 - Bruk `SimResult::gen` eller en teller i nøkler for mellomlagring, aldri en peker: en ny simulering kan få samme adresse som den gamle.
 - Spør aldri disken i tegningen av et vindu. En nettverksmappe som er borte, kan bruke et halvt minutt. Se `diskStat` i `app_ribbon.cpp`.
+- `xvfb-run -a` kan gi to samtidige tester samme skjerm, og da feiler de uten grunn. `kjor.py` gir derfor hver sitt nummer å lete fra.
 - Wine stopper ved start med enkelte miljøvariabler satt. `tests/kjor.py` starter det derfor med tomt miljø (`env -i`).
 - Zig slår av grensesjekkene i libc++ på to steder (`_LIBCPP_HARDENING_MODE` og `_LIBCPP_ASSERTION_SEMANTIC_DEFAULT`); begge må settes. `nccli --grensetest` skal krasje, og byggeskriptene kontrollerer det.
 

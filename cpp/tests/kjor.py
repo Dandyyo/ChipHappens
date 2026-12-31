@@ -13,7 +13,7 @@ N=36 gir flere tilfeller i fuzz. JOBB=2 begrenser antall samtidige tester. Logge
 Ny test uten vindu: legg navn.cpp i tests/verktoy og en linje i «enkle» under. Programmet skal gi kode 0 når alt er
 riktig og skrive en kort oppsummering på siste linje. Ny test av vinduet: legg navn.txt i tests/gui.
 """
-import json, os, re, shutil, subprocess, sys, time
+import itertools, json, os, re, shutil, subprocess, sys, time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
 os.chdir(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
@@ -23,6 +23,7 @@ EIA = f'{PRIV}/integrex-test.eia'
 CAD = next((f'{PRIV}/{n}' for n in ('Test.STEP', 'Test.stl') if os.path.exists(f'{PRIV}/{n}')), None)
 N = os.environ.get('N', '12')
 CPU = os.cpu_count() or 2
+SKJERM = itertools.count(100, 5)  # hvert vindu leter fra sitt eget nummer. Ellers kan to tester få samme skjerm av «xvfb-run -a»
 GUI_OK = all(shutil.which(x) for x in ('xvfb-run', 'xauth'))
 WINE = next((x for x in ('/usr/lib/wine/wine64', shutil.which('wine64') or '', shutil.which('wine') or '') if x and os.path.exists(x)), None)
 WIN_OK = GUI_OK and WINE and shutil.which('x86_64-w64-mingw32-g++-posix')
@@ -148,7 +149,7 @@ def gui(skript, win=False):
         # «=== ny start» deler skriptet i flere kjøringer av programmet med samme innstillinger
         for i, del_ in enumerate(s.split('=== ny start\n')):
             open(f'{d}/{i}.txt', 'w').write(del_)
-            x = ['xvfb-run', '-a', '-s', '-screen 0 1600x1000x24 +extension GLX']
+            x = ['xvfb-run', '-a', '-n', str(next(SKJERM)), '-s', '-screen 0 1600x1000x24 +extension GLX']
             if win:  # rent miljø: Wine stopper ved start med enkelte variabler satt
                 x = ['env', '-i', 'PATH=/usr/bin:/bin', f'HOME={d}', f'WINEPREFIX={d}/wine', 'USER=test', 'LANG=C.UTF-8', 'WINEDEBUG=-all', 'WINEDLLOVERRIDES=mscoree,mshtml='] + x + [WINE, 'build-win/chiphappens.exe']
             else: x += ['build-san/chiphappens']
