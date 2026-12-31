@@ -39,6 +39,37 @@ Mål som ikke er oppgitt, anslås. Et treff med anslåtte mål gir bare en merkn
 
 Kontroller **Bredde** og **Programmert punkt**, altså hvilket hjørne nullpunktet er satt til. Programmet prøver å finne dem ut fra resten av bearbeidingen. Har du en CAD-modell, kan du også bruke **Finn mål på stikkstål fra modellen**.
 
+## Dreieholder
+
+Velg holderen under **Holder**, så settes plateform, hjørne og vinkel under ett. Du kan også skrive tallene selv i **Innstillingsvinkel κ**, **κ gjelder** og **Hjørne**.
+
+| Holder | Vinkel | Brukes til | Hjørne |
+|---|---|---|---|
+| PCLNR, PWLNR | 95° | Lengdedreiing og planing | 80° |
+| DCRNR | 75° | Utvendig lengdedreiing | 100° |
+| DCKNR | 75° | Planing | 100° |
+| A..-PCKNR (borestang) | 75° | Innvendig lengdedreiing | 100° |
+| DSRNR, DSKNR | 75° | Lengdedreiing og planing | 90° |
+| PDJNR, SVJBR | 93° | Kopidreiing | 55°, 35° |
+| SVVBN | 72,5° | Nøytral | 35° |
+| A..-SDQCR (borestang) | 107,5° | Innvendig | 55° |
+
+- En CNMG-plate har to hjørner på 80° og to på 100°. 75°-holderne skjærer med **100°-hjørnet**.
+- **κ gjelder** sier om vinkelen måles fra matingen langs Z (**Lengdedreiing**) eller langs X (**Planing**).
+- Står holderen på skrå med B-aksen, settes **Skjærvinkel mot holder** i stedet for κ, så vinkelen følger holderen.
+- En 75°-holder lager ikke en skulder på 90°. Programmet varsler når platen ikke går klar av konturen.
+
+## Programmert punkt på dreiestål
+
+**Programmert punkt** sier hvor på skjæret verktøyet er målt. Valget finnes for dreiestål og gjengestål.
+
+| Valg | Betydning |
+|---|---|
+| Tupp | Der tangentene til neseradien langs X og Z møtes. Slik blir det når du taster skjæret i X og Z. |
+| Krysningspunkt | Der de to skjærkantene ville ha møtt hverandre uten neseradius |
+
+Linjen under viser hvor langt krysningspunktet ligger fra tuppen. Med R0,8 på en DCRNR er det 0,055 mm i X (radius) og 0,201 mm i Z. Velg det som er brukt når verktøyet ble målt, ellers blir målene i simuleringen feil med den avstanden.
+
 ## Skjærvinkel mot holder
 
 Står holderen på B45, er skjæret ofte vridd i holderen så det likevel står rett på emnet. Skriv vinkelen mellom grunnholderen (verktøyaksen) og skjæret i **Skjærvinkel mot holder**. Feltet finnes for stikkstål, gjengestål og dreiestål.
@@ -49,7 +80,7 @@ Står holderen på B45, er skjæret ofte vridd i holderen så det likevel står 
 | 45 | Skjæret er vridd 45°, og står rett på emnet med B45 |
 | 90 | Skjæret står på tvers av holderen |
 
-- På **dreiestål** gjelder vinkelen midtlinjen på platen: 0 for en nøytral holder, 45 for PCLNR. Den erstatter innstillingsvinkelen κ, som gjelder når holderen står rett.
+- På **dreiestål** gjelder vinkelen midtlinjen på platen: 0 for en nøytral holder, 45 for PCLNR, 35 for DCRNR og 55 for DCKNR. Den erstatter innstillingsvinkelen κ, som gjelder når holderen står rett.
 - **Skjæret er vridd** velger side. **Automatisk** tar den siden som passer med banen. Velg selv hvis skjæret havner på feil side.
 - Linjen under viser hvilken vinkel holderen og skjæret får, målt fra Z. Vinkelen følger holderen, så samme verktøy blir riktig også når B endres.
 - **Tomt felt:** vinkelen finnes fra banen. Det er et anslag, så kontroller den mot verktøyet i maskinen.
@@ -66,6 +97,8 @@ Norske og engelske ord virker, uansett språk.
 |---|---|
 | `CNMG 120408` | Dreiestål, 80°, neseradius 0,8 |
 | `PCLNR 2525M12` | Holder med vinkel 95° og 25 mm skaft |
+| `DCRNR 2525M12` | Holder 75° for lengdedreiing, 100°-hjørnet |
+| `DCKNR 2525M12` | Holder 75° for planing, 100°-hjørnet |
 | `A25R-SCLCR 09` | Borestang Ø25 |
 | `MGMN 300` | Stikkstål, bredde 3 |
 | `D16 R1` eller `PINNEFRES D16 R1` | Pinnefres Ø16 med hjørneradius 1 |

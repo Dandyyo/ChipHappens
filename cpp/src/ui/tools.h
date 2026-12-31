@@ -20,7 +20,11 @@ struct ToolDef {
   char shape = 0;      // ISO-form: C D V W T S R E K (0 = ukjent)
   double ic = 0;       // innskrevet sirkel (0 = ukjent størrelse)
   double kr = 0;       // innstillingsvinkel (0 = finnes fra banen); også planfres
-  int ref = 0;         // stikk, programmert punkt: 0 midt, 1 venstre/ytre, 2 høyre/indre hjørne
+  bool face = false;   // κ gjelder planing (målt fra X-matingen, DCKNR) i stedet for lengdedreiing
+  // programmert punkt. Stikk: 0 midt, 1 venstre/ytre, 2 høyre/indre hjørne. Dreiing og gjenge: 0 tuppen (tangentene i X og Z),
+  // CROSS krysningspunktet, der de to skjærkantene ville ha møtt hverandre uten neseradius
+  enum { CROSS = 3 };
+  int ref = 0;
   int inferred = 0;    // funnet fra programmet (inferGrooves): 1 hjørnet, 2 hjørnet og bredden
   // Skjæret mot grunnholderen: vinkelen mellom holderaksen og retningen fra spissen inn i skjæret (platens midtlinje på
   // dreiestål). Følger holderen, så samme verktøy blir riktig ved alle B-vinkler. -1: finnes fra banen.
@@ -53,6 +57,15 @@ std::string toolSummary(const ToolDef& d);
 // Skjærlengde på en dreieplate ut fra form og innskrevet sirkel
 double insertEdge(char shape, double ic);
 double insertAngle(char shape);
+// Vanlige dreieholdere: innstillingsvinkel, plate og hvilket hjørne av den som skjærer (75°-holdere bruker 100°-hjørnet på C-plater)
+struct TurnHolder { const char* code; double kr; char shape; double ang; bool face, bar; };
+const std::vector<TurnHolder>& turnHolders();
+// Platens midtlinje mot holderaksen når holderen står rett (PCLNR 45, DCRNR 35, DCKNR 55, borestang PCKNR 55)
+double holderAngle(const TurnHolder& h);
+// rel: sett vinkelen mot holderaksen (B-akse på skrå), ellers innstillingsvinkelen
+void applyHolder(ToolDef& d, const TurnHolder& h, bool rel);
+// Holderen verktøyet er satt opp med (-1 = ingen i listen). bar: skaftet er en borestang
+int holderOf(const ToolDef& d, bool bar);
 // ISO-kode som "CNMG 120408", "DCMT 11T304" eller "CNMG 432"
 bool parseInsert(const std::string& text, ToolDef& d);
 

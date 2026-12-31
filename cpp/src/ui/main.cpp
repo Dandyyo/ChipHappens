@@ -365,6 +365,19 @@ void App::runTest() {
     else if (cmd == "toolset") { ToolDef d = toolDefFromText(arg); d.src = 2; O.tools[toolSel] = d; toolsRev++; cutUpdate(); }
     // toolang VINKEL [SIDE]: skjæret mot holderen (-1: fra banen). dirgis HOLDER SKJÆR: vinklene fra Z i første operasjon med verktøyet
     else if (cmd == "toolang") { double a = -1; int k = 0; std::sscanf(arg.c_str(), "%lf %d", &a, &k); for (size_t i = 0; i < tdefs.size(); i++) if (toolKey(tnames[i], ttexts[i]) == toolSel) { ToolDef d = tdefs[i]; d.src = 2; d.known = true; d.sa = a; d.saSide = k; if (a >= 0) d.kr = 0; O.tools[toolSel] = d; break; } toolsRev++; cutUpdate(); }
+    // toolhold KODE: holder fra listen (som i vinduet). toolref N: programmert punkt. sumis TEKST: målene som vises i listen
+    else if (cmd == "toolhold" || cmd == "toolref") {
+      bool hit = false;
+      for (size_t i = 0; i < tdefs.size() && !hit; i++) if (toolKey(tnames[i], ttexts[i]) == toolSel) {
+        ToolDef d = tdefs[i]; d.src = 2; d.known = true;
+        if (cmd == "toolref") { d.ref = std::atoi(arg.c_str()); hit = true; }
+        else for (auto& h : turnHolders()) if (!hit && std::string(h.code).find(arg) != std::string::npos) { applyHolder(d, h, d.sa >= 0); hit = true; }
+        if (hit) O.tools[toolSel] = d;
+      }
+      if (!hit) std::fprintf(stderr, "AVVIK %s: fant ikke %s\n", cmd.c_str(), arg.c_str());
+      toolsRev++; cutUpdate();
+    }
+    else if (cmd == "sumis") { std::string s; for (size_t i = 0; i < tdefs.size(); i++) if (toolKey(tnames[i], ttexts[i]) == toolSel) s = toolSummary(tdefs[i]); std::fprintf(stderr, "%s %s\n", s == arg ? "OK" : "AVVIK", s.c_str()); }
     else if (cmd == "dirgis") {
       double b = 0, w = 0; std::sscanf(arg.c_str(), "%lf %lf", &b, &w);
       const TurnShape* q = nullptr;

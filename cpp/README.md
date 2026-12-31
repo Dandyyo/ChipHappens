@@ -3,6 +3,31 @@
 NC-editor for Mazak Integrex (SmoothAi), DMG Mori NTX, Fanuc dreiebenk med C/Y og Mazak QuickTurn med C/Y og bakdokke.
 Skrevet i C++17 med Dear ImGui, GLFW og OpenGL 3.3. Samme kode for Windows og Linux.
 
+## Nytt i 2.13.0
+
+ChipHappens 2.13.0 har fått 75°-holderne DCRNR og DCKNR, den samme vinkelen innvendig, og krysningspunktet som programmert punkt på skjæret. Alt ligger under Plott > Verktøy.
+
+- **Holder:** velg holderen fra en liste, så settes plateform, hjørne og vinkel under ett. DCRNR er 75° for utvendig lengdedreiing, DCKNR 75° for planing og A..-PCKNR 75° for innvendig dreiing.
+- **100°-hjørnet** på C-plater kan velges. DCRNR, DCKNR og PCKNR skjærer med det, ikke med hjørnet på 80°.
+- **Planing:** innstillingsvinkelen κ kan gjelde planing (målt fra matingen langs X) i stedet for lengdedreiing.
+- **Krysningspunkt:** velg om det programmerte punktet er tuppen, der tangentene til neseradien møtes i X og Z, eller punktet der de to skjærkantene ville ha møtt hverandre. Vinduet viser avstanden mellom dem.
+- **Holderkoder i kommentaren** som DCRNR, DCKNR og A25R-PCKNR gir riktig vinkel og hjørne. PCKNR og PCBNR ble før lest med 80°-hjørnet, og K-holdere som lengdedreiing.
+- **Skaftet** i koder som PCLNR 2525M12 og DCKNR 12 4B leses nå. Før ble bare «PCLNR 2525» forstått.
+- Bytter du plate fra katalogen, beholdes holderen når plateformen er den samme.
+
+## Prøvd
+
+Linux-versjonen er startet og prøvd. Windows-versjonen er prøvd i Wine på Linux, men ikke på en ekte Windows-maskin. Den er ikke signert, så Windows kan vise en advarsel første gang.
+
+## Vær oppmerksom på
+
+- Mål på kjoks og bakker, også segmentbakkene, er typiske katalogmål. Kontroller dem mot din egen maskin.
+- Skjærvinkelen som finnes fra banen, er et anslag. Kontroller den mot verktøyet i maskinen.
+- Krysningspunkt brukes bare når du velger det. Kontroller at verktøyet er målt likt i maskinen.
+- Fresehode og revolver er ikke med i kollisjonskontrollen.
+- Skjæredataene i kalkulatoren er typiske verdier, ikke anbefalinger fra verktøyleverandøren.
+- Står ikke antall skjær i kommentaren, blir det anslått. Da er sponlykkelsen også et anslag.
+
 ## Nytt i 2.12.0
 
 ChipHappens 2.12.0 lar deg bestemme vinkelen på skjæret i forhold til grunnholderen, så gjengestål, stikkstål og dreiestål står riktig også når holderen står på B45. Feltet ligger under Plott > Verktøy.
@@ -13,18 +38,6 @@ ChipHappens 2.12.0 lar deg bestemme vinkelen på skjæret i forhold til grunnhol
 - **Gjengeskjæret** ble vridd når programmet matet inn med G1 før gjengen. Nå står det rett.
 - **Samme verktøy ved flere B-vinkler** får riktig stilling for hver vinkel. Før gjaldt den første vinkelen for alle.
 - Vinkelen brukes i materialet som tas bort, 3D-verktøyet, kollisjonskontrollen, sponlykkelsen og kalkulatoren.
-
-## Prøvd
-
-Linux-versjonen er startet og prøvd. Windows-versjonen er prøvd i Wine på Linux, men ikke på en ekte Windows-maskin. Den er ikke signert, så Windows kan vise en advarsel første gang.
-
-## Vær oppmerksom på
-
-- Mål på kjoks og bakker, også segmentbakkene, er typiske katalogmål. Kontroller dem mot din egen maskin.
-- Skjærvinkelen som finnes fra banen, er et anslag. Kontroller den mot verktøyet i maskinen.
-- Fresehode og revolver er ikke med i kollisjonskontrollen.
-- Skjæredataene i kalkulatoren er typiske verdier, ikke anbefalinger fra verktøyleverandøren.
-- Står ikke antall skjær i kommentaren, blir det anslått. Da er sponlykkelsen også et anslag.
 
 ## Nytt i 2.11.0
 

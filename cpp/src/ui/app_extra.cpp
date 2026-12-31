@@ -171,6 +171,11 @@ void drawTool(ImDrawList* dl, ImVec2 a, ImVec2 b, const ToolDef& d, const TurnSh
     dl->AddConvexPolyFilled(q.data(), (int)q.size(), cut);
     dl->AddPolyline(q.data(), (int)q.size(), ln, ImDrawFlags_Closed, 1.5f * scale);
     ImVec2 o = S(0, 0);  // programmert punkt
+    if (d.ref == ToolDef::CROSS && d.kind != ToolDef::GROOVE && d.shape != 'R') {  // skjærkantene forlenget til krysningspunktet
+      const double m = std::atan2(cr, cz), h = std::max(10.0, std::min(170.0, d.ang)) * PI / 360, L = std::hypot(cz, cr) * std::cos(h);
+      for (double t : {m - h, m + h}) dl->AddLine(o, S(std::cos(t) * L, std::sin(t) * L), TH.acc, 1.5f * scale);
+      dl->AddCircle(o, 4 * scale, TH.acc, 0, 1.5f * scale);
+    }
     dl->AddLine(ImVec2(o.x - 6 * scale, o.y), ImVec2(o.x + 6 * scale, o.y), TH.acc, 1.5f * scale);
     dl->AddLine(ImVec2(o.x, o.y - 6 * scale), ImVec2(o.x, o.y + 6 * scale), TH.acc, 1.5f * scale);
     dl->AddText(ImVec2(a.x + 8 * scale, b.y - 20 * scale), TH.mut, sh ? tr("Slik den står i programmet (Z mot høyre)") : tr("Prinsippskisse"));
@@ -301,7 +306,10 @@ void App::toolWindow() {
     std::vector<std::string> ws;
     { std::string u = upper(toolFind), w; for (char c : u + " ") { if (c == ' ') { if (!w.empty()) ws.push_back(w); w.clear(); } else w += c; } }
     auto match = [&](const std::string& n) { std::string u = upper(n); for (auto& w : ws) if (u.find(w) == std::string::npos) return false; return true; };
-    auto pick = [&](const ToolDef& c) { ToolDef n = c; n.hd = d.hd; n.out = d.out; n.comp = d.comp; n.rot = d.rot; if (n.kind == ToolDef::GROOVE) n.ref = d.ref; if (n.turning() && d.turning() && n.sa < 0) { n.sa = d.sa; n.saSide = d.saSide; if (n.sa >= 0) n.kr = 0; } apply(n); ImGui::CloseCurrentPopup(); };
+    auto pick = [&](const ToolDef& c) { ToolDef n = c; n.hd = d.hd; n.out = d.out; n.comp = d.comp; n.rot = d.rot; if (n.kind == ToolDef::GROOVE) n.ref = d.ref;
+      if (n.turning() && d.turning() && n.kind != ToolDef::GROOVE && d.kind != ToolDef::GROOVE && !n.ref) n.ref = d.ref;
+      if (n.kind == ToolDef::TURN && d.kind == ToolDef::TURN && n.shape == d.shape && n.kr <= 0 && n.sa < 0) { n.ang = d.ang; n.kr = d.kr; n.face = d.face; }  // ny plate i samme holder
+      if (n.turning() && d.turning() && n.sa < 0) { n.sa = d.sa; n.saSide = d.saSide; if (n.sa >= 0) n.kr = 0; } apply(n); ImGui::CloseCurrentPopup(); };
     if (!O.myTools.empty() && ImGui::TreeNodeEx(tr("Mine verktøy"), ImGuiTreeNodeFlags_DefaultOpen)) {
       for (size_t i = 0; i < O.myTools.size(); i++) {
         if (!match("MINE " + O.myTools[i].name)) continue;
@@ -376,13 +384,41 @@ void App::toolWindow() {
         if (ImGui::Selectable(tr("Egen vinkel"), !d.shape)) { ToolDef n = d; n.shape = 0; n.name.clear(); apply(n); }
         ImGui::EndCombo();
       }
+      if (d.shape != 'R') {
+        const auto& H = turnHolders();
+        const bool bar = !shs.empty() && shs[0]->bore;
+        const int hi = holderOf(d, bar);
+        auto text = [&](const TurnHolder& h) { return std::string(h.code) + "  " + fmt(h.kr, 1) + "° " + (h.bar ? tr("innvendig") : h.face ? tr("planing") : tr("utvendig")); };
+        label(tr("Holder"), tr("Velg holderen, så settes plateform, hjørne og vinkel under ett.\nDCRNR og DCKNR er 75° og skjærer med 100°-hjørnet på CNMG-platen. K er planing på skaft og innvendig lengdedreiing på borestang."));
+        if (ImGui::BeginCombo("##hold", hi >= 0 ? text(H[(size_t)hi]).c_str() : d.kr > 0 || d.sa >= 0 ? tr("Egen vinkel") : tr("fra banen"), ImGuiComboFlags_HeightLarge)) {
+          for (int i = 0; i < (int)H.size(); i++) if (ImGui::Selectable(text(H[(size_t)i]).c_str(), i == hi)) {
+            // står holderen på skrå (B-akse), må vinkelen følge den
+            bool rel = d.sa >= 0;
+            for (auto* q : shs) if (std::fabs(std::remainder(q->base, PI / 2)) > 0.01) rel = true;
+            ToolDef n = d; applyHolder(n, H[(size_t)i], rel); apply(n);
+          }
+          ImGui::EndCombo();
+        }
+      }
       if (d.shape == 'R') field(tr("Platediameter"), "", d.ic, 1, 60, nullptr, [](ToolDef& n, double x) { if (x > 0) { n.ic = x; n.R = x / 2; } n.name.clear(); });
       else {
         field(tr("Neseradius"), "", d.R, 0.01, 30, nullptr, [](ToolDef& n, double x) { if (x > 0) n.R = x; n.name.clear(); });
         if (!d.shape) field(tr("Platevinkel"), "", d.ang, 10, 170, nullptr, [](ToolDef& n, double x) { if (x > 0) n.ang = x; });
         field(tr("Innskrevet sirkel"), tr("ukjent"), d.ic, 2, 60, tr("9.525 for plater med 09/11/16, 12.7 for 12/15/22/08. Uten verdi regnes platen som stor nok."), [](ToolDef& n, double x) { n.ic = x; n.name.clear(); });
         if (d.ic > 0 && d.shape) { ImGui::SetCursorPosX(ImGui::GetCursorPosX() + lw - ImGui::GetStyle().WindowPadding.x); ImGui::TextDisabled(tr("skjærlengde %s mm"), fmt(insertEdge(d.shape, d.ic), 1).c_str()); }
-        field(tr("Innstillingsvinkel κ"), tr("fra banen"), d.kr, 20, 160, tr("Vinkelen på holderen: 95 for PCLNR, 93 for PDJNR og SVJBR, 72.5 for SVVBN, 107.5 for SDQCR.\nTom: stillingen finnes ut fra banen. På B-akse varierer vinkelen, så bruk «Skjærvinkel mot holder» der."), [](ToolDef& n, double x) { n.kr = x; if (x > 0) n.sa = -1; });
+        field(tr("Innstillingsvinkel κ"), tr("fra banen"), d.kr, 20, 160, tr("Vinkelen på holderen: 95 for PCLNR, 75 for DCRNR og DCKNR, 93 for PDJNR og SVJBR, 72.5 for SVVBN, 107.5 for SDQCR.\nTom: stillingen finnes ut fra banen. På B-akse varierer vinkelen, så bruk «Skjærvinkel mot holder» der."), [](ToolDef& n, double x) { n.kr = x; if (x > 0) n.sa = -1; });
+        if (d.kr > 0 || d.sa >= 0) {
+          label(tr("κ gjelder"), tr("Lengdedreiing: vinkelen måles fra matingen langs Z.\nPlaning: vinkelen måles fra matingen langs X, som på DCKNR."));
+          const char* FN[] = {tr("Lengdedreiing"), tr("Planing")};
+          int c = d.face;
+          if (ImGui::Combo("##face", &c, FN, 2) && c != (int)d.face) { ToolDef n = d; n.face = c == 1; apply(n); }
+        }
+        if (d.shape == 'C') {
+          label(tr("Hjørne"), tr("C-plater har to spisse hjørner på 80° og to stumpe på 100°. 75°-holdere som DCRNR, DCKNR og PCBNR bruker 100°."));
+          const char* CN[] = {"80°", "100°"};
+          int c = d.ang > 90;
+          if (ImGui::Combo("##corner", &c, CN, 2) && c != (int)(d.ang > 90)) { ToolDef n = d; n.ang = c ? 100 : 80; apply(n); }
+        }
       }
       break;
     }
@@ -413,12 +449,24 @@ void App::toolWindow() {
     case ToolDef::LOLLI: dia(); break;
     default: dia(); len(tr("Skjærlengde"), nullptr);
   }
+  if ((d.kind == ToolDef::TURN && d.shape != 'R') || d.kind == ToolDef::THREAD) {
+    label(tr("Programmert punkt"), tr("Hvor på skjæret verktøyet er målt.\nTupp: der tangentene til neseradien langs X og Z møtes, som når skjæret tastes i X og Z.\nKrysningspunkt: der de to skjærkantene ville ha møtt hverandre uten neseradius."));
+    const char* RN[] = {tr("Tupp"), tr("Krysningspunkt")};
+    int r = d.ref == ToolDef::CROSS;
+    if (ImGui::Combo("##rp", &r, RN, 2) && r != (int)(d.ref == ToolDef::CROSS)) { ToolDef n = d; n.ref = r ? (int)ToolDef::CROSS : 0; apply(n); }
+    if (r && !shs.empty()) {  // hvor langt punktene ligger fra hverandre i den stillingen verktøyet står
+      ToolDef t = d; t.ref = 0;
+      double z0, r0, z1, r1; const double a = std::max(10.0, std::min(170.0, d.ang)) * PI / 180;
+      insertPoly(t, shs[0]->dir, -a / 2, a, z0, r0); t.ref = ToolDef::CROSS; insertPoly(t, shs[0]->dir, -a / 2, a, z1, r1);
+      ImGui::TextDisabled(tr("Fra tuppen: X %s mm (radius), Z %s mm"), fmt(std::fabs(r1 - r0), 3).c_str(), fmt(std::fabs(z1 - z0), 3).c_str());
+    }
+  }
   if (d.turning()) {
     // Skjæret mot grunnholderen. 0 er en gyldig vinkel, så feltet kan ikke bruke field()
     auto deg = [](double rad) { return rad * 180 / PI; };
     auto rel = [&](const TurnShape& s) { return std::fabs(std::remainder(deg(s.dir - s.base), 360.0)); };
     ImGui::PushID(key.c_str());
-    label(tr("Skjærvinkel mot holder"), tr("Vinkelen mellom grunnholderen (verktøyaksen) og skjæret.\n0: skjæret peker rett fram i holderen. 45: skjæret er vridd 45°, så det står rett på emnet med B45. 90: på tvers av holderen.\nPå dreiestål gjelder den midtlinjen på platen: 0 for en nøytral holder, 45 for PCLNR.\nVinkelen følger holderen når B endres. Tom: finnes fra banen."));
+    label(tr("Skjærvinkel mot holder"), tr("Vinkelen mellom grunnholderen (verktøyaksen) og skjæret.\n0: skjæret peker rett fram i holderen. 45: skjæret er vridd 45°, så det står rett på emnet med B45. 90: på tvers av holderen.\nPå dreiestål gjelder den midtlinjen på platen: 0 for en nøytral holder, 45 for PCLNR, 35 for DCRNR og 55 for DCKNR.\nVinkelen følger holderen når B endres. Tom: finnes fra banen."));
     std::string s = d.sa >= 0 ? fmt(d.sa, 3) : "";
     const std::string hint = shs.empty() ? std::string(tr("fra banen")) : tr("fra banen: ") + fmt(rel(*shs[0]), 1);
     const bool e = ImGui::InputTextWithHint("##sa", hint.c_str(), &s, ImGuiInputTextFlags_EnterReturnsTrue);
