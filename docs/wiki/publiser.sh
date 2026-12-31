@@ -4,7 +4,7 @@
 # Med TIL=mappe skrives sidene bare til mappen, uten å legges ut.
 set -euo pipefail
 cd "$(dirname "$0")"
-WIKI=https://github.com/Dandyyo/ChipHappens.wiki.git
+WIKI=${WIKI:-https://github.com/Dandyyo/ChipHappens.wiki.git}
 RAW=https://raw.githubusercontent.com/Dandyyo/ChipHappens/main/docs
 if [ -n "${TIL:-}" ]; then D=$TIL; mkdir -p "$D"; else T=$(mktemp -d); trap 'rm -rf "$T"' EXIT; git clone -q "$WIKI" "$T/wiki"; D=$T/wiki; fi
 for f in *.md; do
