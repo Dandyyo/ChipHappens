@@ -171,9 +171,10 @@ void drawTool(ImDrawList* dl, ImVec2 a, ImVec2 b, const ToolDef& d, const TurnSh
     dl->AddConvexPolyFilled(q.data(), (int)q.size(), cut);
     dl->AddPolyline(q.data(), (int)q.size(), ln, ImDrawFlags_Closed, 1.5f * scale);
     ImVec2 o = S(0, 0);  // programmert punkt
-    if (d.ref == ToolDef::CROSS && d.kind != ToolDef::GROOVE && d.shape != 'R') {  // skjærkantene forlenget til krysningspunktet
-      const double m = std::atan2(cr, cz), h = std::max(10.0, std::min(170.0, d.ang)) * PI / 360, L = std::hypot(cz, cr) * std::cos(h);
-      for (double t : {m - h, m + h}) dl->AddLine(o, S(std::cos(t) * L, std::sin(t) * L), TH.acc, 1.5f * scale);
+    if (d.ref == ToolDef::CROSS && d.kind == ToolDef::TURN && d.shape != 'R') {  // linjene som tangerer skjæret i X og Z
+      const float n = 5 * scale;
+      for (float t = a.x; t < b.x; t += 2 * n) dl->AddLine(ImVec2(t, o.y), ImVec2(t + n, o.y), TH.acc, 1.2f * scale);
+      for (float t = a.y; t < b.y; t += 2 * n) dl->AddLine(ImVec2(o.x, t), ImVec2(o.x, t + n), TH.acc, 1.2f * scale);
       dl->AddCircle(o, 4 * scale, TH.acc, 0, 1.5f * scale);
     }
     dl->AddLine(ImVec2(o.x - 6 * scale, o.y), ImVec2(o.x + 6 * scale, o.y), TH.acc, 1.5f * scale);
@@ -307,7 +308,7 @@ void App::toolWindow() {
     { std::string u = upper(toolFind), w; for (char c : u + " ") { if (c == ' ') { if (!w.empty()) ws.push_back(w); w.clear(); } else w += c; } }
     auto match = [&](const std::string& n) { std::string u = upper(n); for (auto& w : ws) if (u.find(w) == std::string::npos) return false; return true; };
     auto pick = [&](const ToolDef& c) { ToolDef n = c; n.hd = d.hd; n.out = d.out; n.comp = d.comp; n.rot = d.rot; if (n.kind == ToolDef::GROOVE) n.ref = d.ref;
-      if (n.turning() && d.turning() && n.kind != ToolDef::GROOVE && d.kind != ToolDef::GROOVE && !n.ref) n.ref = d.ref;
+      if (n.kind == ToolDef::TURN && d.kind == ToolDef::TURN && !n.ref) n.ref = d.ref;
       if (n.kind == ToolDef::TURN && d.kind == ToolDef::TURN && n.shape == d.shape && n.kr <= 0 && n.sa < 0) { n.ang = d.ang; n.kr = d.kr; n.face = d.face; }  // ny plate i samme holder
       if (n.turning() && d.turning() && n.sa < 0) { n.sa = d.sa; n.saSide = d.saSide; if (n.sa >= 0) n.kr = 0; } apply(n); ImGui::CloseCurrentPopup(); };
     if (!O.myTools.empty() && ImGui::TreeNodeEx(tr("Mine verktøy"), ImGuiTreeNodeFlags_DefaultOpen)) {
@@ -449,8 +450,8 @@ void App::toolWindow() {
     case ToolDef::LOLLI: dia(); break;
     default: dia(); len(tr("Skjærlengde"), nullptr);
   }
-  if ((d.kind == ToolDef::TURN && d.shape != 'R') || d.kind == ToolDef::THREAD) {
-    label(tr("Programmert punkt"), tr("Hvor på skjæret verktøyet er målt.\nTupp: der tangentene til neseradien langs X og Z møtes, som når skjæret tastes i X og Z.\nKrysningspunkt: der de to skjærkantene ville ha møtt hverandre uten neseradius."));
+  if (d.kind == ToolDef::TURN && d.shape != 'R') {
+    label(tr("Programmert punkt"), tr("Hvor på skjæret verktøyet er målt.\nTupp: der tangentene til neseradien langs X og Z møtes.\nKrysningspunkt: der linjene som tangerer hele skjæret i X og Z møtes. Med innstillingsvinkel under 90° ligger det andre hjørnet på platen ytterst i den ene retningen."));
     const char* RN[] = {tr("Tupp"), tr("Krysningspunkt")};
     int r = d.ref == ToolDef::CROSS;
     if (ImGui::Combo("##rp", &r, RN, 2) && r != (int)(d.ref == ToolDef::CROSS)) { ToolDef n = d; n.ref = r ? (int)ToolDef::CROSS : 0; apply(n); }
@@ -459,6 +460,7 @@ void App::toolWindow() {
       double z0, r0, z1, r1; const double a = std::max(10.0, std::min(170.0, d.ang)) * PI / 180;
       insertPoly(t, shs[0]->dir, -a / 2, a, z0, r0); t.ref = ToolDef::CROSS; insertPoly(t, shs[0]->dir, -a / 2, a, z1, r1);
       ImGui::TextDisabled(tr("Fra tuppen: X %s mm (radius), Z %s mm"), fmt(std::fabs(r1 - r0), 3).c_str(), fmt(std::fabs(z1 - z0), 3).c_str());
+      if (d.ic <= 0) ImGui::TextWrapped("%s", tr("Skriv inn innskrevet sirkel. Uten størrelsen på platen er krysningspunktet bare et anslag."));
     }
   }
   if (d.turning()) {

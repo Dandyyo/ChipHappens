@@ -331,7 +331,7 @@ static std::string sizeText(const ToolDef& d) {
 std::string toolSummary(const ToolDef& d) {
   std::string s = sizeText(d);
   if (d.turning() && d.sa >= 0) s += (s.empty() ? "" : "  ") + std::string(tr("skjær ")) + fmt(d.sa, 1) + "°";
-  if (d.ref == ToolDef::CROSS && d.turning() && d.kind != ToolDef::GROOVE && d.shape != 'R') s += std::string("  ") + tr("krysningspunkt");
+  if (d.ref == ToolDef::CROSS && d.kind == ToolDef::TURN && d.shape != 'R') s += std::string("  ") + tr("krysningspunkt");
   return s;
 }
 
@@ -552,7 +552,7 @@ bool toolFromJson(const nlohmann::json& j, ToolDef& d) {
   if (d.kind < 0) return false;
   d.R = n("R", 0, 500, 0.4); d.ang = n("ang", 1, 180, 80); d.w = n("w", 0, 200, 0); d.ic = n("ic", 0, 100, 0); d.kr = n("kr", 0, 180, 0);
   d.cr = n("cr", 0, 200, 0); d.lc = n("lc", 0, 1000, 0); d.tip = n("tip", 0, 500, 0); d.neck = n("neck", 0, 500, 0); d.dr = n("dr", 0, 500, 0); d.hd = n("hd", 0, 500, 0); d.out = n("out", 0, 2000, 0);
-  d.ref = (int)n("ref", 0, 3, 0); if (d.kind == ToolDef::GROOVE ? d.ref > 2 : d.ref != ToolDef::CROSS) d.ref = 0;
+  d.ref = (int)n("ref", 0, 3, 0); if (d.kind == ToolDef::GROOVE ? d.ref > 2 : d.kind != ToolDef::TURN || d.ref != ToolDef::CROSS) d.ref = 0;
   d.face = d.kind == ToolDef::TURN && n("face", 0, 1, 0) > 0.5;
   d.comp = (int)n("comp", 0, 2, 0);
   d.sa = n("sa", 0, 180, -1); d.saSide = d.sa >= 0 ? (int)n("saSide", 0, 2, 0) : 0;

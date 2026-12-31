@@ -893,7 +893,7 @@ bool Plot::toolAt(int si, float A[4][3], bool& hit) const {
     if (c != solid->compOf.end() && !c->second.empty()) {
       auto& q = c->second.back();
       for (int k = 0; k < 3; k++) at[k] = q[k];
-      if (!s.mill && !d.round()) { const TurnShape& sh = solid->shapes[solid->shapeOf[si]]; for (int k = 0; k < 3; k++) at[k] -= ax[0][k] * sh.cz + ax[1][k] * sh.cr; }
+      if (!s.mill && !d.round()) { const TurnShape& sh = solid->shapes[solid->shapeOf[si]]; for (int k = 0; k < 3; k++) at[k] -= ax[0][k] * sh.tz + ax[1][k] * sh.tr; }
     }
   }
   for (int k = 0; k < 3; k++) A[3][k] = (float)at[k];

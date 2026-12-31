@@ -21,8 +21,8 @@ struct ToolDef {
   double ic = 0;       // innskrevet sirkel (0 = ukjent størrelse)
   double kr = 0;       // innstillingsvinkel (0 = finnes fra banen); også planfres
   bool face = false;   // κ gjelder planing (målt fra X-matingen, DCKNR) i stedet for lengdedreiing
-  // programmert punkt. Stikk: 0 midt, 1 venstre/ytre, 2 høyre/indre hjørne. Dreiing og gjenge: 0 tuppen (tangentene i X og Z),
-  // CROSS krysningspunktet, der de to skjærkantene ville ha møtt hverandre uten neseradius
+  // programmert punkt. Stikk: 0 midt, 1 venstre/ytre, 2 høyre/indre hjørne. Dreiing: 0 tuppen (tangentene til neseradien i X og Z),
+  // CROSS krysningspunktet mellom linjene som tangerer hele skjæret i X og Z. Med κ under 90° er det ene ytterpunktet det andre hjørnet
   enum { CROSS = 3 };
   int ref = 0;
   int inferred = 0;    // funnet fra programmet (inferGrooves): 1 hjørnet, 2 hjørnet og bredden

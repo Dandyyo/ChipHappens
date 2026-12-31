@@ -61,14 +61,16 @@ Velg holderen under **Holder**, så settes plateform, hjørne og vinkel under et
 
 ## Programmert punkt på dreiestål
 
-**Programmert punkt** sier hvor på skjæret verktøyet er målt. Valget finnes for dreiestål og gjengestål.
+**Programmert punkt** sier hvor på skjæret verktøyet er målt. Valget finnes for dreiestål, både utvendig, innvendig og ved planing.
 
 | Valg | Betydning |
 |---|---|
-| Tupp | Der tangentene til neseradien langs X og Z møtes. Slik blir det når du taster skjæret i X og Z. |
-| Krysningspunkt | Der de to skjærkantene ville ha møtt hverandre uten neseradius |
+| Tupp | Der tangentene til neseradien langs X og Z møtes. |
+| Krysningspunkt | Der linjene som tangerer hele skjæret i X og Z møtes. Slik blir det når du taster skjæret i X og Z. |
 
-Linjen under viser hvor langt krysningspunktet ligger fra tuppen. Med R0,8 på en DCRNR er det 0,055 mm i X (radius) og 0,201 mm i Z. Velg det som er brukt når verktøyet ble målt, ellers blir målene i simuleringen feil med den avstanden.
+Med innstillingsvinkel over 90° er de to punktene like. Under 90° ligger det neste hjørnet på platen ytterst i materetningen. Med CNMG 120408 ligger krysningspunktet 2,917 mm fra tuppen: i Z på DCRNR og borestangen PCKNR, og i X (radius) på DCKNR. Tegningen viser linjene, og teksten under feltet viser avstanden. **Innskrevet sirkel** må være fylt ut, ellers er punktet et anslag.
+
+Velg det som er brukt når verktøyet ble målt, ellers blir målene i simuleringen feil med den avstanden.
 
 ## Skjærvinkel mot holder
 
