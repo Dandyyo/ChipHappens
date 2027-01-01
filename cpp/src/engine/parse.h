@@ -43,13 +43,13 @@ struct Word {
 };
 struct RefUse { VK n; int s, e; bool w; };
 struct Asg { int ref, e; };
-struct Goto { bool has = false; int f = -1; double sg = 1; double v = NIL; };  // som Word-verdi
-struct Stmts { std::vector<Asg> asg; Goto go; std::vector<Word> words; };
+struct Goto { bool has = false; int f = -1; double sg = 1; double v = NIL; int s = 0, e = 0; };  // som Word-verdi
 
 struct ProgId {
   bool has = false, str = false; long long n = 0; std::string s;
   bool operator==(const ProgId& o) const { return has == o.has && str == o.str && (str ? s == o.s : n == o.n); }
 };
+struct Stmts { std::vector<Asg> asg; Goto go; std::vector<Word> words; ProgId call; };  // call: navnet i M98 <NAVN> og G65 <NAVN>
 
 struct Block {
   std::vector<Comment> cm;

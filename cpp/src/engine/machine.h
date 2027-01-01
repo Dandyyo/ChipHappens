@@ -151,7 +151,7 @@ struct Machine : Ctx {
   };
   struct Pt { double x, y, z, r; bool hasR; };
   struct Cap { int t; std::vector<Pt> list; int line; };
-  struct Modal { long long o; std::vector<std::pair<int, double>> loc; long long l; };
+  struct Modal { ProgId o; std::vector<std::pair<int, double>> loc; long long l; };
   struct ArcR { std::vector<Pt> l; bool lin = false; bool ok = true; };
 
   std::map<int, bool> tail;
@@ -230,13 +230,13 @@ struct Machine : Ctx {
   ArcR arcPts(bool cw, V3 s, V3 tgt, const double* W, const bool* has);
   void step();
   void jump(double n);
-  void call(long long o, const std::vector<std::pair<int, double>>* locals, int kind, long long l = 1);
+  void call(const ProgId& o, const std::vector<std::pair<int, double>>* locals, int kind, long long l = 1);
   void args(const std::vector<std::pair<int, double>>& locals);
   void ret(double pn = NIL);
   void block(const Block& b, int i);
   void doStmts(const Block& b, const Stmts& s);
   void print(const Block& b);
-  void words(const Block& b, const std::vector<Word>& ws);
+  void words(const Block& b, const Stmts& st);
   bool gcodes(const std::vector<int>& G, double* W, bool* has, bool* dec);
   bool drill(double* W, bool* has, bool* dec, std::array<int, 3>* dummy);
   struct Contour { std::vector<Cap> cap; int i0, i1; };

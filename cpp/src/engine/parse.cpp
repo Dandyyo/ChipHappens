@@ -218,6 +218,23 @@ std::string runAt(const std::string& code, int c) {
   return o;
 }
 
+// Programnavn i < >. <1000> og <O1000> er program nummer 1000
+ProgId nameId(const std::string& nm) {
+  ProgId p; p.has = true;
+  const std::string d = nm.size() > 1 && nm[0] == 'O' ? nm.substr(1) : nm;
+  if (std::all_of(d.begin(), d.end(), isDig)) p.n = toLL(d); else { p.str = true; p.s = nm; }
+  return p;
+}
+// Står det et programkall i setningene så langt?
+bool isCall(const Stmts& s) {
+  for (auto& w : s.words) {
+    if (w.comma || !w.hasStatic()) continue;
+    if (w.L == 'M' && (w.v == 98 || w.v == 198)) return true;
+    if (w.L == 'G' && (g10(w.v) == 650 || g10(w.v) == 660 || g10(w.v) == 661)) return true;
+  }
+  return false;
+}
+
 std::shared_ptr<Block> parse0(const std::string& text) {
   auto bp = std::make_shared<Block>();
   Block& b = *bp;
@@ -249,7 +266,7 @@ std::shared_ptr<Block> parse0(const std::string& text) {
       Word w;
       if (!p.val(w)) fail(tr("GOTO mangler N-nummer"));
       cur->go.has = true; cur->go.f = w.f; cur->go.sg = w.sg; cur->go.v = w.v;
-      b.gotoAt[0] = p.at(s0); b.gotoAt[1] = p.at(p.i - 1) + 1;
+      b.gotoAt[0] = cur->go.s = p.at(s0); b.gotoAt[1] = cur->go.e = p.at(p.i - 1) + 1;
       return;
     }
     for (const char* io : {"DPRNT[", "BPRNT["}) {
@@ -295,6 +312,10 @@ std::shared_ptr<Block> parse0(const std::string& text) {
     bool comma = false;
     if (c == ',') { p.i++; comma = true; L = c = p.i < (int)p.s.size() ? p.s[p.i] : 0; }
     if (c == '/') { p.i++; return; }
+    if (c == '<' && !cur->call.has && isCall(*cur)) {  // M98 <NAVN> Q_ L_, G65 <NAVN> L_ …
+      auto e = p.s.find('>', (size_t)p.i);
+      if (e != std::string::npos && e > (size_t)p.i + 1) { cur->call = nameId(p.s.substr((size_t)p.i + 1, e - (size_t)p.i - 1)); p.i = (int)e + 1; return; }
+    }
     if (!isUp(c)) {
       errAt = p.at();
       fail(c == ']' ? tr("Uventet ] uten [") : c == '=' ? tr("Uventet = (bruk #nr=verdi)") : std::string(tr("Uventet tegn «")) + (c ? std::string(1, c) : std::string(",")) + tr("»"));
@@ -356,11 +377,7 @@ std::shared_ptr<Block> parse0(const std::string& text) {
         if (q < (int)p.s.size() && p.s[q] == '<') {
           auto e = p.s.find('>', q + 1);
           if (e != std::string::npos && e > (size_t)q + 1) {
-            std::string nm = p.s.substr(q + 1, e - q - 1);
-            b.o.has = true;
-            bool alld = true;
-            for (char ch : nm) if (!isDig(ch)) alld = false;
-            if (alld) b.o.n = toLL(nm); else { b.o.str = true; b.o.s = nm; }
+            b.o = nameId(p.s.substr(q + 1, e - q - 1));
             p.i = (int)e + 1; b.oAt[0] = p.at(k); b.oAt[1] = p.at(p.i - 1) + 1;
           }
         }
