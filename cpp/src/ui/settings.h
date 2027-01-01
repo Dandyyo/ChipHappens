@@ -89,7 +89,7 @@ json writeSettings(const Settings& o);
 json mergeSettings(const json& base, const json& mine, const json& disk);
 json timeJson(const nc::TimeCfg& c);
 json defaultSnippets();
-void restoreSnippets(json& s);  // legger til standardsnuttene som mangler eller er endret, og lar resten stå
+void restoreSnippets(json& s);  // legger til standardsnuttene som mangler eller er endret, på språket som er valgt, og lar resten stå
 json stockJson(const Stock& s);
 json chuckJson(const Chuck& c);
 Stock stockFrom(const json& j);
