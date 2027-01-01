@@ -1,6 +1,7 @@
 #include "files.h"
 #include "../engine/i18n.h"
 
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -11,6 +12,8 @@
 #include <shlobj.h>
 #include <io.h>
 #else
+#include <fcntl.h>
+#include <sys/file.h>
 #include <unistd.h>
 #endif
 
@@ -34,6 +37,29 @@ static void del(const std::string& p) { DeleteFileW(W(p).c_str()); }
 #else
 static FILE* fop(const std::string& p, const char* m) { return std::fopen(p.c_str(), m); }
 static void del(const std::string& p) { std::remove(p.c_str()); }
+// Vent til disken har skrevet. En nettverksmappe melder ofte først her at disken eller kvoten er full, og bare én gang.
+// Noen nettverksmapper har ikke fsync, og det er ikke en feil
+static bool synced(FILE* f) {
+  while (::fsync(::fileno(f)) != 0) if (errno != EINTR) return errno == EINVAL || errno == ENOSYS || errno == ENOTSUP || errno == EOPNOTSUPP || errno == EROFS;
+  return true;
+}
+// Skriv rett i filen. Brukes bare når mappen ikke kan endres, men filen kan: da kan ingen ny fil byttes inn.
+// Går det galt, skrives det gamle tilbake. Plassen er der, for filen kortes ikke ned før alt er skrevet
+static bool overwrite(const std::string& p, const std::string& data, bool sync) {
+  std::string old;
+  if (!read(p, old)) return false;
+  auto put = [&](const std::string& t) {
+    FILE* f = fop(p, "r+b");
+    if (!f) return false;
+    bool ok = std::fwrite(t.data(), 1, t.size(), f) == t.size();
+    ok = std::fflush(f) == 0 && ok;
+    ok = ok && ::ftruncate(::fileno(f), (off_t)t.size()) == 0 && (!sync || synced(f));
+    return std::fclose(f) == 0 && ok;
+  };
+  if (put(data)) return true;
+  put(old);
+  return false;
+}
 #endif
 
 bool read(const std::string& path, std::string& out) {
@@ -52,11 +78,23 @@ bool writeAtomic(const std::string& path, const std::string& data, std::string* 
 #ifdef _WIN32
   const std::string& to = path;
 #else
+  namespace fs = std::filesystem;
   std::string to = path;  // en lenke skal fortsatt være en lenke: skriv til filen den peker på
-  { std::error_code ec; auto p = std::filesystem::canonical(path, ec); if (!ec) to = p.string(); }
+  {
+    std::error_code ec;
+    auto p = fs::canonical(path, ec);
+    if (!ec) to = p.string();
+    else for (int k = 0; k < 40 && fs::is_symlink(to, ec); k++) { p = fs::read_symlink(to, ec); if (ec) break; to = (fs::path(to).parent_path() / p).string(); }  // målet er borte
+  }
+  // bytte av filen krever bare skriverett i mappen. En fil som er satt skrivebeskyttet, skal likevel ikke endres
+  const bool there = ::access(to.c_str(), F_OK) == 0;
+  if (there && ::access(to.c_str(), W_OK) != 0) { if (err) *err = tr("Filen er skrivebeskyttet: ") + path; return false; }
 #endif
   std::string tmp = to + ".tmp-nc";
   FILE* f = fop(tmp, "wb");
+#ifndef _WIN32
+  if (!f && there && overwrite(to, data, sync)) return true;
+#endif
   if (!f) { if (err) *err = tr("Kan ikke skrive til ") + path; return false; }
   bool ok = std::fwrite(data.data(), 1, data.size(), f) == data.size();
   ok = std::fflush(f) == 0 && ok;
@@ -64,7 +102,7 @@ bool writeAtomic(const std::string& path, const std::string& data, std::string* 
   if (sync) ok = _commit(_fileno(f)) == 0 && ok;
 #else
   { struct stat st; if (::stat(to.c_str(), &st) == 0) (void)!::fchmod(::fileno(f), st.st_mode & 07777); }
-  if (sync) (void)!::fsync(::fileno(f));  // noen nettverksmapper har ikke fsync
+  if (sync) ok = synced(f) && ok;
 #endif
   ok = std::fclose(f) == 0 && ok;
   if (!ok) { if (err) *err = tr("Disken er full eller skrivebeskyttet"); del(tmp); return false; }
@@ -75,7 +113,12 @@ bool writeAtomic(const std::string& path, const std::string& data, std::string* 
     return false;
   }
 #else
-  if (std::rename(tmp.c_str(), to.c_str()) != 0) { if (err) *err = tr("Kan ikke erstatte ") + path; del(tmp); return false; }
+  if (std::rename(tmp.c_str(), to.c_str()) != 0) {  // en fil i en felles mappe kan være skrivbar uten at den kan byttes
+    del(tmp);
+    if (there && overwrite(to, data, sync)) return true;
+    if (err) *err = tr("Kan ikke erstatte ") + path;
+    return false;
+  }
 #endif
   return true;
 }
@@ -87,6 +130,40 @@ bool exists(const std::string& path) {
   return ::stat(path.c_str(), &st) == 0;
 #endif
 }
+std::string absolute(const std::string& path) {
+  namespace fs = std::filesystem;
+  std::error_code ec;
+  const fs::path p = fs::absolute(fs::u8path(path), ec);
+  if (ec) return path;
+  fs::path r;
+  for (auto& q : p) if (q != ".") r /= q;
+  return r.u8string();
+}
+// Operativsystemet slipper låsen når prosessen slutter, også etter et krasj. Filen blir liggende og betyr ingenting alene
+#ifdef _WIN32
+static HANDLE lockH = INVALID_HANDLE_VALUE;
+Lock lock(const std::string& path) {
+  for (int i = 0;; i++) {  // et virusprogram kan ha filen åpen et øyeblikk
+    lockH = CreateFileW(W(path).c_str(), GENERIC_WRITE, 0, nullptr, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (lockH != INVALID_HANDLE_VALUE) return Lock::OURS;
+    if (GetLastError() != ERROR_SHARING_VIOLATION) return Lock::NONE;
+    if (i == 4) return Lock::TAKEN;
+    Sleep(60);
+  }
+}
+void unlock() { if (lockH != INVALID_HANDLE_VALUE) { CloseHandle(lockH); lockH = INVALID_HANDLE_VALUE; } }
+#else
+static int lockFd = -1;
+Lock lock(const std::string& path) {
+  lockFd = ::open(path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0644);  // CLOEXEC: programmer vi starter, skal ikke arve låsen
+  if (lockFd < 0) return Lock::NONE;
+  if (::flock(lockFd, LOCK_EX | LOCK_NB) == 0) return Lock::OURS;
+  const bool taken = errno == EWOULDBLOCK;
+  unlock();
+  return taken ? Lock::TAKEN : Lock::NONE;
+}
+void unlock() { if (lockFd >= 0) { ::close(lockFd); lockFd = -1; } }
+#endif
 int64_t mtime(const std::string& path) {
 #ifdef _WIN32
   struct _stat64 st;

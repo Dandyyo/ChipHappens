@@ -169,6 +169,30 @@ json writeSettings(const Settings& o) {
   if (!o.snippets.is_array()) j.erase("snippets");
   return j;
 }
+json mergeSettings(const json& base, const json& mine, const json& disk) {
+  if (!disk.is_object()) return mine;
+  const json none;
+  auto get = [&](const json& j, const std::string& k) -> const json& { if (!j.is_object()) return none; auto i = j.find(k); return i == j.end() ? none : *i; };
+  auto list = [](const json& j) { return j.is_array() && std::all_of(j.begin(), j.end(), [](const json& x) { return x.is_string() || x.is_object(); }); };
+  auto in = [](const json& l, const json& x) { return l.is_array() && std::find(l.begin(), l.end(), x) != l.end(); };
+  json out = mine;
+  for (auto& [k, m] : mine.items()) {
+    const json &d = get(disk, k), &b = get(base, k);
+    json& o = out[k];
+    if (d.is_null() || m == d) continue;
+    if (m == b) o = d;
+    else if (m.is_object() && d.is_object()) {  // oppslag (grenser, tider, verktøy …): hver oppføring for seg
+      for (auto& [e, x] : d.items()) if (get(m, e).is_null() && get(b, e).is_null()) o[e] = x;  // lagt til der
+      for (auto& [e, x] : m.items()) if (x == get(b, e)) { if (get(d, e).is_null()) o.erase(e); else o[e] = d[e]; }
+    } else if (list(m) && list(d)) {  // lister (snutter, egne verktøy, maskinmapper …): ta med det som er lagt til der, og fjern det som er fjernet der
+      o = json::array();
+      if (k == "recent") for (auto& x : d) if (!in(b, x) && !in(m, x)) o.push_back(x);
+      for (auto& x : m) if (!in(b, x) || in(d, x)) o.push_back(x);
+      if (k != "recent") for (auto& x : d) if (!in(b, x) && !in(m, x)) o.push_back(x);
+    }
+  }
+  return out;
+}
 json timeJson(const TimeCfg& c) { return wr(c); }
 json stockJson(const Stock& s) {
   json j = wr(s);

@@ -84,6 +84,9 @@ struct Settings {
 void setLanguage(Settings& o, const std::string& l);  // «nb» eller «en». Oversetter også standardsnuttene når de er urørt
 void readSettings(const json& j, Settings& o);  // felt som mangler eller har feil type, beholder verdien fra før
 json writeSettings(const Settings& o);
+// Flere vinduer deler settings.json. base: slik den var da dette vinduet sist leste eller skrev den, mine: innstillingene her,
+// disk: filen nå. Bare det som er endret her, skrives over, så det et annet vindu har lagret i mellomtiden, blir stående
+json mergeSettings(const json& base, const json& mine, const json& disk);
 json timeJson(const nc::TimeCfg& c);
 json defaultSnippets();
 json stockJson(const Stock& s);
