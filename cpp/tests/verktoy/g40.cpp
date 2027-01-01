@@ -57,6 +57,12 @@ int main() {
   { Ut b = go("G3 X10. Y10. R10.\nG40 G1 X10. Y30.\n"), u = go("G3 X10. Y10. R10.\nG1 X10. Y10.\nG40 G1 X10. Y30.\n"); near("bue: volum", u.vol, b.vol, 0.01); near("bue: slutt", u.c[3][3], b.c[3][3], 1e-6); }
   // Blokker som bare går langs verktøyaksen: hjørnet regnes mellom bevegelsene i planet foran og etter (Matrix side 12-41 til 12-43)
   auto fri = [](const std::string& p, double diam = 200) { return kjor(HODE + p + "G40 G1 X0. Y50.\nG0 Z50.\nM30\n%", "maz", diam, 40); };
+  // Innerhjørne mellom linje og bue: verktøyet snur der de forskjøvne banene krysser hverandre, og følger ikke buen fra starten.
+  // Buen har senter i X40 Y35. Linjen er X54 og den forskjøvne buen R31: Y = 35 - sqrt(31² - 14²) = 7,341
+  { Ut u = fri("Z-5.\nG41 D3 G1 X60. Y-20. F600\nY20.\nG2 X20. Y20. R25.\n");
+    near("linje og bue: X", u.c[1][3], 54, 0.01); near("linje og bue: Y", u.c[1][4], 7.341, 0.02); near("linje og bue: buen begynner der", u.c[2][1], u.c[1][4], 1e-4); }
+  { Ut u = fri("Z-5.\nG42 D3 G1 X20. Y20. F600\nG3 X60. Y20. R25.\nG1 Y-20.\n");  // andre veien
+    near("bue og linje: X", u.c[2][0], 54, 0.01); near("bue og linje: Y", u.c[2][1], 7.341, 0.02); }
   { Ut u = fri("G41 D3 G1 X60. Y-20. F600\nZ-5.\nY20.\nX20.\n");  // Z ned etter innkjøringen: fresen skal stå langs første kontur
     seg("Z etter G41: innkjøring", u, 0, 100, -40, 54, -20); seg("Z etter G41: rett ned", u, 1, 54, -20, 54, -20); seg("Z etter G41: kontur", u, 2, 54, -20, 54, 14);
     // arealet innenfor 6 mm fra banen ganger dybden 5 er 7068 mm3. Volumet måles i skiver på 0,3 mm, så en grunn lomme blir 1–2 % feil

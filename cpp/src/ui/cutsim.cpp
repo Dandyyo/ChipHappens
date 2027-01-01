@@ -181,6 +181,8 @@ std::vector<CompPath> compensate(const Machine& m, const std::vector<ToolInfo>& 
         cp.st.push_back(st);
       };
       int N = (int)q.size();
+      using UV = std::array<double, 2>;
+      std::vector<std::vector<UV>> at(N);  // senteret av verktøyet ved hvert punkt. Flere når et ytterhjørne rundes
       std::vector<std::array<double, 2>> nrm(N - 1);
       for (int k = 0; k + 1 < N; k++) {
         double du = q[k + 1].u - q[k].u, dv = q[k + 1].v - q[k].v, L = std::hypot(du, dv);
@@ -198,9 +200,11 @@ std::vector<CompPath> compensate(const Machine& m, const std::vector<ToolInfo>& 
         for (int s : {fwd ? next[k] : prev[k], fwd ? prev[k] : next[k]}) if (s >= k0 && s < k1) return s;
         return prev[k] >= 0 ? prev[k] : next[k] >= 0 ? next[k] : k;
       };
+      auto arc = [&](int s) { return S[stOf[s + 1]].b - S[stOf[s + 1]].a > 1; };
+      std::vector<std::array<int, 2>> sharp;  // innerhjørner der skjæringspunktet må søkes: bevegelsene før og etter
       auto corner = [&](int k) {
         double rr = r * q[k].w;
-        auto end = [&](int s) { emit(q[k].u + nrm[s][0] * rr, q[k].v + nrm[s][1] * rr, q[k].k, stOf[k]); };  // vinkelrett på bevegelsen s
+        auto end = [&](int s) { at[k].push_back({q[k].u + nrm[s][0] * rr, q[k].v + nrm[s][1] * rr}); };  // vinkelrett på bevegelsen s
         // oppstart og avslutning: vinkelrett på første og siste bevegelse langs konturen
         if (kS >= 0 && k <= kS && kS < N - 1) { end(seg(kS, true)); return; }
         if (k >= kC && kC > 0) { end(seg(kC - 1, false)); return; }
@@ -211,23 +215,48 @@ std::vector<CompPath> compensate(const Machine& m, const std::vector<ToolInfo>& 
         double du0 = q[s0 + 1].u - q[s0].u, dv0 = q[s0 + 1].v - q[s0].v, du1 = q[s1 + 1].u - q[s1].u, dv1 = q[s1 + 1].v - q[s1].v;
         double cr = (du0 * dv1 - dv0 * du1) * side;  // > 0: svinger mot kompensasjonssiden (innerhjørne)
         double dot = n0[0] * n1[0] + n0[1] * n1[1];
-        if (dot > 0.9998 || rr < 1e-9) { emit(q[k].u + (n0[0] + n1[0]) / 2 * rr, q[k].v + (n0[1] + n1[1]) / 2 * rr, q[k].k, stOf[k]); return; }
+        if (dot > 0.9998 || rr < 1e-9) { at[k].push_back({q[k].u + (n0[0] + n1[0]) / 2 * rr, q[k].v + (n0[1] + n1[1]) / 2 * rr}); return; }
         if (cr > 0) {  // innerhjørne: skjæringspunkt
           double bu = n0[0] + n1[0], bv = n0[1] + n1[1], bl = std::hypot(bu, bv);
           double k2 = bl > 1e-9 ? std::min(3.0, 2 / bl) : 3.0;
-          emit(q[k].u + bu / std::max(bl, 1e-9) * rr * k2, q[k].v + bv / std::max(bl, 1e-9) * rr * k2, q[k].k, stOf[k]);
+          at[k].push_back({q[k].u + bu / std::max(bl, 1e-9) * rr * k2, q[k].v + bv / std::max(bl, 1e-9) * rr * k2});
+          if (flatMove(k) && (k2 >= 3 || arc(s0) || arc(s1))) sharp.push_back({s0, s1});
         } else {  // ytterhjørne: bue rundt hjørnet
           double a0 = std::atan2(n0[1], n0[0]), a1 = std::atan2(n1[1], n1[0]), d = a1 - a0;
           while (d > PI) d -= 2 * PI;
           while (d < -PI) d += 2 * PI;
           int ns = std::max(1, (int)std::ceil(std::fabs(d) / (PI / 18)));
           // kom verktøyet hit på tvers av planet, er hjørnet alt rundet før den bevegelsen
-          for (int s = flatMove(k - 1) ? 0 : ns; s <= ns; s++) { double a = a0 + d * s / ns; emit(q[k].u + std::cos(a) * rr, q[k].v + std::sin(a) * rr, q[k].k, stOf[k]); }
+          for (int s = flatMove(k - 1) ? 0 : ns; s <= ns; s++) { double a = a0 + d * s / ns; at[k].push_back({q[k].u + std::cos(a) * rr, q[k].v + std::sin(a) * rr}); }
         }
       };
+      for (int k = 0; k < N; k++) corner(k);
+      // Går en bue inn i et innerhjørne, ligger skjæringspunktet lenger ute på buen enn i den første korte biten av den. Verktøyet
+      // snur der de to forskjøvne banene krysser hverandre, ellers ville det ha skåret inn i flaten det kommer fra.
+      for (auto& c : sharp) {
+        const double rr = r * q[c[1]].w;
+        std::vector<UV> A = {{q[c[0] + 1].u + nrm[c[0]][0] * rr, q[c[0] + 1].v + nrm[c[0]][1] * rr}}, B = {{q[c[1]].u + nrm[c[1]][0] * rr, q[c[1]].v + nrm[c[1]][1] * rr}};
+        for (int k = c[0]; k >= 0 && A.size() < 400 && (A.size() < 2 || stOf[k + 1] == stOf[c[0] + 1]); k--) A.push_back(at[k].back());
+        for (int k = c[1] + 1; k < N && B.size() < 400 && (B.size() < 2 || stOf[k] == stOf[c[1] + 1]); k++) {
+          const bool last = k + 1 == N || stOf[k + 1] != stOf[k];  // enden av steget, uten hjørnet etter det
+          B.push_back(last ? UV{q[k].u + nrm[k - 1][0] * rr, q[k].v + nrm[k - 1][1] * rr} : at[k].front());
+        }
+        const int na = (int)A.size() - 1, nb = (int)B.size() - 1;
+        bool done = false;
+        for (int sum = 0; sum < na + nb - 1 && !done; sum++) for (int a = std::max(0, sum - nb + 1); a <= std::min(sum, na - 1) && !done; a++) {
+          const int b = sum - a;
+          const double ax = A[a + 1][0] - A[a][0], ay = A[a + 1][1] - A[a][1], bx = B[b + 1][0] - B[b][0], by = B[b + 1][1] - B[b][1], det = ax * by - ay * bx, dx = B[b][0] - A[a][0], dy = B[b][1] - A[a][1];
+          if (std::fabs(det) < 1e-12) continue;
+          const double t = (dx * by - dy * bx) / det, u = (dx * ay - dy * ax) / det;
+          if (t < 0 || t > 1 || u < 0 || u > 1) continue;
+          const UV x = {A[a][0] + ax * t, A[a][1] + ay * t};
+          for (int k = c[0] + 1 - a; k <= c[1] + b; k++) at[k] = {x};
+          done = true;
+        }
+      }
       size_t z = 0;
       for (int k = 0; k < N; k++) {
-        corner(k);
+        for (auto& x : at[k]) emit(x[0], x[1], q[k].k, stOf[k]);
         for (; z < still.size() && still[z].first == k; z++) { for (int c = 0; c < 3; c++) cp.p.push_back(cp.p[cp.p.size() - 3]); cp.st.push_back(still[z].second); }
       }
       out.push_back(std::move(cp));
