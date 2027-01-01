@@ -909,7 +909,7 @@ void Plot::prepTool() {
   const ToolDef& d = tools[s.ti];
   const bool turn = !s.mill && !d.round();
   const TurnShape* sh = turn ? &solid->shapes[solid->shapeOf[si]] : nullptr;
-  std::string key = turn ? "t" + std::to_string(solid->shapeOf[si]) + "/" + std::to_string((size_t)solid.get()) : "m" + toolToJson(d).dump();
+  std::string key = turn ? "t" + std::to_string(solid->shapeOf[si]) + "/" + std::to_string((size_t)solid.get()) : "m" + toolToJson(d).dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
   tHit = hit ? solid->mark[si] : 0;
   if (key != toolKeyGl) {
     ToolMesh tm = turn ? turnMesh(d, *sh) : millMesh(d);
