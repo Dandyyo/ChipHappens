@@ -266,7 +266,8 @@ void Job::block(const Block& b, bool edit) {
     break;
     case 40: dwell = true; break;
     case 71: case 1070: { auto w = find(b, 'C'); if (!w) w = find(b, 'U'); t.cyl = w && !(w->hasStatic() && w->v == 0); reset = true; dwell = true; break; }
-    case 925: case 921: case 100: case 520: case 510: case 511: case 501: case 680: case 681: case 682: case 683: case 690: case 691: case 531: reset = true; dwell = true; break;
+    case 925: case 921: case 100: case 520: case 510: case 511: case 501: case 680: case 681: case 682: case 683: case 531: reset = true; dwell = true; break;
+    case 690: case 691: reset = true; break;  // «G69 G0 X10.»: bevegelsen er i det vanlige systemet
     case 920:
       if (t.la) { t.mot = 292; t.cyc = 0; preArc = false; }  // gjengesyklus
       else { if (find(b, 'X') || find(b, 'Y') || find(b, 'Z')) reset = true; dwell = true; }

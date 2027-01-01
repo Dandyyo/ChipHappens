@@ -445,6 +445,7 @@ static void rules() {
   // koordinatsystem som er dreid: vinkelen i G68 snur, og i et vippet plan peker aksene en annen vei
   Xform mY = mir; mY.axis = 1;
   want("G68 uten senter speilet", change("G0 X10. Y5.\nG68 R30.\nG1 X20. F100\nG69", mY), "-G0 X10. Y-5.|G68 R30.|G1 X20. F100|G69");
+  want("bevegelse i G69", change("G69 G0 X10.\nG69\nX20.", mx) + change("G0 X10.\nG69 X20.", inc, "maz", 1), "G69 G0 X15.|G69|X25.!G0 X10.|G69 X20.");
   want("G68 uten senter skalert", change("G68 R30.\nG1 X20. F100\nG69", big), "G68 R30.|G1 X40. F100|G69");
   want("G68 uten senter flyttet", change("G68 R30.\nG1 X20. F100\nG69", mx), "G68 R30.|G1 X25. F100|G69");
   for (const Xform& q : {mx, mY, rot}) ok(change("G68.2 I30. J20. K0\nG0 Z5.\nG69", q).rfind("-", 0) == 0, "G68.2 uten nullpunkt meldes");
