@@ -8,6 +8,7 @@
 #include <thread>
 #include <cstring>
 #include <cstdlib>
+#include <filesystem>
 
 #include "../../gen/embedded.h"
 #include "app.h"
@@ -75,7 +76,7 @@ void App::init(const std::vector<std::string>& args) {
     if (args[i] == "--test" && i + 1 < args.size()) { testScript = args[++i]; continue; }
     if (args[i] == "--shot" && i + 1 < args.size()) { gShotPath = args[++i]; continue; }
     if (!args[i].empty() && args[i][0] == '-') continue;
-    files.push_back(args[i]);
+    files.push_back(files::absolute(args[i]));  // stien huskes til neste gang, og da startes programmet fra en annen mappe
   }
   loadSession();
   if (!files.empty()) openFiles(files);
@@ -84,8 +85,10 @@ void App::init(const std::vector<std::string>& args) {
 }
 
 void App::shutdown() {
-  saveSession();
-  saveSettings();
+  for (Document* d : dropped) d->text.markClean();  // filen åpnes fra disken neste gang
+  saveSession(true);
+  saveSettings(true);
+  files::unlock();  // et nytt vindu kan overta, selv om bakgrunnsarbeidet her ikke er ferdig
   gen++;
   if (worker.joinable()) worker.join();
 }
@@ -407,6 +410,50 @@ void App::runTest() {
     else if (cmd == "searchall") { allFind = true; allQ = arg; searchAll(); std::fprintf(stderr, "søk i alle: %zu treff\n", allHits.size()); }
     else if (cmd == "posmarks") { posMarksUpdate(); int e = 0; for (auto& q : posMarks) e += q.sev == 0; std::fprintf(stderr, "feilmerker: %zu, %d feil\n", posMarks.size(), e); }
     else if (cmd == "probhas") { bool f = false; for (auto& p : allProbs()) f = f || p.msg.find(arg) != std::string::npos; std::fprintf(stderr, "%s kontroll: %s\n", f ? "OK" : "AVVIK", arg.c_str()); }
+    // bp LINJE: stoppunkt av og på. marksis A,B C: bokmerker på linje A og B, og stoppunkt på C. «-» er ingen
+    else if (cmd == "bp") { auto& m = cur()->text.stops; const int l = std::atoi(arg.c_str()) - 1; if (!m.erase(l)) m.insert(l); }
+    else if (cmd == "marksis") {
+      std::string got;
+      for (auto* m : {&cur()->text.marks, &cur()->text.stops}) { std::string t; for (int l : *m) t += (t.empty() ? "" : ",") + std::to_string(l + 1); got += (got.empty() ? "" : " ") + (t.empty() ? "-" : t); }
+      std::fprintf(stderr, "%s merker: %s\n", got == arg ? "OK" : "AVVIK", got.c_str());
+    }
+    // unsavedis N: så mange programmer det blir spurt om ved lukking. closeapp: trykk på krysset. wbtn X Y: klikk i dialogen, målt fra hjørnet
+    else if (cmd == "unsavedis") { const size_t n = unsaved(saveSession()).size(); std::fprintf(stderr, "%s spør om %zu\n", n == (size_t)std::atoi(arg.c_str()) ? "OK" : "AVVIK", n); }
+    else if (cmd == "closeapp") { requestQuit(); wait = 4; return; }
+    else if (cmd == "wbtn") {
+      float x = 0, y = 0; std::sscanf(arg.c_str(), "%f %f", &x, &y);
+      const ImGuiWindow* t = ImGui::GetTopMostPopupModal();
+      if (!t) { std::fprintf(stderr, "AVVIK ingen dialog\n"); continue; }
+      ImGuiIO& q = ImGui::GetIO();  // ImGui deler hendelsene på flere bilder
+      q.AddMousePosEvent(t->Pos.x + x, t->Pos.y + y); q.AddMouseButtonEvent(0, true); q.AddMouseButtonEvent(0, false);
+      wait = 6; return;
+    }
+    // putfile FIL TEKST og filehas FIL TEKST, med \n og \r i teksten
+    else if (cmd == "putfile" || cmd == "filehas" || cmd == "filenot") {
+      const auto k = arg.find(' '); const std::string f = arg.substr(0, k); std::string q, t;
+      if (k != std::string::npos) q = arg.substr(k + 1);
+      for (auto [a, b] : {std::make_pair("\\n", "\n"), std::make_pair("\\r", "\r")}) for (size_t i; (i = q.find(a)) != std::string::npos;) q.replace(i, 2, b);
+      if (cmd == "putfile") {  // som om et annet program lagret filen litt senere (tiden regnes i hele sekunder)
+        static int n = 0; std::error_code ec; const auto p = std::filesystem::u8path(f);
+        std::filesystem::create_directories(p.parent_path(), ec);
+        if (!files::writeAtomic(f, q)) std::fprintf(stderr, "AVVIK fikk ikke skrevet %s\n", f.c_str());
+        std::filesystem::last_write_time(p, std::filesystem::file_time_type::clock::now() + std::chrono::seconds(2 * ++n), ec);
+      }
+      else std::fprintf(stderr, "%s %s\n", files::read(f, t) && (t.find(q) != std::string::npos) == (cmd == "filehas") ? "OK" : "AVVIK", s.c_str());
+    }
+    else if (cmd == "job") { const auto k = arg.find(' '); saveJob(cur(), {{arg.substr(0, k), arg.substr(k + 1)}}); }
+    else if (cmd == "eolis") std::fprintf(stderr, "%s linjeslutt: %s\n", cur()->eol == arg ? "OK" : "AVVIK", cur()->eol.c_str());
+    else if (cmd == "stockis") { const double v = cur()->stock ? cur()->stock->d : 0; std::fprintf(stderr, "%s emne: %g\n", std::fabs(v - std::atof(arg.c_str())) < 1e-6 ? "OK" : "AVVIK", v); }
+    else if (cmd == "powercut") std::_Exit(0);  // strømmen går: ingenting blir lagret ved avslutningen
+#ifdef __linux__
+    // other STEG | STEG: et vindu til med de samme innstillingene, mens dette er åpent
+    else if (cmd == "other") {
+      std::string t = arg, me = std::filesystem::read_symlink("/proc/self/exe").string();
+      for (size_t i; (i = t.find(" | ")) != std::string::npos;) t.replace(i, 3, "\n");
+      files::writeAtomic(testScript + ".vindu2", t + "\nquit\n");
+      if (std::system(("'" + me + "' --test '" + testScript + ".vindu2'").c_str())) std::fprintf(stderr, "AVVIK det andre vinduet feilet\n");
+    }
+#endif
     else if (cmd == "quit") { quit = true; return; }
     else std::fprintf(stderr, "AVVIK ukjent kommando i testskriptet: %s\n", cmd.c_str());
     wait = 3;
@@ -525,17 +572,7 @@ int main(int argc, char** argv) {
   ImGui_ImplOpenGL3_Init("#version 330 core");
   app.init(args);
   glfwSetDropCallback(win, [](GLFWwindow*, int n, const char** p) { for (int i = 0; i < n; i++) gDropped.push_back(p[i]); });
-  glfwSetWindowCloseCallback(win, [](GLFWwindow* w) {
-    App& a = *gApp;
-    std::vector<Document*> dirty;
-    for (auto& d : a.docs) if (d->text.dirty() && !d->path.empty()) dirty.push_back(d.get());
-    if (!dirty.empty() && a.testScript.empty()) {  // ulagrede filer: spør først (nye filer ligger i økten)
-      glfwSetWindowShouldClose(w, GLFW_FALSE);
-      a.closingApp = true;
-      a.closeQueue = dirty;
-      a.openDlg("save");
-    }
-  });
+  glfwSetWindowCloseCallback(win, [](GLFWwindow* w) { glfwSetWindowShouldClose(w, GLFW_FALSE); gApp->requestQuit(); });
   float lastScale = app.O.ui;
   while (!glfwWindowShouldClose(win) && !app.quit) {
     if (app.playing || app.pending || app.changedAt >= 0 || !app.testScript.empty() || app.worker.joinable()) glfwPollEvents();

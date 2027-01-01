@@ -1,7 +1,12 @@
 // Innstillinger, økt, filer og angrehistorikk: det som ikke må bli borte
 #include <algorithm>
+#include <cerrno>
 #include <cstdio>
 #include <filesystem>
+#ifndef _WIN32
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 #include "../../src/engine/machines.h"
 #include "../../src/engine/util.h"
@@ -9,6 +14,10 @@
 #include "../../src/ui/settings.h"
 #include "../../src/ui/textdoc.h"
 
+#ifndef _WIN32
+static int fsyncErr = 0;  // disken melder feil først når den skal skrive, slik nettverksmapper gjør når de er fulle
+extern "C" int fsync(int) { if (fsyncErr) { errno = fsyncErr; return -1; } return 0; }
+#endif
 static int n = 0, bad = 0;
 static void ok(const char* t, bool r, const std::string& w = "") { n++; if (!r) { bad++; std::printf("FEIL %s %s\n", t, w.c_str()); } }
 
@@ -54,6 +63,35 @@ int main() {
     Settings b; readSettings(json::parse(R"({"snippets":[{"name":"Sikker start","ctl":"ntx","text":"G21 G90 G40 G80 G49\nG18\nG53 X0. Y0.\nG53 Z0."},{"name":"x","ctl":"maz","text":"G21 G90 G40 G80 G49\nG18\nG53 X0. Y0.\nG53 Z0."}]})"), b);
     ok("lagret snutt for NTX får den nye teksten", b.snippets[0]["text"] == nc::machineDef("ntx").snippets[0].second && b.snippets[1]["text"].get<std::string>().find("G90") != std::string::npos, b.snippets.dump());
   }
+  {  // to vinduer med samme innstillinger: bare det som er endret her, skrives over
+    Settings s; s.recent = {"/a"}; s.side = true; s.snippets = json::array({{{"name", "En"}, {"ctl", ""}, {"text", "M1"}}, {{"name", "To"}, {"ctl", ""}, {"text", "M2"}}}); s.toolR["T1"] = 1; s.start["500"] = "1"; s.start["501"] = "1";
+    auto w = [](const Settings& x) { return json::parse(dumpSafe(writeSettings(x))); };
+    const json b = w(s);
+    Settings A = s, B = s, C;
+    A.side = false; A.recent.insert(A.recent.begin(), "/fra-a"); A.snippets.push_back({{"name", "Fra A"}, {"ctl", ""}, {"text", "M3"}}); A.toolR["T2"] = 2; A.start["500"] = "7"; A.smax["fl"] = {0, 1111, 0}; A.start.erase("501");
+    A.myTools.push_back(toolDefFromText("FRES D10 R1")); A.lim["maz"].x0 = "-5"; A.fs = 20;
+    const json da = mergeSettings(b, w(A), b);
+    ok("ett vindu: skrives som det er", da == w(A) && mergeSettings(b, w(A), json()) == w(A) && mergeSettings(json(), w(A), json(3)) == w(A));
+    readSettings(mergeSettings(b, w(B), da), C);
+    ok("urørt vindu lukkes sist", w(C) == w(A), json::diff(w(A), w(C)).dump());
+    B.recent.insert(B.recent.begin(), "/fra-b"); B.snippets.erase(0); B.toolR["T3"] = 3; B.dests.push_back({"M", "/m", ""}); B.fs = 11; B.lim["fl"].x0 = "-9"; B.myTools.push_back(toolDefFromText("BOR D8"));
+    C = Settings(); C.smax.clear(); readSettings(mergeSettings(b, w(B), da), C);
+    ok("endret i begge: hver oppføring for seg", !C.side && C.fs == 11 && C.recent == std::vector<std::string>{"/fra-a", "/fra-b", "/a"} && C.toolR.size() == 3 && C.start["500"] == "7" && !C.start.count("501") && C.smax["fl"][1] == 1111 && C.dests.size() == 1 && C.lim.size() == 2 && C.myTools.size() == 2);
+    ok("snutter: lagt til der, slettet her", C.snippets.size() == 2 && C.snippets[0]["name"] == "To" && C.snippets[1]["name"] == "Fra A", C.snippets.dump());
+    // standardsnuttene står ikke i filen, men skal likevel sammenlignes riktig
+    const json std_ = defaultSnippets(), ny = {{"name", "Ny"}, {"ctl", ""}, {"text", "M4"}}, ny2 = {{"name", "Ny 2"}, {"ctl", ""}, {"text", "M5"}};
+    Settings S; S.snippets = std_; Settings P = S, Q = S;
+    const json sb = w(S);
+    P.snippets.erase(0); P.snippets.push_back(ny);
+    const json dp = mergeSettings(sb, w(P), sb);
+    auto les = [&](const json& j) { Settings x; x.snippets = std_; readSettings(j, x); return x.snippets; };
+    ok("urørte standardsnutter sletter ikke snutten fra det andre vinduet", les(mergeSettings(sb, w(Q), dp)) == P.snippets);
+    Q.snippets.push_back(ny2);
+    json begge = P.snippets; begge.push_back(ny2);
+    const json qq = les(mergeSettings(sb, w(Q), dp));
+    ok("egne snutter fra begge vinduene", qq.size() == begge.size() && std::all_of(begge.begin(), begge.end(), [&](const json& x) { return std::count(qq.begin(), qq.end(), x) == 1; }), qq.dump());
+    ok("like standarden igjen: står ikke i filen", !mergeSettings(dp, sb, dp).contains("snippets"));
+  }
   {  // emne, kjoks og modell i økten
     Stock s; s.d = 100; s.subL = 51; s.subMir = true; s.chSet = true; s.ch[0].on = true; s.ch[0].setSize(10); s.ch[1].z = -20;
     s.ch[1].setJaw(Chuck::SEG); s.ch[1].r = 12.5; s.ch[1].top = 6; s.ch[1].gap = 4; s.ch[1].sod = 200; s.ch[1].each = true; s.ch[1].jr[2] = 33; s.ch[1].ja[0] = -15;
@@ -84,6 +122,48 @@ int main() {
     ok("eldste tilstand er ikke den lagrede", e.dirty() && e.lines.size() > 1);
     e.markClean(); ok("kan lagres der", !e.dirty());
   }
+  {  // bokmerker og stoppunkter følger linjene
+    TextDoc d; Pos c;
+    auto at = [&](const std::set<int>& m) { std::string s; for (int l : m) s += (l >= 0 && l < (int)d.lines.size() ? d.lines[(size_t)l] : "<utenfor>") + " "; return s; };
+    auto sett = [&](const char* t, std::set<int> m, std::set<int> s = {}) { d.setText(t); d.marks = m; d.stops = s; };
+    sett("A\nB\nC\nD", {2}, {1, 3});
+    d.replace({0, 1}, {0, 1}, "\nNY", {}); ok("ny linje over", at(d.marks) == "C " && at(d.stops) == "B D ", at(d.marks) + "| " + at(d.stops));
+    d.undo(c); ok("ny linje angret", at(d.marks) == "C " && at(d.stops) == "B D ", at(d.stops));
+    d.replace({0, 0}, {1, 0}, "", {}); ok("linje slettet over", at(d.marks) == "C " && at(d.stops) == "B D ", at(d.stops));
+    sett("A\nB\nC", {1}, {1});
+    d.replace({1, 0}, {1, 0}, "\n", {}); ok("Enter foran linjen", at(d.marks) == "B " && at(d.stops) == "B ", at(d.marks));
+    d.undo(c); ok("Enter foran linjen angret", at(d.marks) == "B ");
+    d.replace({1, 1}, {1, 1}, "\n", {}); ok("Enter etter linjen", at(d.marks) == "B ");
+    sett("G1 X1\nG1 Y2\nM30", {1}); d.replace({1, 3}, {1, 3}, "\n", {}); ok("Enter midt i linjen", at(d.marks) == "G1  ", at(d.marks));
+    sett("A\nB\nC\nD", {2}); d.replaceAll({"A", "C", "D"}, {0, 0}); ok("fjernet linje over", at(d.marks) == "C ", at(d.marks));
+    d.undo(c); ok("fjernet linje over angret", at(d.marks) == "C " && d.text() == "A\nB\nC\nD");
+    d.redo(c); ok("gjenta setter markøren ved endringen", c.line == 1 && d.text() == "A\nC\nD", std::to_string(c.line));
+    sett("%\n\nO1\n\nG0 X1\n\nM5\n\nM30\n%", {2, 6, 8}, {4});
+    d.replaceAll({"%", "O1", "G0 X1", "M5", "M30", "%"}, {0, 0}); ok("fjern tomme linjer", at(d.marks) == "O1 M5 M30 " && at(d.stops) == "G0 X1 ", at(d.marks));
+    d.undo(c); ok("tomme linjer angret", at(d.marks) == "O1 M5 M30 " && at(d.stops) == "G0 X1 ", at(d.marks));
+    sett("N1 G0\nN2 G1\nN3 M5", {1}); d.replaceAll({"N10 G0", "N20 G1", "N30 M5"}, {0, 0}); ok("omnummerert", at(d.marks) == "N20 G1 ");
+    sett("A\nB", {0}); const long long v = d.ver; d.replaceAll({"A", "B"}, {0, 0}); ok("ingen endring", !d.dirty() && !d.canUndo() && d.ver == v);
+    d.replaceAll({}, {0, 0}); ok("alt fjernet", d.text().empty() && at(d.marks) == " ");
+    // tilfeldige endringer: teksten og angre skal være riktig, og merker på linjer som bare finnes én gang, skal følge dem
+    unsigned r = 5; auto rnd = [&](int k) { r = r * 1664525u + 1013904223u; return (int)((r >> 8) % (unsigned)k); };
+    int feil = 0, nr = 0;
+    for (int run = 0; run < 300; run++) {
+      std::vector<std::string> L; for (int i = 0; i < 30; i++) L.push_back("L" + std::to_string(nr++));
+      d.setText(""); d.replaceAll(L, {}); d.marks = d.stops = {rnd(30), rnd(30)}; d.folded.clear();
+      std::set<std::string> M; for (int l : d.marks) M.insert(d.lines[(size_t)l]);
+      for (int k = 0; k < 6; k++) {
+        const std::string before = d.text(); std::vector<std::string> N;
+        for (auto& l : d.lines) { const int q = rnd(8); if (q == 0 && !M.count(l)) continue; if (q == 1) N.push_back("L" + std::to_string(nr++)); if (q == 2) N.push_back(""); N.push_back(l); }
+        d.replaceAll(N, {});
+        std::string want; for (size_t i = 0; i < N.size(); i++) want += (i ? "\n" : "") + N[i];
+        feil += d.text() != want;
+        if (want != before) { d.undo(c); feil += d.text() != before; d.redo(c); feil += d.text() != want; }
+        std::set<std::string> G; for (int l : d.marks) G.insert(d.lines[(size_t)l]);
+        feil += G != M || d.stops != d.marks;
+      }
+    }
+    ok("tilfeldige endringer av hele teksten", !feil, std::to_string(feil));
+  }
   {  // tegnsett
     std::string enc; int lost = 0;
     ok("BOM", nc::decodeText("\xEF\xBB\xBFG1", enc) == "G1" && enc == "utf8");
@@ -102,6 +182,35 @@ int main() {
     fs::permissions(f, fs::perms::owner_read | fs::perms::owner_write | fs::perms::owner_exec);
     fs::create_symlink(f, dir / "lenke.nc");
     ok("lenke og rettigheter beholdes", files::writeAtomic((dir / "lenke.nc").string(), "G2") && fs::is_symlink(dir / "lenke.nc") && files::read(f, t) && t == "G2" && (fs::status(f).permissions() & fs::perms::owner_exec) != fs::perms::none);
+    // lenke til en fil som er borte: skriv dit lenken peker, eller meld feil. Lenken skal stå
+    fs::create_symlink("b/ny.nc", dir / "l2.nc");
+    ok("lenke til en mappe som er borte", !files::writeAtomic((dir / "l2.nc").string(), "G3", &err) && fs::is_symlink(dir / "l2.nc"));
+    fs::create_directories(dir / "b");
+    ok("lenke til en fil som er borte", files::writeAtomic((dir / "l2.nc").string(), "G3") && fs::is_symlink(dir / "l2.nc") && files::read((dir / "b" / "ny.nc").string(), t) && t == "G3");
+    for (int e : {ENOSPC, EDQUOT, EIO}) { fsyncErr = e; err.clear(); ok("full disk ved fsync", !files::writeAtomic(f, "G4", &err) && !err.empty() && files::read(f, t) && t == "G2"); }
+    for (int e : {EINVAL, ENOSYS}) { fsyncErr = e; ok("mappe uten fsync", files::writeAtomic(f, e == EINVAL ? "G5" : "G2")); }
+    fsyncErr = 0;
+    {  // skrivebeskyttet fil, og skrivbar fil i en mappe som ikke kan endres. Prøves som vanlig bruker, for root kommer alltid til
+      const fs::path d2 = dir / "c"; fs::create_directories(d2);
+      const std::string ro = (d2 / "ro.nc").string(), rw = (d2 / "rw.nc").string();
+      files::writeAtomic(ro, "GODKJENT"); files::writeAtomic(rw, "GAMMEL OG LANG"); fs::permissions(ro, fs::perms(0444)); fs::permissions(rw, fs::perms(0666)); fs::permissions(dir, fs::perms(0755));
+      auto bruker = [&](int mode, auto f) {  // f i en egen prosess uten rettigheter utover det som gjelder alle
+        fs::permissions(d2, fs::perms(mode)); std::fflush(stdout);
+        if (const pid_t pid = fork(); !pid) _exit(!getuid() && (setgid(65534) || setuid(65534)) ? 9 : f() ? 0 : 1);
+        else { int st = -1; waitpid(pid, &st, 0); return st == 0; }
+      };
+      ok("skrivebeskyttet fil endres ikke", bruker(0777, [&] { err.clear(); return !files::writeAtomic(ro, "ENDRET", &err) && !err.empty() && files::read(ro, t) && t == "GODKJENT"; }));
+      ok("skrivbar fil i en mappe som ikke kan endres", bruker(0555, [&] { return files::writeAtomic(rw, "NY") && files::read(rw, t) && t == "NY"; }));
+      fs::permissions(d2, fs::perms(0755));
+    }
+    { const fs::path old = fs::current_path(); fs::current_path(dir); ok("relativ sti", files::absolute("./a.nc") == (fs::current_path() / "a.nc").string() && files::absolute(f) == f, files::absolute("./a.nc")); fs::current_path(old); }
+    {  // låsen: bare én prosess, og den slippes når prosessen slutter
+      const std::string l = (dir / "laas").string(); std::fflush(stdout);
+      auto barn = [&] { if (const pid_t pid = fork(); !pid) _exit((int)files::lock(l)); else { int st = -1; waitpid(pid, &st, 0); return st >> 8; } };
+      ok("lås", files::lock(l) == files::Lock::OURS && barn() == (int)files::Lock::TAKEN);
+      files::unlock(); ok("låsen slippes", barn() == (int)files::Lock::OURS && files::lock(l) == files::Lock::OURS);
+      files::unlock(); ok("mappe uten lås", files::lock((dir / "finnes-ikke" / "x").string()) == files::Lock::NONE);
+    }
 #endif
     fs::remove_all(dir);
   }

@@ -230,7 +230,7 @@ void App::dialogs() {
       bool next = false;
       if (priBtn(tr("Lagre"))) { if (save(d)) { if (!closingApp) removeDoc(d); next = true; } }
       ImGui::SameLine();
-      if (ImGui::Button(tr("Ikke lagre"))) { if (closingApp) d->text.markClean(); else removeDoc(d); next = true; }  // ved avslutning: filen åpnes fra disken neste gang
+      if (ImGui::Button(tr("Ikke lagre"))) { if (closingApp) dropped.push_back(d); else removeDoc(d); next = true; }  // ved avslutning: filen åpnes fra disken neste gang
       ImGui::SameLine();
       if (ImGui::Button(tr("Avbryt")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) { stopClose(); close(); }
       if (next) {
@@ -247,8 +247,7 @@ void App::dialogs() {
       if (ImGui::Button(tr("Avbryt"))) { stopClose(); close(); }
       ImGui::SameLine();
       if (ImGui::Button(tr("Last inn fra disk")) && d) {
-        std::string raw;
-        if (files::read(d->path, raw)) { d->text.setText(decodeText(raw, d->enc)); d->mtime = files::mtime(d->path); changed(d); }
+        reload(d);
         close(); nextClose();
       }
       ImGui::SameLine();

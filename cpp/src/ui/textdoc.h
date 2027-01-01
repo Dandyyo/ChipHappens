@@ -43,7 +43,7 @@ class TextDoc {
   void breakMerge() { if (!undoS.empty()) undoS.back().merge = false; }
   Pos clamp(Pos p) const;
   Pos endPos() const { return {(int)lines.size() - 1, (int)lines.back().size()}; }
-  void replaceAll(const std::vector<std::string>& ls, Pos cur);  // som én angrebar endring
+  void replaceAll(const std::vector<std::string>& ls, Pos cur);  // som én angrebar endring. Er alt likt, skjer ingenting
 
  private:
   std::vector<Edit> undoS, redoS;

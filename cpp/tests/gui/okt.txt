@@ -4,15 +4,21 @@ dest Maskin /tmp
 watch #100
 saveas @UT@/okt.nc
 dirtyis 0
+mark 3
+bp 4
 goto 2
 type (ULAGRET)
+key enter
 dirtyis 1
 ro
+; merkene følger linjene, også gjennom økten
+marksis 4 5
 listis 1 1 2
 quit
 === ny start
 ro
 dirtyis 1
+marksis 4 5
 probs
 listis 1 1 2
 undo
@@ -22,6 +28,7 @@ quit
 === ny start
 ro
 dirtyis 0
+marksis 4 5
 listis 1 1 2
 rmfile @UT@/okt.nc
 quit

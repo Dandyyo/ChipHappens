@@ -1,0 +1,34 @@
+; Spørsmålet ved lukking. Knappene i «Lagre endringer?»: Lagre, Ikke lagre (98 75) og Avbryt (165 75)
+ro
+putfile @UT@/a.nc %\nG0 X1\n%\n
+putfile @UT@/b.nc %\nG0 X2\nG0 X3\n%\n
+open @UT@/a.nc
+type (A)
+open @UT@/b.nc
+type (B)
+mark 3
+unsavedis 2
+; «Ikke lagre» for a.nc og «Avbryt» for b.nc: programmet går videre, og begge er fortsatt ulagret
+closeapp
+wbtn 98 75
+wbtn 165 75
+unsavedis 2
+; «Lagre» for a.nc, som er endret på disken i mellomtiden. I «Filen er endret»: Last inn fra disk (120 69)
+pick a.nc
+mark 2
+bp 2
+putfile @UT@/a.nc %\n(NY)\nG0 X1\n%\n
+closeapp
+wbtn 33 75
+wbtn 120 69
+; så spørsmålet om b.nc
+wbtn 165 75
+unsavedis 1
+dirtyis 0
+line 2 (NY)
+marksis 3 3
+undo
+dirtyis 1
+line 1 (A)%
+marksis 2 2
+quit
