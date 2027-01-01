@@ -57,6 +57,15 @@ int main() {
   lik("X fjernes og Y settes inn", oppdater(h, 0, {{"0x", ""}, {"0y", "15"}}, "G83"), "N100 G99 G83 Y15. Z-30. R2. Q5. F0.1 K3 M8 (HULL 1)");
   lik("G99 til G98", oppdater(h, 0, {{"0ret", "G98"}}, "G83"), "N100 G98 G83 X20. Z-30. R2. Q5. F0.1 K3 M8 (HULL 1)");
   lik("G99 bort", oppdater(h, 0, {{"0ret", ""}}, "G83"), "N100 G83 X20. Z-30. R2. Q5. F0.1 K3 M8 (HULL 1)");
+  lik("M8 er ikke hullaksen i G130", oppdater("N5 G19\nG130 R2. Z-10. D20. T10. F100 K1 Q0 M8\nX0. Y10.", 1, {{"1m", "1"}}, "G130"), "N5 G19\nG130 R2. Z-10. D20. T10. F100 K1 Q0 M1 M8\nX0. Y10.");
+  {  // et antall eller en tid i ms må være et helt tall: P0.5 er ikke et halvt sekund
+    auto galt = [&](const char* g, const char* id, const char* v) {
+      for (auto& c : C) if (c["g"] == g) { auto a = cyc::defaults(c); a[id] = v; return std::to_string(cyc::buildCycle(c, a).bad.size()); }
+      return std::string("?");
+    };
+    lik("P0.5", galt("G82", "0p", "0,5"), "1"); lik("P500", galt("G82", "0p", "500"), "0"); lik("P500.", galt("G82", "0p", "500."), "0"); lik("P#1", galt("G82", "0p", "#1"), "0");
+    lik("P i G276", galt("G276", "0m", "#1") + galt("G276", "0m", "100") + galt("G276", "0m", "2"), "110");
+  }
   lik("G98 til", oppdater("N1 G83 Z-15. R2. Q4. F250 M8", 0, {{"0ret", "G98"}}, "G83"), "N1 G98 G83 Z-15. R2. Q4. F250 M8");
   lik("F uten punktum forblir uten", oppdater("G81 Z-5. R2. F250 M8", 0, {{"0f", "300"}}, "G81"), "G81 Z-5. R2. F300 M8");
   lik("gjentakelser sist", oppdater("G81 Z-5. R2. F250 (A)", 0, {{"0l", "4"}}, "G81"), "G81 Z-5. R2. F250 L4 (A)");

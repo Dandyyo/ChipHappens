@@ -185,6 +185,8 @@ inline Read readCycle(const json& c, const std::vector<std::string>& lines) {
       for (size_t i = 0; i < L.w.size(); i++) {
         auto& w = L.w[i];
         if (a.empty() || w.L != a[0] || used.count(i)) continue;
+        // det kan stå flere M på linjen, og M8 er ikke hullaksen i G130
+        if (w.L == 'M' && o.contains("s") && std::none_of(o["s"].begin(), o["s"].end(), [&](const json& s) { return nc::parseNum(s[0].get<std::string>()) == w.v; })) continue;
         used.insert(i);
         put(id, val(w), w);
         break;
