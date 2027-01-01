@@ -258,7 +258,7 @@ void Plot::buildComp() {
     const Step& s = m->steps[st];
     Seg x;
     std::memcpy(x.p0, &cp.p[k * 3 - 3], 12); std::memcpy(x.p1, &cp.p[k * 3], 12);
-    for (int c = 0; c < 3; c++) x.c[c] = uint8_t(TH.m >> (8 * c) & 255);
+    for (int c = 0; c < 3; c++) x.c[c] = uint8_t(TH.comp >> (8 * c) & 255);
     x.c[3] = 0xF0;
     x.i[0] = 1; x.i[1] = (float)st; x.i[2] = (float)s.k; x.i[3] = (float)s.sp;
     buf.push_back(x);
@@ -561,7 +561,8 @@ void Plot::pushJob() {
 }
 void Plot::setSolidCol(int c) { if (c == solidCol) return; solidCol = c; pushJob(); }
 void Plot::setModel(std::shared_ptr<const StlModel> s, const ModelRef& r) { model = std::move(s); modelRef = r; if (solidCol == 2) pushJob(); }
-bool Plot::devBusy() const { return job && !meshErr && (job->busy || meshCol != solidCol); }
+// uten modell vises emnet uten avvik, og da er det ingenting å vente på
+bool Plot::devBusy() const { return job && !meshErr && (job->busy || meshCol != (solidCol == 2 && !model ? 0 : solidCol)); }
 bool Plot::busy() const {
   if (!job || !m) return false;
   std::lock_guard<std::mutex> g(job->mu);
@@ -580,8 +581,8 @@ void Plot::setSolid(std::shared_ptr<SolidRun> r) {
   if (job) { { std::lock_guard<std::mutex> g(job->mu); job->quit = true; job->stop = true; } job->cv.notify_all(); job.reset(); }
   solid = std::move(r); meshErr = nullptr;
   if (col == 4) colorsDirty = true;
-  fKey = (const void*)1; toolKeyGl.clear();
-  if (!solid) { sCount = 0; for (auto& b : sBlk) b.n = 0; solidPos = -1; dev = DevStats{}; }  // ellers vises det gamle nettet til det nye er klart
+  fKey = (const void*)1; toolKeyGl.clear(); dev = DevStats{};
+  if (!solid) { sCount = 0; for (auto& b : sBlk) b.n = 0; solidPos = -1; }  // ellers vises det gamle nettet til det nye er klart
   for (auto& v : vs) v.dirty = true;
   if (!solid || !m || !sProg) return;
   auto j = std::make_shared<MeshJob>();
@@ -935,7 +936,7 @@ void Plot::prepTool() {
   const ToolDef& d = tools[s.ti];
   const bool turn = !s.mill && !d.round();
   const TurnShape* sh = turn ? &solid->shapes[solid->shapeOf[si]] : nullptr;
-  std::string key = turn ? "t" + std::to_string(solid->shapeOf[si]) + "/" + std::to_string((size_t)solid.get()) : "m" + toolToJson(d).dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
+  std::string key = turn ? "t" + std::to_string(solid->shapeOf[si]) : "m" + toolToJson(d).dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
   tHit = hit ? solid->mark[si] : 0;
   if (key != toolKeyGl) {
     ToolMesh tm = turn ? turnMesh(d, *sh) : millMesh(d);
@@ -1125,8 +1126,8 @@ void Plot::hoverMeas(int i, ImVec2 mp, bool on) {
   auto s = showSolid && solidReady() ? snapshot() : nullptr;
   const View& v = vs[(size_t)i];
   const float k[6] = {v.x, v.y, v.s, yaw, pitch, (float)(meas * 10 + measN)};
-  if (hovView == i && mp.x == hovMp.x && mp.y == hovMp.y && s.get() == hovSnap && !std::memcmp(k, hovKey, sizeof k)) return;
-  hovView = i; hovMp = mp; hovSnap = s.get(); std::memcpy(hovKey, k, sizeof k);
+  if (hovView == i && mp.x == hovMp.x && mp.y == hovMp.y && !hovSnap.owner_before(s) && !s.owner_before(hovSnap) && !std::memcmp(k, hovKey, sizeof k)) return;
+  hovView = i; hovMp = mp; hovSnap = s; std::memcpy(hovKey, k, sizeof k);
   hov = pickAt(v, mp, s, snapFor(v), measPath && meas != 4 ? 6 : 0);
   hov.s.reset();
 }

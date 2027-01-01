@@ -71,7 +71,7 @@ void App::cutUpdate() {
     if (!solidPending->cancel && solidPending->err) {
       solidFail(solidPending->err);
     } else if (!solidPending->cancel) {
-      solidRun = solidPending;
+      solidRun = solidPending; solidNo++;
       matHits.clear(); matHits.insert(solidRun->hits.begin(), solidRun->hits.end());
       bodyHits.clear(); bodyHits.insert(solidRun->bodyHits.begin(), solidRun->bodyHits.end());
       matMs = solidRun->ms;
@@ -638,7 +638,7 @@ void App::modelUpdate() {
     auto j = grvJob;
     grvJob.reset();
     if (j->fail) msg(std::string(tr("Stikkstål fra modellen kunne ikke finnes: ")) + j->fail + ".", 12);
-    else if (j->sim == sim.get()) {
+    else if (sim && j->sim == sim->gen) {
       for (auto& t : j->res) O.tools[t.first] = t.second;
       if (!j->res.empty()) { toolsRev++; saveSettings(); }
       msg((!j->res.empty() ? tr("Stikkstål fra modellen: ") + j->txt : std::string(tr("Fant ingen bredde som passer modellen"))) + (j->bad && !j->res.empty() ? ". " + std::to_string(j->bad) + tr(" passet ikke.") : "."), 12);
@@ -707,7 +707,7 @@ void App::fitGrooves() {
   Document* d = cur();
   if (grvJob || solidPending || !modelRaw || !matActive() || !sim || !sim->m || !d || !d->model || d->id != sim->docId || tnames.size() != tdefs.size() || ttexts.size() != tdefs.size()) return;
   auto j = std::make_shared<GrvJob>();
-  j->sim = sim.get();
+  j->sim = sim->gen;
   grvJob = j;
   auto run = solidRun; auto s = sim; auto mo = modelRaw;
   bg::start(tr("stikkstål"), [j, run, s, mo, ref = *d->model, defs = tdefs, names = tnames, texts = ttexts] {

@@ -469,11 +469,13 @@ void App::refresh(bool force) {
       if (sim != it->second) { sim = it->second; ready(); }
       return;
     }
+    std::lock_guard<std::mutex> l(mu);
     if (pending && pending->key == key) return;
   }
   long long g = ++gen;
   wantGen = g;
   if (worker.joinable()) worker.join();
+  pending.reset();  // en som ble ferdig, men ikke hentet, er foreldet nå. Ble den liggende, stoppet nøkkelen over en ny beregning av samme tekst
   auto r = std::make_shared<SimResult>();
   r->gen = g; r->docId = d->id; r->key = key;
   for (auto& x : docs) r->snap.push_back(std::make_unique<nc::Doc>(engineDoc(*x)));

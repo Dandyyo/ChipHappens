@@ -218,7 +218,7 @@ void App::frameUI() {
 }
 
 bool App::idle() {
-  return !pending && !worker.joinable() && changedAt < 0 && !solidPending && !loadJob && !fitJob && !grvJob && !surfJob && !(histWait && dlg == "hist") && !plot.waiting() && !(loadFit && matActive() && cur() && loadFit == cur()->id) && !(O.matSim && O.plot && plot.busy());
+  return !simPending() && !worker.joinable() && changedAt < 0 && !solidPending && !loadJob && !fitJob && !grvJob && !surfJob && !(histWait && dlg == "hist") && !plot.waiting() && !(loadFit && matActive() && cur() && loadFit == cur()->id) && !(O.matSim && O.plot && plot.busy());
 }
 
 /* ---------- Testmodus: skriptede steg med skjermbilder ---------- */
@@ -249,7 +249,7 @@ void App::runTest() {
   if (!gLater.empty()) { auto f = gLater.front(); gLater.pop_front(); f(); return; }
   if (!ImGui::GetCurrentContext()->InputEventsQueue.empty()) return;  // ImGui deler tastene fra «write» på flere bilder
   if (wait > 0) { wait--; return; }
-  if (pending || (worker.joinable() && !sim)) return;  // vent på simulering
+  if (simPending() || (worker.joinable() && !sim)) return;  // vent på simulering
   while (si < (int)steps.size()) {
     std::string s = trim(steps[si++]);
     if (s.empty() || s[0] == ';') continue;
@@ -448,7 +448,7 @@ void App::runTest() {
       for (; k < 1200 && plot.solidPos == from; k++) { setT(k % 2 ? b : a, true); plot.pollMesh(); std::this_thread::sleep_for(std::chrono::milliseconds(16)); }
       std::fprintf(stderr, "%s emnet under avspilling: fra %d til %d etter %d stillinger\n", plot.solidPos != from ? "OK" : "AVVIK", from, plot.solidPos, k);
     }
-    else if (cmd == "devwait") { static int k = 0; if (plot.devBusy() && k++ < 4000) { si--; wait = 1; std::this_thread::sleep_for(std::chrono::milliseconds(20)); return; } k = 0; auto& s = plot.dev; std::fprintf(stderr, "avvik: ok %d innen %.2f mer %.2f mindre %.2f maks %.3f %.3f linje %d\n", s.ok, 100 * s.in / std::max(1e-9, s.area), 100 * s.more / std::max(1e-9, s.area), 100 * s.less / std::max(1e-9, s.area), s.maxMore, s.maxLess, s.lineLess + 1); }
+    else if (cmd == "devwait") { static int k = 0; if (plot.devBusy() && k++ < 4000) { si--; wait = 1; std::this_thread::sleep_for(std::chrono::milliseconds(20)); return; } if (k > 4000) std::fprintf(stderr, "AVVIK avviket ble aldri ferdig målt\n"); k = 0; auto& s = plot.dev; std::fprintf(stderr, "avvik: ok %d innen %.2f mer %.2f mindre %.2f maks %.3f %.3f linje %d\n", s.ok, 100 * s.in / std::max(1e-9, s.area), 100 * s.more / std::max(1e-9, s.area), 100 * s.less / std::max(1e-9, s.area), s.maxMore, s.maxLess, s.lineLess + 1); }
     else if (cmd == "zoom") plot.zoomTool((float)std::atof(arg.c_str()));
     else if (cmd == "fit3") plot.fit();
     else if (cmd == "hold") plot.holdMode = std::atoi(arg.c_str());
@@ -679,7 +679,7 @@ int main(int argc, char** argv) {
   // gjelder først i det tredje. Uten dette ruller teksten først når ventetiden under er ute
   int extra = 3;
   while (!glfwWindowShouldClose(win) && !app.quit) {
-    if (app.playing || app.pending || app.changedAt >= 0 || !app.testScript.empty() || app.worker.joinable() || extra > 0) glfwPollEvents();
+    if (app.playing || app.simPending() || app.changedAt >= 0 || !app.testScript.empty() || app.worker.joinable() || extra > 0) glfwPollEvents();
     else glfwWaitEventsTimeout(ImGui::IsAnyMouseDown() ? 0.015 : 0.5);  // knappen holdt nede: merking under vinduet ruller
     if (!ImGui::GetCurrentContext()->InputEventsQueue.empty()) extra = 3; else if (extra > 0) extra--;
     if (app.O.ui != lastScale) {  // ny størrelse på grensesnittet

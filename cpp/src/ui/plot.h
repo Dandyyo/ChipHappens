@@ -114,7 +114,7 @@ class Plot {
   Click pickAt(const View& v, ImVec2 mp, const std::shared_ptr<const Solid>& s, double snapPx, double pathPx) const;
   int pathAt(const View& v, ImVec2 mp, double px, D3& p, D3& dir, bool verts) const;
   struct Pend { bool on = false; int view = 0; ImVec2 mp; double at = 0; } pend;
-  Click hov; int hovView = -1; ImVec2 hovMp{-1, -1}; float hovKey[6] = {}; const void* hovSnap = nullptr;
+  Click hov; int hovView = -1; ImVec2 hovMp{-1, -1}; float hovKey[6] = {}; std::weak_ptr<const Solid> hovSnap;
   void drawMeas(View& v, ImDrawList* dl, ImVec2 o, int i);
   void click(int i, ImVec2 mp); void runClick(); void hoverMeas(int i, ImVec2 mp, bool on); double snapFor(const View& v) const;
   // verktøyet i 3D
