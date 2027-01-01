@@ -126,7 +126,7 @@ void App::dialogs() {
       ImGui::SameLine();
       if (ImGui::Button(tr("Avbryt")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) { stopClose(); close(); }
       if (next) {
-        closeQueue.erase(closeQueue.begin());
+        closeQueue.erase(std::remove(closeQueue.begin(), closeQueue.end(), d), closeQueue.end());  // ikke den første: på Windows kan krysset trykkes mens «Lagre som» er åpen, og da er køen en annen
         if (closeQueue.empty()) { close(); if (closingApp) quit = true; }
       }
       ImGui::EndPopup();
@@ -135,15 +135,21 @@ void App::dialogs() {
     if (beginDlg(tr("Filen er endret"), open, W)) {
       Document* d = nullptr;
       for (auto& x : docs) if (x->id == S.value("doc", -1)) d = x.get();
+      const json rest = S.value("rest", json::array());
+      auto go = [&] { nextClose(); if (dlg.empty()) for (auto& x : docs) for (auto& r : rest) if (r == x->id) askDisk(x.get()); };
       if (d) ImGui::TextWrapped(tr("%s er endret på disken av et annet program siden du åpnet den."), d->name.c_str());
       if (ImGui::Button(tr("Avbryt"))) { stopClose(); close(); }
       ImGui::SameLine();
       if (ImGui::Button(tr("Last inn fra disk")) && d) {
         reload(d);
-        close(); nextClose();
+        close(); go();
       }
       ImGui::SameLine();
-      if (priBtn(tr("Overskriv")) && d) { d->mtime = -1; close(); if (save(d)) nextClose(); else stopClose(); }
+      if (priBtn(tr("Overskriv")) && d) {
+        const int64_t t = d->mtime;
+        d->mtime = -1; close();
+        if (save(d)) go(); else { d->mtime = t; stopClose(); }  // det gikk ikke: neste gang må det spørres igjen
+      }
       ImGui::EndPopup();
     }
   } else if (dlg == "rename") {

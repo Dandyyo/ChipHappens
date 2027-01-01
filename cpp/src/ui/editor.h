@@ -92,11 +92,13 @@ class EditorView {
   bool dragging = false;
   double hoverT = 0; ImVec2 hoverM; bool hoverSent = false;
   Pos hit(ImVec2 local) const;
-  void handleKeys(); void commandKeys();
+  void handleKeys(); bool commandKeys(ImGuiKey key);  // false: tasten flyttet tastene et annet sted
   void leaveFold();
   void moveV(int d, bool sel);
   void ensureVisible();
 };
 
+void clipSet(std::string t);  // utklippstavlen, med linjeslutten systemet bruker
+std::string clipGet();        // bare med \n. Tom når det ikke er tekst der
 int cellOf(const std::string& s, int byteCol);
 int byteOf(const std::string& s, int cell);

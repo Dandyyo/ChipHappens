@@ -24,7 +24,8 @@ int main() {
   er("tomt søk", treff("", "G0"), "ugyldig");
   er("ugyldig uttrykk", treff("X(", "X(", false, true), "ugyldig");
   er("uttrykk", treff("x-?\\d+", "G1 X-10. x5", false, true), "3+4 9+2");
-  er("tomt treff stopper", treff("Q*", "G0 QQ", false, true), "");
+  er("tomt treff hoppes over", treff("Q*", "G0 QQ", false, true), "3+2");
+  er("også i «Erstatt»", bytt("\\d*", "G1 X20", "#1", true), "2 G#1 X#1");
   // «Erstatt» må se det som står rundt treffet
   er("etterfulgt av", bytt("X[0-9]+(?=\\. Y)", "G1 X10. Y5. X20. Z1.", "U99", true), "1 G1 U99. Y5. X20. Z1.");
   er("grupper", bytt("X(\\d+)", "X10 X20", "U$1$1", true), "2 U1010 U2020");

@@ -1,5 +1,70 @@
 ; Spørsmålet ved lukking. Knappene i «Lagre endringer?»: Lagre, Ikke lagre (98 75) og Avbryt (165 75)
 ro
+; Kan ikke versjonen skrives i historikken, lagres filen, og det sies fra
+putfile @UT@/cfg/chiphappens/historikk ikke en mappe
+putfile @UT@/h.nc %\nG0 X1\n%\n
+open @UT@/h.nc
+type (H)
+saveas @UT@/h.nc
+msgis Lagret h.nc. Historikken fikk ikke med lagringen
+filehas @UT@/h.nc (H)
+rmfile @UT@/cfg/chiphappens/historikk
+type (H2)
+saveas @UT@/h.nc
+msgis Lagret h.nc
+closedoc
+; En tom fil har ingen linjeslutt selv: da gjelder innstillingen, som for nye programmer
+putfile @UT@/tom.nc
+open @UT@/tom.nc
+eolis crlf
+type %
+closedoc
+wbtn 98 75
+; Går det ikke å skrive over (her er filen blitt en mappe), spørres det igjen neste gang
+putfile @UT@/e.nc %\n(E)\n%\n
+open @UT@/e.nc
+type (MIN E)
+rmfile @UT@/e.nc
+mkfiles 0 @UT@/e.nc
+keys ctrl+s
+dlgis conflict
+wbtn 230 69
+msgis Lagring feilet
+dirtyis 1
+rmfile @UT@/e.nc
+putfile @UT@/e.nc %\n(NY E)\n%\n
+keys ctrl+s
+dlgis conflict
+filehas @UT@/e.nc (NY E)
+wbtn 120 69
+line 2 (NY E)
+closedoc
+; «Lagre alle» når to filer er endret på disken: det spørres om begge, én etter én
+putfile @UT@/c.nc %\n(C)\n%\n
+putfile @UT@/d.nc %\n(D)\n%\n
+open @UT@/c.nc
+type (MIN C)
+open @UT@/d.nc
+type (MIN D)
+putfile @UT@/c.nc %\n(NY C)\n%\n
+putfile @UT@/d.nc %\n(NY D)\n%\n
+saveall
+msgis Ikke lagret: c.nc, d.nc
+dlgis conflict
+; Last inn fra disk for c.nc, Overskriv for d.nc
+wbtn 120 69
+dlgis conflict
+pick c.nc
+dirtyis 0
+line 2 (NY C)
+wbtn 230 69
+dlgis 
+pick d.nc
+dirtyis 0
+filehas @UT@/d.nc (MIN D)
+closedoc
+pick c.nc
+closedoc
 putfile @UT@/a.nc %\nG0 X1\n%\n
 putfile @UT@/b.nc %\nG0 X2\nG0 X3\n%\n
 open @UT@/a.nc
@@ -31,4 +96,16 @@ undo
 dirtyis 1
 line 1 (A)%
 marksis 2 2
+; Sammenligningen skjuler plottet når vinduet er smalt. Lukkes programmet imens, skal plottet være på neste gang, også når
+; en ny sammenligning ble startet midt i den første («Sammenlign» i historikken)
+putfile @UT@/cfg/chiphappens/settings.json {"lang":"nb","plot":true,"ui":1.3}
+powercut
+=== ny start
+ro
+cmp 1
+cmp 1
+quit
+=== ny start
+ro
+filehas @UT@/cfg/chiphappens/settings.json "plot": true
 quit

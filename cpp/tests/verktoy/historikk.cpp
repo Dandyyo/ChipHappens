@@ -28,6 +28,12 @@ int main(int argc, char** argv) {
   hist::save(dir, "gammel klokke", false, 5, t0 - 86400);
   ok("klokken stilt tilbake", innhold() == "gammel klokke utenfra v5 v6 v7 ", innhold());
 
+  // kan ikke versjonen skrives, sies det fra (her er mappen en fil, som root heller ikke kommer forbi)
+  std::string err; const std::string fil = std::string(argc > 1 ? argv[1] : ".") + "/historikk-fil";
+  files::writeAtomic(fil, "x");
+  ok("kan ikke skrives", !hist::save(fil + "/p", "v1", false, 5, t0, &err) && !err.empty(), err);
+  ok("det går bra", hist::save(dir, "gammel klokke", false, 5, t0 - 86400, &(err = "")) && err.empty(), err); fs::remove(fs::u8path(fil), ec);
+
   hist::Job j;
   hist::read(j, dir, {"v6", "G1"});
   ok("lest", j.done && j.listed && j.rows.size() == 5);

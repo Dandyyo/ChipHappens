@@ -28,10 +28,11 @@ inline std::vector<fs::path> versions(const std::string& dir) {
 
 // Navnet har tidspunktet for lagringen, også for filen før lagring. Med filens egen dato ble en fil som var eldre enn de
 // andre (kopiert fra minnepinne eller maskin), lagt først og ryddet bort med en gang
-inline void save(const std::string& dir, const std::string& content, bool before, int keep, std::time_t now) {
-  if (dir.empty()) return;
+// Gir false med grunnen i err når versjonen ikke ble tatt vare på (disken med innstillingene kan være full når den med programmet ikke er det)
+inline bool save(const std::string& dir, const std::string& content, bool before, int keep, std::time_t now, std::string* err = nullptr) {
+  if (dir.empty()) return true;
   auto v = versions(dir);
-  if (!v.empty()) { std::string last; if (files::read(v.back().u8string(), last) && last == content) return; }
+  if (!v.empty()) { std::string last; if (files::read(v.back().u8string(), last) && last == content) return true; }
   std::error_code ec;
   fs::create_directories(fs::u8path(dir), ec);
   char b[40];
@@ -39,10 +40,11 @@ inline void save(const std::string& dir, const std::string& content, bool before
   const std::string name = std::string(b) + (before ? "-0" : "-1");
   std::string file = name + ".nc";
   for (int k = 2; files::exists(dir + "/" + file); k++) file = name + "-" + std::to_string(k) + ".nc";
-  if (!files::writeAtomic(dir + "/" + file, content)) return;
+  if (!files::writeAtomic(dir + "/" + file, content, err)) return false;
   v = versions(dir);
   int over = (int)v.size() - keep;
   for (auto& p : v) if (over > 0 && p.filename() != fs::u8path(file)) { fs::remove(p, ec); over--; }  // aldri den nye, selv om klokken er stilt tilbake
+  return true;
 }
 
 struct Row { std::string path, when; bool before = false; int lines = -1, ch = 0; };  // lines < 0: ikke lest. ch: linjer som er ulike programmet nå

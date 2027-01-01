@@ -43,10 +43,9 @@ std::string TextDoc::get(Pos a, Pos b) const {
   o += lines[b.line].substr(0, b.col);
   return o;
 }
-Pos TextDoc::rawReplace(Pos a, Pos b, const std::string& t, std::string* removed) {
+Pos TextDoc::rawReplace(Pos a, Pos b, const std::string& t) {
   a = clamp(a); b = clamp(b);
   if (b < a) std::swap(a, b);
-  if (removed) *removed = get(a, b);
   std::string head = lines[a.line].substr(0, a.col), tail = lines[b.line].substr(b.col);
   std::vector<std::string> ins;
   std::string cur = head;
@@ -99,19 +98,30 @@ Pos TextDoc::rawReplace(Pos a, Pos b, const std::string& t, std::string* removed
   }
   return {a.line + (int)ins.size() - 1, endCol};
 }
+static std::set<int> part(const std::set<int>& m, int a, int b) { std::set<int> r; for (auto i = m.lower_bound(a); i != m.end() && *i <= b; ++i) r.insert(*i - a); return r; }
+void TextDoc::apply(Edit& e) {
+  const Pos b = endOf(e.a, e.removed);
+  const std::set<int>* m[2] = {&marks, &stops};
+  for (int k = 0; k < 2; k++) e.was[k] = part(*m[k], e.a.line, b.line);
+  e.afterCur = rawReplace(e.a, b, e.inserted);
+  for (int k = 0; k < 2; k++) e.is[k] = part(*m[k], e.a.line, e.afterCur.line);
+}
 Pos TextDoc::replace(Pos a, Pos b, const std::string& t, Pos curBefore, bool merge) {
+  a = clamp(a); b = clamp(b);  // angre og gjenta går ut fra stedet, så det må finnes
   if (b < a) std::swap(a, b);
-  std::string rem;
-  Pos e = rawReplace(a, b, t, &rem);
+  Edit e{a, get(a, b), t, curBefore, {}, 0, merge, {}, {}};
+  e.inserted.erase(std::remove(e.inserted.begin(), e.inserted.end(), '\r'), e.inserted.end());
+  apply(e);
   redoS.clear();
-  if (merge && !undoS.empty() && undoS.back().merge && rem.empty() && t.find('\n') == std::string::npos) {
+  if (merge && !undoS.empty() && undoS.back().merge && e.removed.empty() && t.find('\n') == std::string::npos) {
     Edit& l = undoS.back();
     Pos le = endOf(l.a, l.inserted);
-    if (le == a && l.inserted.size() < 200) { l.inserted += t; l.afterCur = e; ver++; return e; }
+    if (le == a && l.inserted.size() < 200) { l.inserted += e.inserted; l.afterCur = e.afterCur; ver++; return e.afterCur; }
   }
-  undoS.push_back({a, rem, t, curBefore, e, nextId++, merge});
+  e.id = nextId++;
+  undoS.push_back(std::move(e));
   if (undoS.size() > 5000) { baseId = undoS[999].id; undoS.erase(undoS.begin(), undoS.begin() + 1000); }
-  return e;
+  return undoS.back().afterCur;
 }
 void TextDoc::setFolds(std::vector<Fold> f) {
   folds = std::move(f);
@@ -148,7 +158,17 @@ void TextDoc::replaceAll(const std::vector<std::string>& ls, Pos cur) {
 bool TextDoc::undo(Pos& cur) {
   if (undoS.empty()) return false;
   Edit e = undoS.back(); undoS.pop_back();
-  rawReplace(e.a, endOf(e.a, e.inserted), e.removed, nullptr);
+  // Et merke på en linje som ble fjernet, flyttet seg til naboen. Er merkene der som de var etter endringen, skal de tilbake
+  // der de sto. Er noe satt eller fjernet siden, følger de linjene som ellers
+  const Pos z = endOf(e.a, e.inserted);
+  std::set<int>* m[2] = {&marks, &stops};
+  bool same[2];
+  for (int k = 0; k < 2; k++) same[k] = part(*m[k], e.a.line, z.line) == e.is[k];
+  const Pos r = rawReplace(e.a, z, e.removed);
+  for (int k = 0; k < 2; k++) if (same[k]) {
+    m[k]->erase(m[k]->lower_bound(e.a.line), m[k]->upper_bound(r.line));
+    for (int l : e.was[k]) m[k]->insert(e.a.line + l);
+  }
   cur = e.beforeCur;
   e.merge = false;
   redoS.push_back(e);
@@ -157,7 +177,7 @@ bool TextDoc::undo(Pos& cur) {
 bool TextDoc::redo(Pos& cur) {
   if (redoS.empty()) return false;
   Edit e = redoS.back(); redoS.pop_back();
-  rawReplace(e.a, endOf(e.a, e.removed), e.inserted, nullptr);
+  apply(e);
   cur = e.afterCur;
   undoS.push_back(e);
   return true;

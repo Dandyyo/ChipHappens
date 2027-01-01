@@ -26,7 +26,7 @@ void Finder::each(const std::string& s, const std::function<void(int, int)>& f) 
     return;
   }
   for (std::sregex_iterator it(s.begin(), s.end(), rx), e; it != e; ++it) {
-    if (!it->length(0)) break;
+    if (!it->length(0)) continue;  // «X?» treffer også ingenting; resten av linjen skal likevel være med
     f((int)it->position(0), (int)it->length(0));
   }
 }
@@ -39,7 +39,7 @@ int Finder::replace(std::string& s, const std::string& r, int col) const {
   // treffet i selve linjen brukes, ikke et nytt søk i det som traff: ellers mangler det uttrykket ser på rundt
   if (!isRe) each(s, [&](int p, int len) { if (col < 0 || p == col) put((size_t)p, (size_t)len, r); });
   else for (std::sregex_iterator it(s.begin(), s.end(), rx), e; it != e; ++it) {
-    if (!it->length(0)) break;
+    if (!it->length(0)) continue;
     if (col < 0 || it->position(0) == col) put((size_t)it->position(0), (size_t)it->length(0), it->format(r));
   }
   if (n) { o.append(s, end, std::string::npos); s = o; }

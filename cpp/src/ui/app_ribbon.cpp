@@ -196,10 +196,10 @@ void App::ribbon() {
     col3End();
     gEnd();
     gBegin(tr("Utklipp"));
-    if (big(IC_CLIPBOARD_PASTE, tr("Lim inn"), false, true, "Ctrl+V")) { const char* c = ImGui::GetClipboardText(); if (c) { std::string t = c; t.erase(std::remove(t.begin(), t.end(), '\r'), t.end()); e.insert(t); changed(d); } }
+    if (big(IC_CLIPBOARD_PASTE, tr("Lim inn"), false, true, "Ctrl+V")) { if (const std::string t = clipGet(); !t.empty()) { e.insert(t); changed(d); } }
     col3Begin();
-    if (small(IC_SCISSORS, tr("Klipp ut"), false, e.hasSel())) { ImGui::SetClipboardText(e.selText().c_str()); e.insert(""); changed(d); }
-    if (small(IC_COPY, tr("Kopier"), false, e.hasSel())) ImGui::SetClipboardText(e.selText().c_str());
+    if (small(IC_SCISSORS, tr("Klipp ut"), false, e.hasSel())) { clipSet(e.selText()); e.insert(""); changed(d); }
+    if (small(IC_COPY, tr("Kopier"), false, e.hasSel())) clipSet(e.selText());
     if (small(IC_TEXT_SELECT, tr("Merk alt"))) e.selectAll();
     col3End();
     gEnd();
@@ -487,9 +487,9 @@ void App::editorMenu() {
   if (!ImGui::BeginPopup("edctx")) return;
   auto& e = ed();
   Document* d = cur();
-  if (ImGui::MenuItem(tr("Klipp ut"), "Ctrl+X", false, e.hasSel())) { ImGui::SetClipboardText(e.selText().c_str()); e.insert(""); changed(d); }
-  if (ImGui::MenuItem(tr("Kopier"), "Ctrl+C", false, e.hasSel())) ImGui::SetClipboardText(e.selText().c_str());
-  if (ImGui::MenuItem(tr("Lim inn"), "Ctrl+V")) { const char* c = ImGui::GetClipboardText(); if (c) { std::string t = c; t.erase(std::remove(t.begin(), t.end(), '\r'), t.end()); e.insert(t); changed(d); } }
+  if (ImGui::MenuItem(tr("Klipp ut"), "Ctrl+X", false, e.hasSel())) { clipSet(e.selText()); e.insert(""); changed(d); }
+  if (ImGui::MenuItem(tr("Kopier"), "Ctrl+C", false, e.hasSel())) clipSet(e.selText());
+  if (ImGui::MenuItem(tr("Lim inn"), "Ctrl+V")) { if (const std::string t = clipGet(); !t.empty()) { e.insert(t); changed(d); } }
   ImGui::Separator();
   if (ImGui::MenuItem(tr("NC-assistent …"), "F2")) openDlg("assist", {{"line", e.cur.line}});
   if (ImGui::MenuItem(tr("Syklusveiviser …"), "F9")) cycleDlg();
