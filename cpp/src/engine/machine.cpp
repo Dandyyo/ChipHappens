@@ -1148,7 +1148,22 @@ bool Machine::gcodes(const std::vector<int>& G, double* W, bool* has, bool* dec)
           cl = abc[2]; rot->al = true; fed = abc;
         }
         one = AV; break;
-      default: warn("G" + gName(g) + tr(" har ingen effekt i simuleringen"));
+      default: {
+        // Koder simuleringen ikke regner ut. Uten dette ble tallene i blokken en vanlig bevegelse, ofte i ilgang gjennom emnet
+        auto er = [&](std::initializer_list<int> l) { return !old && md->matrix && std::find(l.begin(), l.end(), g) != l.end(); };
+        if (er({11, 21, 31, 22, 32, 61, 62})) {  // gjenge med C-akse, spiral, evolvent, spline og NURBS
+          m.mot = 1; cyc.reset(); lc.hasT = false;
+          warn("G" + gName(g) + tr(": simuleringen viser bevegelsen som en rett linje med mating"), "advarsel");
+        } else if (er({711, 721, 745, 746, 748, 822, 845, 846, 848, 2845, 2846, 2848, 2885, 2886, 2888})) {  // fasing, automatisk stikkboring og gjenging i ett drag
+          needCyc(); cyc->g = g;
+          warn("G" + gName(g) + tr(": simuleringen viser syklusen som vanlig boring eller gjenging"), "advarsel");
+        } else {
+          // X og Y er et senter, et startpunkt, et nytt plan eller en innstilling: hull på rekke (G34.1–G37.1), G68.4, G148, G7, G8.5, G12 og G13
+          const bool tall = er({341, 350, 360, 371, 684, 1480, 70, 85, 120, 130});
+          if (tall) one = AV;
+          warn("G" + gName(g) + tr(" har ingen effekt i simuleringen"), tall ? "advarsel" : "info");
+        }
+      }
     }
   }
   const char AX[3] = {'X', 'Y', 'Z'};
@@ -1447,11 +1462,12 @@ bool Machine::drill(double* W, bool* has, bool* dec, std::array<int, 3>*) {
   else n = H('K') ? Wv('K') : H('L') ? Wv('L') : 1;
   if (n <= 0) return false;
   if (isNil(c.Z)) { warn("G" + gName(c.g) + tr(" mangler ") + std::string(1, dk) + tr("-dybde"), "feil", false); return false; }
-  const bool tapping = gi == 84 || g0 == 740 || (gi == 88 && la);
+  const bool tapping = gi == 84 || gi == 74 || (gi == 88 && la);
   // Synkron gjengetapp: F er stigningen også i G94. Integrex velger det for G74 og G84 når H0 ikke er gitt, og G84.2 og G84.3
-  // er alltid det. I G284 og G284.2 (13-3-5), og i G84 på Fanuc og NTX, følger F G94/G95 (G98/G99).
+  // er alltid det. I G284 og G284.2 (13-3-5), og i G84 på Fanuc og NTX, følger F G94/G95 (G98/G99). I gjenging i ett drag
+  // (G74.5–G74.8, G84.5–G84.8 og G284.5–G288.8) er F alltid stigningen (13-1-23 og 13-3-6).
   if (!la && H('H')) c.H = Wv('H');
-  const bool pitch = maz && !la && (frac || c.H != 0);
+  const bool pitch = maz && (frac >= 5 || (!la && (frac || c.H != 0)));
   const bool always = maz && !la && !opt.legacyTime && (g0 == 770 || g0 == 870);  // G77 og G87 går til startpunktet også i G99
   for (int r = 0; r < std::min(n, 1000.0); r++) {
     double sv = W[Li(dk)]; bool sh_ = has[Li(dk)];

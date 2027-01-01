@@ -2584,5 +2584,7 @@
 "Ved gravering med C-aksen (G7.1 og G12.1).": "For engraving with the C axis (G7.1 and G12.1).",
 "G130: tornadogjenging er ikke med i simuleringen": "G130: tornado threading is not simulated",
 "G52: forskyvning av B og C er ikke med i simuleringen": "G52: shift of B and C is not simulated",
-"G51.1: speiling av B og C er ikke med i simuleringen": "G51.1: mirroring of B and C is not simulated"
+"G51.1: speiling av B og C er ikke med i simuleringen": "G51.1: mirroring of B and C is not simulated",
+": simuleringen viser bevegelsen som en rett linje med mating": ": the simulation shows the motion as a straight line at feed rate",
+": simuleringen viser syklusen som vanlig boring eller gjenging": ": the simulation shows the cycle as plain drilling or tapping"
 }

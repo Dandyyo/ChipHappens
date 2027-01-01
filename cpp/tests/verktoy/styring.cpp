@@ -245,6 +245,20 @@ static void hull() {
   // G16 i G12.1: C er vinkelen også i borsyklusene
   u = go("maz", MAZ + "G0 X100. C0. Z5.\nG12.1\nG16\nG81 X50. C30. Z-5. R2. F100.\nC60.\nG80\nM30"); sted(*u, u->steg(8, 0), 50 * std::cos(30 * D2R), 25, 5, "G81 X50. C30. i G16 og G12.1"); sted(*u, u->steg(9, 0), 25, 50 * std::cos(30 * D2R), 5, "C60.");
 }
+// Koder som ikke er med i simuleringen: tallene i blokken skal ikke bli en bevegelse, og en matebevegelse skal ikke gå i ilgang
+static void ukjente() {
+  const std::string R = MAZ + "G10.9 X0\nG0 X50. Y0. Z5.\n";  // linje 1–6
+  auto u = go("maz", R + "G81 Z-5. R2. F200. L0\nG34.1 X0. Y0. I30. J0. K6\nG80\nM30"); ok(u->antall(8) == 0, "G34.1 borer ikke et hull i sentrum"); ok(u->sier("G34.1 har ingen effekt") && u->harFeil(), "G34.1 meldes");
+  for (const char* q : {"G35 X0. Y0. I10. J0. K5", "G148 X10. Y0.", "G8.5 P2 X0 I1.5 K1.", "G7 Y0", "G68.4 X5. Y0. Z0. I0. J0. K10."}) ok(go("maz", R + q + "\nM30")->steg(6).line >= 0 && go("maz", R + q + "\nM30")->antall(7) == 0, std::string(q) + " er ingen bevegelse");
+  u = go("maz", R + "G2.1 X0. Y20. I-50. J0. F100.\nG0 Z50.\nM30"); ok(u->steg(7).t == 1, "G2.1 er mating"); sted(*u, u->steg(7), 0, 20, 5, "G2.1");
+  u = go("maz", R + "G72.1 X10. Y20. Z-1. R2. Q8. F100.\nG80\nM30"); ok(u->antall(7) >= 4, "G72.1 går ned fra R-punktet"); sted(*u, u->steg(7, 0), 10, 20, 5, "G72.1, over hullet"); sted(*u, u->steg(7, 2), 10, 20, -1, "G72.1, bunnen"); ok(u->steg(7, 2).t == 1, "G72.1 mater ned");
+  for (const char* g : {"G74.5", "G84.5", "G284.5"}) {  // gjenging i ett drag: F er stigningen også i G94 (S500 og 1 mm gir 500 mm/min)
+    u = go("maz", R + g + " X0. Y0. Z-14. R2. F1. I-30.\nG80\nM30"); int n = 0;
+    for (auto& s : u->m->steps) if (s.line == 6 && s.t == 4) { n++; lik(s.rate, 500, std::string(g) + ", farten ned"); lik(u->slutt(s)[2], -14, std::string(g) + ", bunnen"); }
+    ok(n == 1, std::string(g) + " gjenger én gang"); ok(u->sier("vanlig boring eller gjenging"), std::string(g) + " meldes");
+  }
+  u = go("fl", "G98\nT0101\nG0 X50. Z5.\nG36 X40.\nM30"); ok(u->antall(4) == 1, "G36 på Fanuc dreiebenk går fortsatt til X40.");
+}
 // Argumentene i et makrokall er ikke verktøy, stopp og bevegelser
 static void makrokall() {
   auto u = go("maz", MAZ + "G0 X0. Y0. Z5.\nG130 R2. Z-10. D10. T1.5 V5. F100. H5. I1. J2. K1. Q1. E0.5 M1\nX20. Y20.\nG67\nM30");
@@ -264,7 +278,7 @@ static void posisjon() {
   }
 }
 int main() {
-  gjenging(); tid(); bevegelser(); geometri(); figur(); sykluser(); variabler(); samspill(); hull(); makrokall(); posisjon();
+  gjenging(); tid(); bevegelser(); geometri(); figur(); sykluser(); variabler(); samspill(); hull(); ukjente(); makrokall(); posisjon();
   std::printf("%d kontroller, %d feil\n", antall, feil);
   return feil ? 1 : 0;
 }
