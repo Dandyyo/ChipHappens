@@ -128,13 +128,13 @@ bool parseInsert(const std::string& text, ToolDef& d) {
 namespace {
 const std::string NUM = "(\\d+\\.?\\d*|\\.\\d+)", FREE = "(?:^|[^A-Z0-9./#])";  // FREE: tallet er ikke en del av A25R, H1 eller 1/2
 // Det som kan følge en diameter uten enhet: «BOR 8.5», «BROTSJ 10H7», «BOR 6.8 FOR M8». Ikke «3 HULL», «5XD» og «118 GRADER»
-const std::string AFTER = "(?![\\d.])(?=\\s*(?:$|[|,;:()+-]|\\d|[HML]\\d|R\\s*=?\\s*\\.?\\d|HM\\b|HSS\\b|VHM\\b|FOR\\b|TIL\\b|(?:\\sX\\s*|X)(?!(?:30|45|60|90)\\b)\\d+\\.?\\d*\\s*(?:$|[^XD0-9.])))";
+const std::string AFTER = "(?![\\d.])(?=\\s*(?:$|[|,;:()+-]|\\d|[HML]\\d|R\\s*=?\\s*\\.?\\d|HM\\b|HSS\\b|VHM\\b|FOE?R\\b|TIL\\b|(?:\\sX\\s*|X)(?!(?:30|45|60|90)\\b)\\d+\\.?\\d*\\s*(?:$|[^XD0-9.])))";
 const std::regex& reMgmn() { static const std::regex r("\\bMG[MG]N\\s*(\\d)(\\d)0"); return r; }
 const std::regex& reN123() { static const std::regex r("\\bN123\\w\\d?-(\\d{2})(\\d{2})-(\\d{2})(\\d{2})"); return r; }
 const std::regex& reDrill() { static const std::regex r("\\b(?:46\\d|86\\d)\\.\\d-(\\d{4})\\b"); return r; }
 const std::regex& re880() { static const std::regex r("\\b88[01]-D(\\d{4})(?!\\d)"); return r; }
-const std::regex& reThr() { static const std::regex r("\\bM\\s*(\\d+\\.?\\d*)\\s*(?:X\\s*(\\d+\\.?\\d*))?"); return r; }
-const std::regex& rePin() { static const std::regex r("PINNEFRES|END ?-?MILL|SLOT ?-?DRILL"); return r; }
+const std::regex& reThr() { static const std::regex r("(?:\\b|\\dX\\s*)M\\s*(\\d+\\.?\\d*)\\s*(?:X\\s*(\\d+\\.?\\d*))?"); return r; }
+const std::regex& rePin() { static const std::regex r("PINNEFRES|END ?-?MILL|SLOT ?-?DRILL|\\bEM(?:\\b|(?=\\d))|\\bBULL"); return r; }
 
 // Typen ut fra ordene. Verktøyordet går foran ord for hva verktøyet brukes til: «BOR D10.2 GJENGE M12» er et bor,
 // og «PINNEFRES D16 SENTERHULL» er en pinnefres
@@ -144,10 +144,12 @@ int kindOf(const std::string& t) {
   static const std::regex reBor("\\b(TAP(?:PING)?[ -]?DRILL)|\\bBOR\\b|\\b(?!ARBOR\\b)\\w+BOR\\b|DRILL"), reNc("\\bNC[ -]?(BOR|DRILL)");
   static const std::regex reOther("\\bTAP|TAPP|GJENGE|THREAD|REAM|BROTSJ|RIVAL|SENTER|CENTER|CENTRE|SPOT|\\bNC(?:\\b|BOR|DRILL)|BALL|KULE|SPHER|LOLLIPOP|UNDERCUT|SPOR|STIKK|GROOV|KEYSEAT|WOODRUFF|FRES|MILL");
   static const std::regex reSize("^[\\s:=-]*(?:D(?:IA)?\\.?\\s*[=:-]?\\s*\\.?\\d|\\d*\\.\\d|\\d+" + AFTER + ")");
-  static const std::regex reFlat("PLAN(?:FOR)?SENK|COUNTER[ -]?BOR|\\bC[ -]?BORE\\b"), reSink("COUNTER[ -]?SINK"), reTmill("GJENGEFRES|THREAD ?-?MILL");
+  static const std::regex reFlat("PLAN(?:FOR)?SENK|COUNTER[ -]?BOR|\\bC[ -]?BORE\\b"), reSink("COUNTER[ -]?SINK"), reTmill("GJENGEFRES|THREAD ?-?MILL"), reSide("\\b(?:[OI]\\.?D|UTV|INNV|UTVENDIG|INNVENDIG)\\b|\\bRUND[ -]?(?:PLATE|SKJ|STAL|STÅL)");
   static const std::regex rePart("PARTING|PART[ -]?OFF|CUT[ -]?OFF|\\b(?:AV)?KAPP(?:E?ST|ING\\b|\\b)"), reLay("\\b(?:06|08|11|16|22|27)[EI][RL]M?(?:\\b|\\d|AG?\\d)");  // «16ER AG60»
   std::smatch b, p, q;
   const bool mill = has(t, "MILL") || has(t, "FRES"), drill = std::regex_search(t, b, reBor);
+  static const std::regex reLive("\\bSENTER ?SPISS|\\b(?:LIVE|DEAD|TAILSTOCK|REVOLVING|ROTERENDE|MEDLOPENDE|MEDLØPENDE)[ -](?:CENT(?:ER|RE)|SENTER)\\b(?![ -]?(?:BOR|DRILL))");
+  if (!drill && std::regex_search(t, reLive)) return ToolDef::UNKNOWN;  // spissen i pinolen skjærer ikke
   // borordet står før de andre ordene. «BOR SENTERHULL» og «DRILL TAP M8» er bare bor når målet kommer rett etter
   const bool first = drill && (b[1].matched || !std::regex_search(t.substr(0, (size_t)(b.position() + b.length())), reOther));
   const bool pin = std::regex_search(t, p, rePin()) && !(first && b.position() < p.position());
@@ -159,8 +161,8 @@ int kindOf(const std::string& t) {
   }
   if (!pin && (has(t, "REAM") || has(t, "BROTSJ") || has(t, "RIVAL") || has(t, "OPPRIVER"))) return ToolDef::REAM;
   if (has(t, "LOLLIPOP") || has(t, "UNDERCUT")) return ToolDef::LOLLI;
-  if (has(t, "BALL") || has(t, "KULE") || has(t, "SPHER")) return ToolDef::BALL;
-  if (has(t, "T-SLOT") || has(t, "TSLOT") || has(t, "T SLOT") || has(t, "T-SPOR") || has(t, "SKIVEFRES") || has(t, "SLITTING SAW") || has(t, "SAGBLAD") || has(t, "KEYSEAT") || has(t, "WOODRUFF") || (mill && !pin && has(t, "GROOV"))) return ToolDef::TSLOT;
+  if (has(t, "BALL") || has(t, "KULE") || has(t, "SPHER") || ((mill || pin) && (has(t, "FULLRADIUS") || has(t, "FULL RADIUS")))) return ToolDef::BALL;
+  if (has(t, "T-SLOT") || has(t, "TSLOT") || has(t, "T SLOT") || has(t, "T-SPOR") || has(t, "T CUTTER") || has(t, "T-CUTTER") || has(t, "SKIVEFRES") || has(t, "SLITTING SAW") || has(t, "SAGBLAD") || has(t, "KEYSEAT") || has(t, "WOODRUFF") || (mill && !pin && has(t, "GROOV"))) return ToolDef::TSLOT;
   if (!pin && (has(t, "FACE MILL") || has(t, "FACEMILL") || has(t, "PLANFRES"))) return ToolDef::FACE;
   if (std::regex_search(t, reFlat)) return ToolDef::ENDMILL;  // flat bunn
   const size_t thr = std::min(t.find("THREAD"), t.find("GJENGE"));
@@ -174,39 +176,51 @@ int kindOf(const std::string& t) {
   if (mill || pin || has(t, "SLOT")) return ToolDef::ENDMILL;
   if (has(t, "DIAMOND") || has(t, "TRIANGLE") || has(t, "TRIGON") || has(t, "SQUARE") || has(t, "ROUND") || has(t, "BUTTON") || has(t, "BORING") || has(t, "BORESTANG") || has(t, "BORESTAL") || has(t, "BORESTÅL") || has(t, "TURN") || has(t, "DREI") || has(t, "INSERT")) return ToolDef::TURN;
   if (std::regex_search(t, reDrill()) || std::regex_search(t, re880())) return ToolDef::DRILL;
+  if (std::regex_search(t, reSide)) return ToolDef::TURN;  // «UTV SLETT Ø40», «ID FINISH MIN. 12. DIA.»: diameteren er delen
   return ToolDef::UNKNOWN;
 }
 
+// Tommemål uten tommetegn: «.375 DIA», «.031 RAD». Mål i mm skrives ikke med tre desimaler og uten null foran, og ingen radius er
+// under 0,05 mm. inch: resten av kommentaren er i tommer, og da er «R.03» og «R0.06» det også
+bool inches(const std::string& s, const std::string& rest, bool radius = false, bool inch = false) {
+  static const std::regex reMm("^\\s*MM\\b");
+  const size_t p = s.find('.');
+  const double v = num(s);
+  if (p == std::string::npos || v <= 0 || v >= 1 || std::regex_search(rest, reMm)) return false;
+  const bool dot = p == 0, fine = s.size() - p > 3;
+  return (dot && fine) || (radius && (v < 0.05 || (fine && v < 0.13) || (inch && (dot || v < 0.15))));
+}
 // Radien: «0.8 RAD», «0.8R», «R0.8», «R=0.8», «CR=0.5», «D10R0.5». «NR 5» er et nummer
-double radiusFrom(const std::string& t) {
-  static const std::regex reRad(FREE + NUM + "(\\s*(?:MM\\s*)?)(RADIUS|RAD|R\\b)"), reR("(?:\\b(?:C?R|RE)\\s*=?\\s*|\\bNR\\s*(?:=\\s*|(?=\\d+\\.\\d))|\\dR=?)" + NUM), reNext("^(\\s*=?\\s*)" + NUM);
+double radiusFrom(const std::string& t, bool inch) {
+  static const std::regex reRad(FREE + NUM + "(\\s*(?:MM\\s*)?)(RADIUS|RAD|R\\b)"), reR("(?:\\b(?:C?R|RE)\\s*=?\\s*|\\bNR\\s*(?:=\\s*|(?=\\d+\\.\\d))|\\dR=?|\\bRAD(?:IUS)?\\.?\\s*(?:[=:]\\s*|(?=\\d*\\.\\d)))" + NUM), reNext("^(\\s*=?\\s*)" + NUM);
   std::smatch m, n;
+  auto mm = [&](const std::string& s, const std::string& rest) { return num(s) * (inches(s, rest, true, inch) ? 25.4 : 1); };
   if (std::regex_search(t, m, reRad)) {
-    const double a = num(m[1]);
+    const double a = mm(m[1], m[2]);
     const std::string rest = m.suffix();
     if (m[3] == "RAD" || (m[3] == "R" && !m[2].length()) || !std::regex_search(rest, n, reNext)) return a;
-    const double b = num(n[2]);  // tall på begge sider av R: «B=4 R=0.4», «3 R.2», «0.8 R 80 GR»
+    const double b = mm(n[2], n.suffix());  // tall på begge sider av R: «B=4 R=0.4», «3 R.2», «0.8 R 80 GR»
     return n[1].str().find_first_not_of(' ') != std::string::npos || !n[1].length() ? b : std::min(a, b);
   }
   if (!std::regex_search(t, m, reR)) return NIL;
-  const double r = num(m[1]);
+  const double r = mm(m[1], m.suffix());
   return r == 0 && m.str()[0] == 'C' ? NIL : r;  // Fusion skriver CR=0. når radien ikke gjelder
 }
 
 // Diameteren. sure: 2 merket D eller DIA, 1 med enhet, 0 bare et tall ved verktøyordet (da får brukeren vite at målet er anslått)
 double diameterFrom(const std::string& text, int kind, int& sure) {
-  // «TOOL - 1 DIA. OFF. - 1 LEN. - 1 DIA. - 10.»: bare det siste er et mål
-  static const std::regex reHead("\\b(?:TOOL|(?:DIA|LEN)\\.?\\s*OFF(?:SET)?\\.?|LEN\\.?)\\s*-\\s*\\d+(?![\\d./])");
+  // «TOOL - 1 DIA. OFF. - 1 LEN. - 1 DIA. - 10.» og «TOOL 1 DIA 10.0»: bare det siste er et mål
+  static const std::regex reHead("\\b(?:TOOL|(?:DIA|LEN)\\.?\\s*OFF(?:SET)?\\.?|LEN\\.?)\\s*-\\s*\\d+(?![\\d./])|\\bTOOL\\s*\\d{1,3}(?=\\s+DIA[A-Z]*\\.?\\s*[=:-]?\\s*\\.?\\d)");
   static const std::regex reDia(FREE + "(?!0\\d)" + NUM + "\\s*(?:MM\\s*)?DIA(?!MOND)"), reDia2("\\bDIA(?:M|METER)?\\.?\\s*[-=:]?\\s*" + NUM + "(?![\\d/])"), reD("\\bD\\s*=?\\s*" + NUM), reMm(FREE + NUM + "\\s*MM\\b");
   static const std::regex reLen("(?:\\b(?:L|LC|W|B|R|RAD|RADIUS|LENGDE|LENGTH|UTSTIKK|DYBDE|DEPTH|BREDDE|WIDTH|STIGNING|PITCH)\\s*[=:]?|X)\\s*$"), reLong("^\\s*(?:RAD|R\\b(?!\\s*=?\\s*\\.?\\d)|LANG|LONG|LENGDE|LENGTH|UTSTIKK|DYP|DEEP|STIGN|PITCH)");
   static const std::regex reFrac(FREE + "(?:(\\d{1,2})[ -])?(\\d{1,2})/(2|4|8|16|32|64)(?![\\d/.-])");
-  static const std::regex reAfter("(?:BOR|DRILL|BROTSJE?|REAMER|RIVAL|FRES|MILL)\\s+" + NUM + AFTER), reBefore(FREE + "(\\d+\\.\\d*)\\s+(?:(?:FLAT|BULL|BALL|ROUGH|FINISH|CARBIDE|HSS|HM|VHM|TWIST|STEP|SPOT|TAP)\\s+)*(?:END ?MILL|DRILL|BOR\\b|BALL|REAMER|BROTSJ)");
+  static const std::regex reAfter("(?:BOR|DRILL|BROTSJE?|REAMER|RIVAL|FRES|MILL)\\s+" + NUM + AFTER), reBefore(FREE + "(\\d+\\.\\d*)\\s+(?:(?:FLAT|BULL|BALL|ROUGH|FINISH|CARBIDE|HSS|HM|VHM|TWIST|STEP|SPOT|TAP)\\s+)*(?:END ?MILL|DRILL|BOR\\b|BALL|REAMER|BROTSJ|(?:CHAMFER|FACE|SLOT|RADIUS|LOLLIPOP|UNDERCUT) ?MILL|EM\\b)");
   const std::string t = std::regex_replace(text, reHead, " ");
   std::smatch m;
   // brøk uten tommetegn. Ikke «TAP 1/4-20»
   const double inch = kind != ToolDef::TAP && kind != ToolDef::TMILL && std::regex_search(t, m, reFrac) && num(m[2]) < num(m[3]) ? 25.4 * ((m[1].matched ? num(m[1]) : 0) + num(m[2]) / num(m[3])) : NIL;
   sure = 2;
-  if (std::regex_search(t, m, reDia) || std::regex_search(t, m, reDia2)) return std::fabs(num(m[1]) * 25.4 - inch) < 0.05 ? inch : num(m[1]);  // «1/2 FLAT ENDMILL DIA. - .5»
+  if (std::regex_search(t, m, reDia) || std::regex_search(t, m, reDia2)) return std::fabs(num(m[1]) * 25.4 - inch) < 0.05 ? inch : num(m[1]) * (inches(m[1], m.suffix()) ? 25.4 : 1);  // «1/2 FLAT ENDMILL DIA. - .5»
   // D-nummeret i «T1 | 10MM FLAT ENDMILL | H1 | D1» er korreksjonen: likt H-nummeret, eller T-nummeret rett foran
   static const std::regex reOff("\\bH(\\d+)\\b|\\bT(\\d+)\\W+D");
   auto offset = [&](double v) {
@@ -216,7 +230,7 @@ double diameterFrom(const std::string& text, int kind, int& sure) {
   double off = NIL;
   for (std::sregex_iterator i(t.begin(), t.end(), reD), e; i != e; ++i) {
     const double v = num((*i)[1]);
-    if ((*i)[1].str().find('.') != std::string::npos || v <= 0 || !offset(v)) return v;
+    if ((*i)[1].str().find('.') != std::string::npos || v <= 0 || !offset(v)) return v * (inches((*i)[1], i->suffix()) ? 25.4 : 1);
     if (isNil(off)) off = v;
   }
   sure = 1;
@@ -224,10 +238,12 @@ double diameterFrom(const std::string& text, int kind, int& sure) {
     const size_t a = (size_t)i->position(1);
     if (!std::regex_search(t.substr(0, a), reLen) && !std::regex_search(t.substr((size_t)(i->position() + i->length())), reLong)) return num((*i)[1]);
   }
+  static const std::regex reDr(FREE + NUM + "R=?" + NUM), reEm("\\bEM" + NUM);  // «12R1 BULLNOSE», «EM10»
+  if ((kind == ToolDef::ENDMILL || kind == ToolDef::FACE) && ((std::regex_search(t, m, reDr) && num(m[1]) > 2 * num(m[2])) || std::regex_search(t, m, reEm)) && num(m[1]) >= 1) return num(m[1]);
   sure = 0;
   if (!isNil(inch)) return inch;
-  if (!isNil(off)) { sure = 2; return off; }
   if (kind != ToolDef::TAP && kind != ToolDef::TMILL && (std::regex_search(t, m, reAfter) || std::regex_search(t, m, reBefore)) && num(m[1]) >= 1) return num(m[1]);
+  if (!isNil(off)) { sure = 2; return off; }
   return NIL;
 }
 
@@ -257,9 +273,16 @@ void setTeeth(ToolDef& d, const std::string& t) {
 ToolDef toolDefFromText(const std::string& text) {
   ToolDef g;
   std::string t = plain(text.size() > 400 ? text.substr(0, 400) : text);
-  for (const char* o : {"\xC3\x98", "\xE2\x8C\x80"}) for (size_t i; (i = t.find(o)) != std::string::npos;) t.replace(i, std::string(o).size(), " D");
+  // «Ø» foran et tall er diameteren. Inne i et ord er den en bokstav: «RØR» skal ikke bli «R DR», for da er «BOR 8.5 RØR» en radius
+  for (const char* o : {"\xC3\x98", "\xE2\x8C\x80"}) for (size_t i; (i = t.find(o)) != std::string::npos;) {
+    const size_t j = i + std::string(o).size();
+    auto letter = [&](size_t k) { return k < t.size() && (isalpha((unsigned char)t[k]) || (unsigned char)t[k] >= 0x80); };
+    t.replace(i, j - i, letter(j) || (i > 0 && letter(i - 1) && !(j < t.size() && (isdigit((unsigned char)t[j]) || t[j] == ' '))) ? "OE" : " D");
+  }
   for (size_t i = 1; i + 1 < t.size(); i++) if (t[i] == ',' && isdigit((unsigned char)t[i - 1]) && isdigit((unsigned char)t[i + 1])) t[i] = '.';
   // tommemål: 1/4", 1-1/2" og .2495" gjøres om til mm
+  static const std::regex reInch("\\d\\s*\"|(?:^|[^A-Z0-9./#])(?:\\d{1,2}[ -])?\\d{1,2}/(?:2|4|8|16|32|64)(?![\\d/.-])");
+  const bool inch = std::regex_search(t, reInch);
   if (t.find('"') != std::string::npos) {
     static const std::regex reIn("(?:(\\d{1,3})[ -])?(\\d{1,3})/(\\d{1,3})\\s*\"|(\\d{0,4}\\.?\\d{1,6})\\s*\"");
     std::string o;
@@ -279,11 +302,12 @@ ToolDef toolDefFromText(const std::string& text) {
   static const std::regex reHold("\\b[CDMPSTW]([CDVWTSRK])([A-HJ-NP-Y])([NBCPD])[LRN](?![A-Z])");
   std::smatch mm;
   const bool millWord = has(t, "MILL") || has(t, "FRES");
-  bool ins = !millWord && parseInsert(t, g);
+  // «FASFRES FOR GJENGE», «BOR TIL BROTSJ»: det bakerste er jobben. Bare FRES og DREIESTAL får typen derfra («FRES FOR T-SPOR»)
+  static const std::regex reFor("\\s(?:FOE?R|TIL|BEFORE|ETTER)\\s");
+  const bool drillWord = kindOf(std::regex_search(t, mm, reFor) ? mm.prefix().str() : t) == ToolDef::DRILL;  // «U-DRILL Ø24 SPMG 07T308»: platen sitter i boret
+  bool ins = !millWord && !drillWord && parseInsert(t, g);
   if (!ins) {
     g.kind = kindOf(t);
-    // «FASFRES FOR GJENGE», «BOR TIL BROTSJ»: det bakerste er jobben. Bare FRES og DREIESTAL får typen derfra («FRES FOR T-SPOR»)
-    static const std::regex reFor("\\s(?:FOR|TIL|BEFORE|ETTER)\\s");
     if (std::regex_search(t, mm, reFor)) {
       const std::string f = mm.prefix();
       const int k = kindOf(f);
@@ -292,7 +316,7 @@ ToolDef toolDefFromText(const std::string& text) {
   }
 
   int sure = 0;
-  const double rad = radiusFrom(t);
+  const double rad = radiusFrom(t, inch);
   double dia = diameterFrom(t, g.kind, sure), w = NIL;
   if (std::regex_search(t, mm, reDrill()) || std::regex_search(t, mm, re880())) {
     const double D = dia, code = std::stoi(mm[1].str()) / 100.0;
@@ -302,7 +326,9 @@ ToolDef toolDefFromText(const std::string& text) {
   }
   if (std::regex_search(t, mm, reW)) { w = num(mm[1].matched ? mm[1].str() : mm[2].matched ? mm[2].str() : mm[3].str()); if (w <= 0 || w >= 30 || (mm[3].matched && w <= rad)) w = NIL; }
   if (g.kind == ToolDef::UNKNOWN) {
-    if (!isNil(dia) && dia > 0 && sure == 2) g.kind = ToolDef::ENDMILL;
+    static const std::regex reTouch("PROBE\\b|RENISHAW|TASTER\\b|EDGE ?FINDER|KANTFINNER|STOPP?(?:ER)?\\b|PULLER\\b");  // måler eller stopper emnet, og skjærer ikke
+    if (std::regex_search(t, reTouch)) {}
+    else if (!isNil(dia) && dia > 0 && sure == 2) { g.kind = ToolDef::ENDMILL; g.bare = true; }
     else if (!isNil(rad) && rad > 0) g.kind = ToolDef::TURN;
   }
   // holderkode, f.eks. PDJNL 2525: plateform og innstillingsvinkel
@@ -337,16 +363,20 @@ ToolDef toolDefFromText(const std::string& text) {
   }
   if (g.round()) {
     if (g.kind == ToolDef::TAP && std::regex_search(t, mm, reThr())) { dia = num(mm[1]); sure = 1; }  // gjengen går foran «D6» og «TIL D6.8»
-    if (g.kind == ToolDef::TSLOT) {  // «D63X4» og «D21 X 9»: diameter og bredde
+    static const std::regex reSlot("SLISSEFRES|NOTFRES|\\bSAG(?:BLAD)?\\b");
+    const bool slot = g.kind == ToolDef::ENDMILL && std::regex_search(t, reSlot);
+    if (slot || g.kind == ToolDef::TSLOT) {  // «D63X4» og «D21 X 9»: diameter og bredde
       static const std::regex reDxW("(?:^|[^A-Z0-9./]|\\bD\\s*=?\\s*)" + NUM + "\\s*(?:MM\\s*|DIA\\.?\\s*)?X\\s*" + NUM + "(?![\\d.])");
       if (std::regex_search(t, mm, reDxW)) {
         const double a = num(mm[1]), b = num(mm[2]);
         if (isNil(dia)) { dia = a; sure = 0; }
         if (isNil(w) && std::fabs(a - dia) < 1e-6 && b > 0 && b < a && b < 30) w = b;
       }
+      if (slot && !isNil(w) && !isNil(dia) && w < dia / 2) g.kind = ToolDef::TSLOT;
     }
     const bool thread = g.kind == ToolDef::TMILL || (g.kind == ToolDef::ENDMILL && isNil(rad) && !has(t, "SENK") && !has(t, "BOR"));
     if (!isNil(dia) && dia > 0 && dia < 400) { g.R = dia / 2; g.known = sure > 0; }
+    else if (g.kind == ToolDef::ENDMILL && !isNil(rad) && rad > 0 && rad < 1.5) { g.R = 5; g.cr = rad; }  // «FRES R0.8»: hjørneradien, ikke Ø1,6
     else if (!isNil(rad) && rad > 0 && rad < 200) { g.R = rad; g.known = true; }
     else if (thread && std::regex_search(t, mm, reThr()) && num(mm[1]) >= 2 && num(mm[1]) <= 64) { g.kind = ToolDef::TMILL; g.R = num(mm[1]) * 0.4; }  // «M5 FRES», «GJENGEFRES M8»
     else g.R = 5;
@@ -363,17 +393,19 @@ ToolDef toolDefFromText(const std::string& text) {
     if (has(t, "CARBIDE") || has(t, "HARDMET") || has(t, "VHM") || std::regex_search(t, std::regex("\\bHM\\b")) || std::regex_search(t, reDrill())) g.ang = 140;
     // store bor er nesten alltid vendeskjærbor med flat bunn
     bool twist = has(t, "HSS") || has(t, "TWIST") || has(t, "SPIRAL");
-    if ((g.R >= 8 && !twist && g.ang != 140) || has(t, "U-DRILL") || has(t, "U-BOR") || has(t, "INDEXABLE") || std::regex_search(t, re880())) g.ang = 180;
+    if ((g.R >= 8 && !twist && g.ang != 140) || has(t, "U-DRILL") || has(t, "U-BOR") || has(t, "INDEXABLE") || has(t, "FLAT") || std::regex_search(t, re880())) g.ang = 180;
   }
   if (g.kind == ToolDef::TURN && !ins) {
     double a = 0;
-    if (std::regex_search(t, mm, reAng)) a = num(mm[1]);
-    if (a >= 20 && a <= 180) {
+    static const std::regex reOd("\\b[OI]D (35|55|60|75|80|90)\\b");  // «OD_80_L» er en 80°-plate i NX
+    if (std::regex_search(t, mm, reAng) || std::regex_search(t, mm, reOd)) a = num(mm[1]);
+    if (a >= 20 && a <= 180 && !(a == 45 && has(t, "FAS"))) {
       g.ang = a;
       g.shape = has(t, "TRIG") ? 'W' : std::fabs(a - 80) < 1 ? 'C' : std::fabs(a - 55) < 1 ? 'D' : std::fabs(a - 35) < 1 ? 'V' : std::fabs(a - 60) < 1 ? 'T' : std::fabs(a - 90) < 1 ? 'S' : std::fabs(a - 75) < 1 ? 'E' : 0;
     } else if (has(t, "TRIGON")) { g.shape = 'W'; g.ang = 80; }
     else if (has(t, "TRIANGLE")) { g.shape = 'T'; g.ang = 60; }
     else if (has(t, "SQUARE")) { g.shape = 'S'; g.ang = 90; }
+    else if (has(t, "RUNDPLATE") || has(t, "RUNDSKJ") || has(t, "RUNDST")) { if (!g.known && sure == 2 && dia > 0 && dia < 60) { g.R = dia / 2; g.known = true; } if (g.known) { g.shape = 'R'; g.ic = 2 * g.R; } }
     else if ((has(t, "ROUND") || has(t, "BUTTON")) && g.known) { g.shape = 'R'; g.ic = 2 * g.R; }
   }
   if ((g.kind == ToolDef::DRILL || g.kind == ToolDef::SPOT || g.kind == ToolDef::CHAMFER || g.kind == ToolDef::THREAD) && std::regex_search(t, mm, reAng)) {
@@ -725,6 +757,15 @@ std::vector<ToolDef> toolDefs(const Machine& m, const Analysis* a, const std::ma
       static const std::regex reHead("(?:^|, )B[^,]*, (?:dreieverktøy \\S+|roterende)$");
       r[k] = toolDefFromText(std::regex_replace(text, reHead, ""));
       if (r[k].kind == ToolDef::UNKNOWN) r[k] = toolDefFromText(text);
+      // «SLETT Ø35H7»: bare et mål. Mates verktøyet stillestående utenfor senter mens delen går rundt, er målet delen og ikke en fres
+      if (r[k].bare) {
+        bool turned = false, mill = false;
+        for (auto& s : m.steps) if (s.ti == (int)k && s.t > 0 && !s.ref) {
+          mill = mill || s.mill;
+          turned = turned || (!s.mill && s.rpm > 0 && std::hypot(m.pts[(size_t)s.b * 3], m.pts[(size_t)s.b * 3 + 1]) > 0.05);
+        }
+        if (turned && !mill) r[k] = toolDefFromText(r[k].cr > 0 ? "R" + fmt(r[k].cr, 3) : "");
+      }
       // kommentarblokken rett før verktøyskiftet
       for (auto& ix : m.all) if (ix->docId == t.doc) {
         const auto& bl = ix->bl;

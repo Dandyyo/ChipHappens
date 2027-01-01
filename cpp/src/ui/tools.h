@@ -16,6 +16,7 @@ struct ToolDef {
   double ang = 80;     // platevinkel (dreiing), gjengevinkel eller spissvinkel (bor, fasfres)
   double w = 0;        // stikkbredde eller skivebredde (0 = finnes fra banen / standard)
   bool known = false;  // radius funnet i teksten
+  bool bare = false;   // typen er gjettet: kommentaren har bare en diameter (lagres ikke)
   bool angText = false;  // vinkelen sto i verktøyets egen kommentar (lagres ikke)
   // dreieplate
   char shape = 0;      // ISO-form: C D V W T S R E K (0 = ukjent)

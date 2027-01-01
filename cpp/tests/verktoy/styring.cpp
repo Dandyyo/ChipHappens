@@ -86,6 +86,13 @@ static void tid() {
     lik(u->steg(7).dt * 60, 15, std::string("C180 med F720 på X") + x, 0.02); lik(u->steg(8).dt * 60, 15 * std::sqrt(2.0), std::string("C og Z på X") + x, 0.05);
   }
   lik(go("maz", MAZ + "G0 X50. Y0. Z0. C0.\nG7.1 C50.\nG1 C90. F500.\nM30")->steg(7).rate, 500, "G7.1: F på overflaten");
+  // G7.1 rett etter G0 til mer enn 180 grader: C går den programmerte veien videre derfra, ikke en hel runde
+  { const double g = 25 * PI / 180;
+    lik(go("maz", MAZ + "G0 X50. Y0. Z0. C0.\nG0 C190.\nG7.1 C50.\nG1 C200. F500.\nM30")->steg(8).len, 10 * g, "G7.1 etter G0 C190", 0.05);
+    lik(go("maz", MAZ + "G0 X50. Y0. Z0. C0.\nG0 C-190.\nG7.1 C50.\nG1 C-200. F500.\nM30")->steg(8).len, 10 * g, "G7.1 etter G0 C-190", 0.05);
+    lik(go("maz", MAZ + "G0 X50. Y0. Z0. C0.\nG0 C190.\nG7.1 C50.\nG1 Z-1. F100.\nM30")->steg(8).dt * 60, 0.6, "G7.1 etter G0 C190: bare Z går", 0.01);
+    lik(go("maz", MAZ + "G0 X50. Y0. Z0. C0.\nG7.1 C50.\nG1 C350. F500.\nM30")->steg(7).len, 350 * g, "G7.1 fra C0 til C350", 0.05);
+    lik(go("maz", MAZ + "G0 X50. Y0. Z0. C0.\nG0 C350.\nG1 C10. F500.\nM30")->steg(7).len, 20 * g, "uten G7.1: korteste vei", 0.05); }
   // G93: 1/min for en linje, fart delt på radien for en bue (7-14). F gjelder bare blokken
   u = go("maz", MAZ + "G10.9 X0\nG0 X0. Y0. Z0.\nG93 G1 X10. F5.\nG2 X30. Y20. R20. F5.\nG1 X40.\nG94 G1 X50. F100.\nM30");
   lik(u->steg(7).dt * 60, 12, "G93, linje", 0.01); lik(u->steg(8).rate, 100, "G93, bue"); lik(u->steg(9).rate, 0, "G93 uten F"); ok(u->sier("uten F"), "G93 uten F meldes"); lik(u->steg(10).rate, 100, "G94 etter G93");

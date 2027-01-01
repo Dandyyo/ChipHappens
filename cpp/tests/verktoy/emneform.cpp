@@ -12,7 +12,7 @@ static int antall = 0, feil = 0;
 static void ok(const std::string& hva, bool b, const std::string& fikk = "") { antall++; if (!b) { feil++; std::printf("FEIL %s%s%s\n", hva.c_str(), fikk.empty() ? "" : ": ", fikk.c_str()); } }
 static void near(const std::string& hva, double fikk, double skal, double tol) { ok(hva, std::fabs(fikk - skal) <= tol, fmt(fikk, 3) + ", skal være " + fmt(skal, 3)); }
 
-struct Emne { double d = 100, l = 60, id = 0; Chuck kjoks; };
+struct Emne { double d = 100, l = 60, id = 0; Chuck kjoks; double subL = 0; };
 using Endre = std::function<void(ToolDef&)>;
 struct Kjort {
   Doc doc; std::unique_ptr<Machine> m; Analysis a; SolidRun run;
@@ -36,6 +36,7 @@ static std::unique_ptr<Kjort> go(const std::string& prg, const char* maskin, con
   if (!regn) return k;
   r.chuck[0] = e.kjoks;
   r.start.initCyl(0, e.l, e.d, e.id);
+  if (e.subL > 0) { r.xf.on = true; r.xf.L = e.subL; }
   runSolid(r, *k->m);
   return k;
 }
@@ -67,6 +68,29 @@ static void plate() {
     }
     auto k = go(H + "G0 X96. Z2.\nG1 Z-30. F0.2\nG0 Z5.\n" + SLUTT, "fl");  // samme bane utenpå: ingen ting tyder på et hull
     near(n + "utvendig, rett ut i Z", k->tatt(), ring(100, 96, 30), 0.02 * ring(100, 96, 30));
+    // Ett kutt mot en vegg, med ilgang inn: veggen skal bli rett, og ilgangen ut langs den er ikke et treff
+    for (const char* ut : {"G0 X94.\nZ2.\n", "G0 U1. W0.5\nZ2.\n", "G0 X200. Z100.\n", "G1 X103.\nG0 Z2.\n"}) {
+      auto r = go(H + "G0 X90. Z2.\nG1 Z-20. F0.2\n" + ut + SLUTT, "fl");
+      near(n + "mot en vegg, ut med " + std::string(ut).substr(0, 5), r->tatt(), ring(100, 90, 20), (*T == 'D' ? 0.06 : 0.02) * ring(100, 90, 20));  // en spiss plate kan stå så den etterlater en skrå vegg
+      ok(n + "mot en vegg, uten treff", r->run.hits.empty() && r->run.bodyHits.empty());
+    }
+    k = go(H + "G0 X46. Z2.\nG1 Z-30. F0.2\nG0 X38.\nZ5.\n" + SLUTT, "fl", {100, 60, 40});
+    near(n + "innvendig mot en vegg", k->tatt(), ring(46, 40, 30), 0.02 * ring(46, 40, 30));
+    ok(n + "innvendig mot en vegg, uten treff", k->run.hits.empty());
+    k = go(H + "G0 X104. Z-3.\nG1 X40. F0.2\nG0 Z5.\n" + SLUTT, "fl");  // planing inn til et trinn
+    near(n + "planing inn til et trinn", k->tatt(), ring(100, 40, 3), 0.03 * ring(100, 40, 3));
+  }
+  // ilgang på tvers av en vegg er fortsatt et treff
+  auto t = go(FL + "CNMG 120408" + SP + "G0 X90. Z2.\nG1 Z-20. F0.2\nG0 Z-26.\nG0 X110.\n" + SLUTT, "fl");
+  ok("ilgang videre inn i veggen", t->pa(8, t->run.hits) == 1);
+  // G42 der en sylinder møter en bue rett utover: skjæret snur der de forskjøvne banene krysser hverandre, og tar ikke av sylinderen
+  for (const char* T : {"CNMG 120412", "DNMG 150608"}) {
+    auto k = go(FL + T + SP + "G0 X27. Z3.\nG42 G0 X23. Z1.\nG1 Z-8.5 F0.1\nG3 X37. Z-15.5 R7.\nG1 Z-20.\nX45.\nG40 G0 Z5.\n" + SLUTT, "fl", {42, 40});
+    const Solid e = solidAt(k->run, *k->m, (int)k->m->steps.size());
+    for (double z : {-5., -6.3, -7.}) {
+      const Solid::End* x = nullptr; const auto* q = e.ray(0, (int)std::lround((z - e.o[2]) / e.h), (int)std::lround(-e.o[1] / e.h), &x);
+      near(std::string("G42 fra sylinder til bue, ") + T + " Z" + fmt(z), q && q->n ? x[1].p : 0, 11.5, 0.05);
+    }
   }
 }
 
@@ -101,6 +125,66 @@ static void tapp() {
   }
 }
 
+// «Ø90» i kommentaren til et dreiestål er delen. Før ble det lest som en pinnefres Ø90, som tok bort hele delen
+static void maalPaaDelen() {
+  const std::string B = "G0 X102. Z2.\nX90.\nG1 Z-20. F0.2\nG0 X102.\nZ2.\n";
+  for (const char* T : {"SLETT Ø90H7", "UTV SLETT Ø90", "OD FINISH RIGHT - 80 DEG.", "ID FINISH MIN. 12. DIA. - 55 DEG."}) {
+    auto k = go(FL + T + SP + B + SLUTT, "fl");
+    near(std::string(T) + ": dreid", k->tatt(), ring(100, 90, 20), 0.02 * ring(100, 90, 20));
+    ok(std::string(T) + ": målet er anslått", !k->run.defs[0].known);
+  }
+}
+// Er G1 glemt, går hele operasjonen i ilgang, og da skal den meldes. Stangstopp og griper er ukjente verktøy og står inntil med vilje
+static void glemtG1() {
+  auto k = go(FL + "CNMG 120408" + SP + "G0 X90. Z2.\nZ-20. F0.2\nX102.\nZ2.\n" + SLUTT, "fl");
+  ok("dreiestål uten G1", k->pa(7, k->run.hits) == 1 && k->tatt() < 1);
+  k = go(FL + "BOR Ø20" + SP + "G0 X0 Z5.\nZ-30. F0.1\nG0 Z5.\n" + SLUTT, "fl");
+  ok("bor uten G1", k->pa(7, k->run.hits) == 1);
+  k = go(FL + "CNMG 120408" + SP + "G0 X102. Z2.\nZ-20.\nX110.\nZ2.\n" + SLUTT, "fl");
+  ok("utenfor emnet", k->run.hits.empty() && k->run.estHits.empty());
+  k = go(FL + "STANGSTOPP" + SP + "G0 X0 Z0.\nG0 Z50.\n" + SLUTT, "fl");
+  ok("stangstopp", k->run.hits.empty());
+}
+// Operasjonen slutter med mating og G28: kjøringen til referansepunktet er retretten. Uten den ble stålet snudd inn mot midten
+static void hjem() {
+  for (const char* H : {"G28 U0 W0\n", "G28 U0\nG28 W0\n"}) for (const char* T : {"CNMG 120408", "PCLNL 2525 CNMG 120408", "SLETTSTAL R0.8"}) {
+    auto k = go(FL + T + SP + "G0 X90. Z2.\nG1 Z-20. F0.2\nX102.\n" + H + "M30\n%", "fl");
+    near(std::string(T) + ", G28 etter mating: volum", k->tatt(), ring(100, 90, 20), 0.02 * ring(100, 90, 20));
+    ok(std::string(T) + ", G28 etter mating: uten treff", k->run.hits.empty() && k->run.bodyHits.empty() && k->run.estHits.empty());
+  }
+  auto k = go(FL + "CCMT 09T304" + SP + "G0 X44. Z2.\nG1 Z-25. F0.1\nX38.\nG28 W0\nG28 U0\nM30\n%", "fl", {100, 60, 40});
+  near("boring, G28 etter mating: volum", k->tatt(), ring(44, 40, 25), 0.03 * ring(44, 40, 25));
+}
+// Andre spindel: tallet for referansepunktet ligger på feil side av delen, og den første ilgangen går ikke gjennom den
+static void annenSpindel() {
+  const std::string H = "%\nO1\nG21 G90 G95 G18 G54\nN1 T1 M6 (", S = ")\nM902\nM302\nG97 S500 M303\n", F = ")\nM902\nM302\nG97 S500 M3\nG0 B180.\n";
+  const Emne e{80, 60, 0, {}, 60};
+  struct { const char* navn; std::string prg; double vol; bool treff; } T[] = {
+    {"bor", H + "BOR D18" + S + "G0 X0. Z-5.\nG1 Z25. F0.1\nG0 Z-5.\n", 0, false},
+    {"bor, X først", H + "BOR D18" + S + "G0 X0.\nG0 Z-5.\nG1 Z25. F0.1\nG0 Z-5.\n", 0, false},
+    {"bor, for langt inn", H + "BOR D18" + S + "G0 X0. Z5.\nG1 Z25. F0.1\nG0 Z-5.\n", 0, true},
+    {"dreiing", H + "CNMG 120408" + S + "G0 X70. Z-2.\nG1 Z20. F0.2\nX82.\nG0 Z-2.\n", ring(80, 70, 20), false},
+    {"fresing", H + "PINNEFRES D10" + F + "G0 X40. Y0.\nZ-5.\nG94 G1 Z8. F200\nX0.\nG0 Z-5.\n", (20 * 10 + PI * 25) * 8, false}};
+  for (auto& t : T) {
+    auto k = go(t.prg + "G28 U0 W0\nM30\n%", "maz", e);
+    ok(std::string("andre spindel, ") + t.navn + (t.treff ? ": treff" : ": uten treff"), k->run.hits.empty() != t.treff && k->run.bodyHits.empty());
+    if (t.vol > 0) near(std::string("andre spindel, ") + t.navn + ": volum", k->tatt(), t.vol, 0.04 * t.vol);
+  }
+}
+// Stikkstål som mater ut av sporet igjen: ilgangen etterpå går til neste sted og sier ingenting om hvor holderen er
+static void stikkretning() {
+  struct { const char* navn; const char* prg; double skal; Emne e; double vol; } T[] = {
+    {"utvendig, mater ut", "G0 X104. Z-22.\nG1 X90. F0.1\nG1 X104.\nG0 X200. Z100.\n", 90, {}, ring(100, 90, 3)},
+    {"utvendig, mater ut og ilgang i Z", "G0 X104.\nG0 Z-22.\nG1 X90. F0.1\nX104.\nG0 Z-25.\nG1 X90.\nX104.\nG0 Z50.\nX200.\n", 90, {}, ring(100, 90, 6)},
+    {"innvendig, mater ut", "G0 X36. Z5.\nG0 Z-22.\nG1 X50. F0.1\nG1 X36.\nG0 Z5.\nG0 X200. Z100.\n", -90, {100, 60, 40}, ring(50, 40, 3)},
+    {"plan, mater ut", "G0 X60. Z2.\nG1 Z-5. F0.1\nG1 Z2.\nG0 X200.\nZ100.\n", 0, {}, ring(63, 57, 5)}};
+  for (auto& t : T) {
+    auto k = go(FL + "STIKKSTAL B3 R0.1" + SP + t.prg + SLUTT, "fl", t.e, [](ToolDef& d) { d.ref = 0; d.src = 2; });
+    near(std::string("stikkstål ") + t.navn + ": retning", k->run.shapes[0].beta * 180 / PI, t.skal, 1e-6);
+    near(std::string("stikkstål ") + t.navn + ": volum", k->tatt(), t.vol, 0.05 * t.vol);
+    ok(std::string("stikkstål ") + t.navn + ": uten treff", k->run.hits.empty());
+  }
+}
 // Stikkstål målt i venstre eller høyre hjørne, B3 R0,4, med G41/G42 langs veggen: veggen skal stå der den er programmert
 static void stikk() {
   for (int ref : {1, 2}) {
@@ -196,7 +280,7 @@ static void sjekkpunkt() {
 }
 
 int main() {
-  plate(); bor(); tapp(); stikk(); ilgang(); gjenge(); langsAksen(); bue(); forslag(); sjekkpunkt();
+  plate(); bor(); tapp(); maalPaaDelen(); glemtG1(); hjem(); annenSpindel(); stikkretning(); stikk(); ilgang(); gjenge(); langsAksen(); bue(); forslag(); sjekkpunkt();
   std::printf("%d kontroller, %d feil\n", antall, feil);
   return feil != 0;
 }

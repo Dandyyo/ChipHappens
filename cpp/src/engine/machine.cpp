@@ -237,6 +237,11 @@ double Machine::roll(double t, double c, bool abs) const {
   double d = std::fmod(std::fmod(t - c, 360) + 540, 360) - 180;
   return c + (d == -180 ? 180 : d);
 }
+void Machine::turnC(int k, double t, bool abs) {
+  double& c = cProg[k - 2];
+  c = abs ? t : c + t - abc[k];
+  abc[k] = roll(t, abc[k], abs);
+}
 
 /* ---------- Bevegelse ---------- */
 // Med G96 er tiden per mm proporsjonal med diameteren. Gir middelet av diameteren (mm) når den går jevnt fra d0 til d1
@@ -571,6 +576,7 @@ bool Machine::vec(double a, V3& out) const {
 void Machine::swap(int h) {
   if (h == head) return;
   heads[head] = Head{mp, p, abc, mod, tool, cm, cl, ci, cyc, pend, rot, dia, lc};
+  cProg[0] = cProg[1] = NIL;
   auto it = heads.find(h);
   if (it != heads.end()) {
     Head& n = it->second;
@@ -1091,6 +1097,9 @@ bool Machine::gcodes(const std::vector<int>& G, double* W, bool* has, bool* dec)
         break;
       case 71: case 1070: {
         double c = H('C') && Wv('C') ? Wv('C') : H('U') && Wv('U') ? Wv('U') : NIL;
+        // I G7.1 går C den programmerte veien, også fra der den står: «G0 C190.» og så «G1 C200.» er 10 grader. Korteste vei
+        // gikk til C-170, og derfra ville det blitt en hel runde
+        if (!opt.legacyTime && !isNil(c)) for (int k : {2, 3}) if (const double d = cProg[k - 2] - abc[k]; std::isfinite(d) && std::fabs(d) > 1 && std::fabs(std::remainder(d, 360)) < 1e-6) { abc[k] += d; lastRot[k] += d; fed[k] += d; if (k == ci) cl += d; }
         cyl = c; if (!isNil(cyl)) cm = true; one = AV; break;
       }
       case 330: case 320: case 340: m.mot = 33; cyc.reset(); if (!old) lc.hasT = false; break;
@@ -1181,8 +1190,8 @@ bool Machine::gcodes(const std::vector<int>& G, double* W, bool* has, bool* dec)
     if (!isNil(c) || !isNil(u)) {
       if (isNil(c)) ci = 3; else if (isNil(u)) ci = 2; else ci = sp == 2 ? 3 : 2;
       if (!cm) { cm = true; cl = ang(); }
-      if (!isNil(c)) abc[2] = roll(c, abc[2], H('C') && m.abs != 91 && !la);
-      if (!isNil(u)) abc[3] = roll(u, abc[3], m.abs != 91);
+      if (!isNil(c)) turnC(2, c, H('C') && m.abs != 91 && !la);
+      if (!isNil(u)) turnC(3, u, m.abs != 91);
       return true;
     }
     return false;
@@ -1190,13 +1199,13 @@ bool Machine::gcodes(const std::vector<int>& G, double* W, bool* has, bool* dec)
   bool cycA = cyc && one == NONE, cmv = false;
   if (tl_) {
     if (one == 280 || one == 300) {
-      if (H('C') || H('H')) { abc[2] = 0; cl = 0; }
-      if (!old && md->uIsC && H('U')) { abc[3] = 0; cl = ang(); }
+      if (H('C') || H('H')) { abc[2] = cProg[0] = 0; cl = 0; }
+      if (!old && md->uIsC && H('U')) { abc[3] = cProg[1] = 0; cl = ang(); }
       // B er ukjent til den er programmert. Da skal G28 B0 i starten ikke låse retningen på dreieverktøyene
       if (!old && H('B') && N0(abc[1])) { abc[1] = 0; if (m.len != 434 && m.len != 435) event(TK_BINDEX, opt.tm.bIndex); }
       fed = abc;
     }
-    else if (one == 920 && maz) { if (H('C')) { abc[2] = Wv('C'); cl = ang(); fed = abc; } }
+    else if (one == 920 && maz) { if (H('C')) { abc[2] = cProg[0] = Wv('C'); cl = ang(); fed = abc; } }
     else if (one != AV && one != 100 && (old || (one != 40 && one != 510 && one != 511 && one != 520)) && !g12 && !cycA) {
       double b0 = abc[1];
       cmv = rotW();
@@ -1488,8 +1497,8 @@ bool Machine::drill(double* W, bool* has, bool* dec, std::array<int, 3>*) {
         if (!isNil(cc) || !isNil(u)) {
           if (isNil(cc)) ci = 3; else if (isNil(u)) ci = 2; else ci = sp == 2 ? 3 : 2;
           if (!cm) { cm = true; cl = ang(); }
-          if (!isNil(cc)) abc[2] = roll(cc, abc[2], H('C') && m.abs != 91 && !uvw);
-          if (!isNil(u)) abc[3] = roll(u, abc[3], m.abs != 91);
+          if (!isNil(cc)) turnC(2, cc, H('C') && m.abs != 91 && !uvw);
+          if (!isNil(u)) turnC(3, u, m.abs != 91);
           rc = true;
         }
       }

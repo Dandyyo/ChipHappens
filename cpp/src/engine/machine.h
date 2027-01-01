@@ -169,6 +169,7 @@ struct Machine : Ctx {
   std::unordered_map<std::string, long long> names;
   V3 hm, mp, p, sh{0, 0, 0}, g52{0, 0, 0};
   std::array<double, 4> abc{0, NIL, 0, 0};
+  double cProg[2] = {NIL, NIL};  // C og U slik de sto i programmet, uten korteste vei
   int ci = 2;
   std::unordered_set<std::string> seen;
   Mod mod;
@@ -227,6 +228,7 @@ struct Machine : Ctx {
   V3 inv(const V3& m);
   void sync() { p = inv(mp); }
   double roll(double t, double c, bool abs) const;
+  void turnC(int k, double t, bool abs);
   void emit(int t, const std::vector<Pt>& list, bool ref = false, int ln = -1);
   uint8_t limit(const Pt& c, const V3& m1, bool ref);
   uint8_t limitRot();
