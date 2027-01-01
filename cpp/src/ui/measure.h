@@ -16,8 +16,8 @@ struct SurfPick {
 struct Eye { D3 o, ex, ey, dir; double px = 0.1; bool sec = false; };  // px: mm per bildepunkt
 SurfPick pickSurface(const Solid& s, const Eye& e, double snapPx);
 
-struct CylFit { bool ok = false, plane = false, inside = false; D3 axis{}, c{}; double R = 0, rms = 0, arc = 0; };  // arc: målt bue i grader
-// Sylinderen flaten i p er en del av. plane: flaten er plan
+struct CylFit { bool ok = false, plane = false, inside = false, cone = false; D3 axis{}, c{}; double R = 0, rms = 0, arc = 0, skew = 0, same = 0; };  // arc: målt bue i grader. skew: hvor mange grader normalene står feil mot aksen. same: andelen som peker samme vei
+// Sylinderen flaten i p er en del av. plane: flaten er plan. cone: den er en kjegle
 CylFit fitCylinder(const Solid& s, const D3& p, const D3& n);
 
 // Steget som laget flaten i punktet: -1 råemnet, -2 ikke funnet

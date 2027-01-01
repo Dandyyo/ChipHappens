@@ -20,7 +20,6 @@ Du ser bare snuttene for maskinen programmet er satt til, og de som gjelder alle
 
 Gi snutten et navn og velg maskin. Endringer lagres mens du skriver.
 
-> [!CAUTION]
-> **Gjenopprett standard** fjerner snuttene du har laget selv.
+**Gjenopprett standard** legger tilbake standardsnutter som mangler eller er endret. Dine egne blir stående.
 
 Kontroller standardsnuttene mot din egen maskin før du bruker dem. De følger språket i programmet til du endrer dem.

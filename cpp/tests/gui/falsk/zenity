@@ -1,0 +1,5 @@
+#!/bin/sh
+# Filvalgvinduet i testene: skriver ned hva programmet ba om, og svarer med stien i svar.txt
+d="$XDG_CONFIG_HOME/.."
+echo "$@" >> "$d/zenity.txt"
+cat "$d/svar.txt"

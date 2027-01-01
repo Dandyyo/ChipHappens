@@ -1,0 +1,109 @@
+; Dialoger, statuslinje og forslag skal gjelde programmet som vises, også når det byttes eller fremdeles regnes ut.
+; stort.nc bruker så lang tid på simuleringen at trinnene under rekker å komme før den er ferdig
+putfile @UT@/stort.nc %\nO7000 (STORT)\nG21 G90 G95 G18 G54\nT0505 (CNMG 120408)\nG97 S500 M3\nG0 X300. Z5.\n#1=0\nWHILE [#1 LT 150000] DO1\nG1 X[200.-#1/10000] Z-10. F0.2\nG0 X300. Z5.\n#1=#1+1\nEND1\nM30\n%\n
+; en fil som slippes mens «Send til maskin» er åpen, må ikke sendes under navnet til det forrige programmet
+open @EKS@/eksempel-integrex.eia
+ro
+dest Maskin @UT@
+dlg send 0
+wait 10
+drop @EKS@/eksempel-ntx.nc
+wait 10
+nameis eksempel-integrex.eia
+dlgis send
+wtap 92 168
+filehas @UT@/O3000.EIA O3000 (EKSEMPEL - INTEGREX
+ro
+nameis eksempel-ntx.nc
+; forslaget til emne kommer fra dette programmet, ikke fra det som var åpent før
+open @EKS@/eksempel-quickturn.nc
+ro
+open @UT@/stort.nc
+dlg stock
+winshot @UT@/emne-venter.png
+ro
+winshot @UT@/emne.png
+wtap 182 -22
+stockis 300
+; det samme for «Solid emne» i plottet
+open @EKS@/eksempel-aksel.nc
+ro
+matsim 0
+pick stort.nc
+ro
+pick eksempel-aksel.nc
+ro
+stockis 0
+; tilbake til et program som er regnet ut fra før, mens et annet regnes: statuslinjen skal ikke bli stående på «Regner …»
+open @EKS@/eksempel-ntx.nc
+ro
+open @EKS@/t-makro.nc
+ro
+open @EKS@/t-dreie.nc
+ro
+pick stort.nc
+statusis Regner
+pick t-dreie.nc
+statusis blokker
+ro
+statusis blokker
+simis t-dreie.nc
+; faneskifte i det samme bildet som simuleringen av det forrige programmet, med samme maskin, ble ferdig
+putfile @UT@/en.nc %\nO7001\nG21 G90 G95 G18 G54\nT0505 (CNMG 120408)\nG97 S500 M3\nG0 X90. Z5.\nG1 Z-10. F0.2\nM30\n%\n
+putfile @UT@/to.nc %\nO7002\nG21 G90 G95 G18 G54\nT0505 (CNMG 120408)\nG97 S500 M3\nG0 X80. Z5.\nG1 Z-20. F0.2\nM30\n%\n
+putfile @UT@/tre.nc %\nO7003\nG21 G90 G95 G18 G54\nT0505 (CNMG 120408)\nG97 S500 M3\nG0 X70. Z5.\nG1 Z-30. F0.2\nM30\n%\n
+open @UT@/en.nc
+open @UT@/to.nc
+open @UT@/tre.nc
+ro
+pick en.nc
+sleep 500
+pick to.nc
+ro
+simis to.nc
+statusis blokker
+; maskinen byttes, og byttes tilbake mens det regnes: tiden skal være den for maskinen som er valgt
+pick stort.nc
+ro
+timeis 84252.3411
+ctl qt
+statusis Regner
+ctl fl
+statusis blokker
+ro
+timeis 84252.3411
+; korreksjonen blir 110 %, også når knappen trykkes to ganger før den nye tiden er regnet ut
+dlg time
+winshot @UT@/tid.png
+wtap 100 547
+chars 92677.575
+wtap 245 547
+wtap 245 547
+msgis er nå 110 %
+close
+ro
+timeis 92677.575
+; sendes programmet til mappen det er åpnet fra, er det lagret: neste lagring skal ikke tro at noen andre har endret filen
+putfile @UT@/egen.nc %\nO7010\nM30\n%\n
+open @UT@/egen.nc
+ro
+goto 2
+write (EN)
+ro
+dirtyis 1
+sleep 1200
+dlg send
+wait 10
+winshot @UT@/send-egen.png
+wtap 130 -22
+dlgis
+filehas @UT@/egen.nc (EN)
+dirtyis 0
+write (TO)
+ro
+keys ctrl+s
+wait 3
+dlgis
+dirtyis 0
+filehas @UT@/egen.nc (TO)
+quit

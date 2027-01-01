@@ -24,7 +24,7 @@ Choose **XY**, **ZX**, **YZ**, **3D** or **All** above the plot.
 - The lightning bolt turns rapids on and off.
 - **Simulate selected code** shows only the toolpath for the lines you have selected.
 - The wrench makes the holder transparent, solid or hidden.
-- **Compensated path** shows where the centre of the cutting radius goes with G41/G42.
+- **Compensated path** shows where the centre of the cutting radius goes with G41/G42. It is yellow, and is in the legend.
 
 ## Playing
 
@@ -51,5 +51,5 @@ Red and yellow marks on the playback bar are errors and warnings. Hold the point
 
 ## Other
 
-- **Tools and time → Start program** chooses which program in the file the simulation starts with.
-- **Plot → Save image** saves the plot as PNG.
+- **Tools and time → Start program** chooses which program in the file the simulation starts with. The choice is remembered, and follows the O number when the lines above it change.
+- **Plot → Save image** saves the plot as PNG. The plot must be visible.

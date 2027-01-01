@@ -7,7 +7,7 @@ TEKST er docs/revisjon/X.Y.Z.md:
   linje 1        hovedinnholdet, slik det skal stå i oversikten øverst i dokumentet
   så ett avsnitt ingressen under «Versjon X.Y.Z»
   så punktene    linjer som begynner med «- ». {tester} byttes med antall tester som besto"""
-import datetime, os, re, sys, zipfile
+import datetime, os, re, shutil, sys, zipfile
 from xml.sax.saxutils import escape
 
 
@@ -19,7 +19,7 @@ def les(fil):
     L = [x.strip() for x in open(fil, encoding='utf-8') if x.strip()]
     if len(L) < 3 or any(x.startswith(('-', '#')) for x in L[:2]) or not all(x.startswith('- ') for x in L[2:]):
         stopp(f'{fil} skal ha én linje til oversikten, én linje ingress og så punkter som begynner med «- »')
-    if not any('{tester}' in x for x in L): stopp(f'{fil} mangler {{tester}} i punktet om testene')
+    if any('{tester}' in x for x in L[:2]) or not any('{tester}' in x for x in L[2:]): stopp(f'{fil} skal ha {{tester}} i punktet om testene, og bare i punktene')
     return L[0], L[1], [x[2:] for x in L[2:]]
 
 
@@ -35,7 +35,8 @@ def main():
     kort, ingress, punkter = les(tekst)
     z = zipfile.ZipFile(inn)
     x = z.read('word/document.xml').decode('utf-8')
-    if f'>Versjon {V}</w:t>' in x: print(f'{V} står allerede i dokumentet'); ny = x
+    if f'>Versjon {V}</w:t>' in x:  # helt lik kopi, så gi-ut.sh ser at ingenting er endret og lar den forrige utgaven stå
+        print(f'{V} står allerede i dokumentet'); shutil.copyfile(inn, ut); return
     else:
         # øverst i tabellen: kopier den nyeste raden, så formatet blir likt
         rader = re.findall(r'<w:tr>.*?</w:tr>', x, re.S)

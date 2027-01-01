@@ -29,6 +29,8 @@ struct XformRes {
   bool ok = true;                                // false: ingenting er endret, se skipped
   std::vector<std::pair<int, std::string>> skipped;  // linje (fra 0) og hvorfor den ikke er endret
   std::vector<std::string> notes;
+  bool warn = false;                             // notes[0] er en advarsel
+  int ins = -1;                                  // G90 eller G91 er satt inn som en ny linje her
 };
 // Endrer linjene from <= i < to. Linjene foran leses for å finne posisjonen verktøyet kommer fra.
 XformRes xform(const std::vector<std::string>& ls, int from, int to, const Xform& x);

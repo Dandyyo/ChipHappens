@@ -18,8 +18,8 @@ Some of what is checked:
 
 - typing errors, jumps and loops, missing N numbers, and subprograms without M99
 - arcs where the end point is not on the circle
-- numbers without a decimal point
-- feed without F, or while no spindle is running
+- numbers without a decimal point, also C and H, and on NTX
+- feed without F, or while no spindle is running. Tools that measure with G31 are exempt.
 - a spindle turning the wrong way for the tool
 - G96 without a spindle speed limit, and S above what the machine can do
 - H and D that do not match T
@@ -42,7 +42,7 @@ You turn on warnings about load peaks in the [tool load](Tool-load.md) window.
 
 - errors in the simulation
 - outside axis limit
-- rapid through the stock
+- rapid through the stock, also with drills, grooving tools and threading tools
 - rapid below the Z limit
 - feed without F
 - warnings

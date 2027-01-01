@@ -20,9 +20,9 @@
 2. Dra modellen inn i vinduet, eller åpne **Plott → Modell …** og trykk **Velg modell …**.
 3. Plasseringen finnes automatisk når emnet er ferdig regnet ut. Traff bare en liten del av modellen, kontroller plasseringen selv. Du kan endre akse, vinkel og forskyvning.
 4. Sett **Toleranse**. Den er 0,1 mm fra start.
-5. Under **Resultat** står andelene, og hvor det er tatt for mye. Klikk på linjenummeret for å gå til linjen som skar for dypt.
+5. Under **Resultat** står andelene, og hvor det er tatt for mye. Klikk på linjenummeret for å gå til linjen som skar for dypt. Store avvik vises som «over 5 mm».
 
-Fargene gjelder emnet på linjen som vises. Gå til slutten av programmet for å se den ferdige delen. For trange toleranser bør du slå på **Fin oppløsning**.
+Fargene gjelder emnet på linjen som vises. Under avspilling kan emnet bli vist uten farger. De kommer når avspillingen stopper. Gå til slutten av programmet for å se den ferdige delen. For trange toleranser bør du slå på **Fin oppløsning**.
 
 STEP-filer har enheten med seg. For STL velger du mm eller tommer.
 

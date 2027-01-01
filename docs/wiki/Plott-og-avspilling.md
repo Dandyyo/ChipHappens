@@ -24,7 +24,7 @@ Velg **XY**, **ZX**, **YZ**, **3D** eller **Alle** over plottet.
 - Lynet slår ilgang av og på.
 - **Simuler merket kode** viser bare banen for linjene du har merket.
 - Skiftenøkkelen gjør holderen gjennomsiktig, hel eller skjult.
-- **Kompensert bane** viser hvor senteret av skjærradien går med G41/G42.
+- **Kompensert bane** viser hvor senteret av skjærradien går med G41/G42. Den er gul, og står i tegnforklaringen.
 
 ## Spille av
 
@@ -51,5 +51,5 @@ Røde og gule merker på avspillingslinjen er feil og advarsler. Hold pekeren ov
 
 ## Annet
 
-- **Verktøy og tid → Startprogram** velger hvilket program i filen simuleringen begynner med.
-- **Plott → Lagre bilde** lagrer plottet som PNG.
+- **Verktøy og tid → Startprogram** velger hvilket program i filen simuleringen begynner med. Valget huskes, og følger O-nummeret når linjene over endres.
+- **Plott → Lagre bilde** lagrer plottet som PNG. Plottet må være synlig.

@@ -13,12 +13,38 @@ std::map<std::string, std::array<double, 3>> smaxDefaults() {
   for (auto& m : machines()) if (m.smax[0] > 0 || m.smax[1] > 0) r[m.id] = {m.smax[0], m.smax[1], m.smax[2]};
   return r;
 }
+// Standardsnuttene på norsk og engelsk
+static std::vector<std::pair<json, json>> bothSnippets() {
+  std::vector<std::pair<json, json>> r;
+  auto add = [&](const std::string& name, const std::string& ctl, const std::string& text) {
+    const char* e = i18n::find(name);
+    r.push_back({{{"name", name}, {"ctl", ctl}, {"text", text}}, {{"name", e ? e : name}, {"ctl", ctl}, {"text", i18n::comments(text, true)}}});
+  };
+  for (auto& m : machines()) for (auto& [n, t] : m.snippets) add(n, m.id, t);
+  add(N_("Operasjonskommentar"), "", std::string("( ------------------------------ )\n") + N_("( OPERASJON: )") + "\n( ------------------------------ )");
+  add(N_("Valgfri stopp"), "", "M1");
+  return r;
+}
 json defaultSnippets() {
   json r = json::array();
-  for (auto& m : machines()) for (auto& [n, t] : m.snippets) r.push_back({{"name", tr(n)}, {"ctl", m.id}, {"text", i18n::comments(t)}});
-  r.push_back({{"name", tr("Operasjonskommentar")}, {"ctl", ""}, {"text", std::string("( ------------------------------ )\n") + tr("( OPERASJON: )") + "\n( ------------------------------ )"}});
-  r.push_back({{"name", tr("Valgfri stopp")}, {"ctl", ""}, {"text", "M1"}});
+  for (auto& [nb, en] : bothSnippets()) r.push_back(i18n::en ? en : nb);
   return r;
+}
+
+void restoreSnippets(json& s) {
+  // en urørt standardsnutt på det andre språket er den samme snutten, og blir byttet ut der den står
+  for (auto& [nb, en] : bothSnippets()) {
+    const json& d = i18n::en ? en : nb;
+    json r = json::array();
+    bool has = false;
+    for (auto& x : s) {
+      auto is = [&, &nb = nb, &en = en](const char* k) { const auto v = x.value(k, ""); return v == nb[k] || v == en[k]; };
+      if (!is("ctl") || !is("name") || !is("text")) r.push_back(x);
+      else if (!has) { r.push_back(d); has = true; }
+    }
+    if (!has) r.push_back(d);
+    s = r;
+  }
 }
 
 void setLanguage(Settings& o, const std::string& l) {
@@ -159,15 +185,50 @@ void readSettings(const json& j, Settings& o) {
   if (o.kinds.empty()) o.kinds.insert("tool");
   if (o.mach != "auto" && !knownMachine(o.mach)) o.mach = "auto";
   if (o.lang != "en") o.lang = "nb";
-  if (o.recent.size() > 12) o.recent.resize(12);
+  if (o.recent.size() > RECENT_N) o.recent.resize(RECENT_N);
+  // «Sikker start» for NTX hadde G90 til og med 2.13.2. Det er en dreiesyklus der, så snutter som er lagret uendret, får den nye teksten
+  for (auto& x : o.snippets) if (x["ctl"] == "ntx" && x["text"] == "G21 G90 G40 G80 G49\nG18\nG53 X0. Y0.\nG53 Z0.") x["text"] = machineDef("ntx").snippets[0].second;
   for (auto i = o.toolR.begin(); i != o.toolR.end();) i = i->second > 0 ? std::next(i) : o.toolR.erase(i);
 }
 json writeSettings(const Settings& o) {
   json j = wr(o);
-  // tider som er lik standarden, lagres ikke. Da får brukeren med seg bedre standardverdier i neste versjon
+  // tider og kodesnutter som er lik standarden, lagres ikke. Da får brukeren med seg bedre standardverdier i neste versjon
   for (auto& [k, c] : o.time) if (timeJson(c) == timeJson(timeDefaults(k))) j["time"].erase(k);
-  if (!o.snippets.is_array()) j.erase("snippets");
+  if (!o.snippets.is_array() || o.snippets == defaultSnippets()) j.erase("snippets");
   return j;
+}
+json mergeSettings(const json& base0, const json& mine0, const json& disk0) {
+  if (!disk0.is_object()) return mine0;
+  // snutter som er lik standarden, står ikke i filen. Her settes de inn, så lister som er endret hver for seg, kan sammenlignes
+  const json std_ = defaultSnippets();
+  auto full = [&](json j) { if (j.is_object() && (!j.contains("snippets") || !j["snippets"].is_array())) j["snippets"] = std_; return j; };
+  const json base = full(base0), mine = full(mine0), disk = full(disk0);
+  const json none;
+  auto get = [&](const json& j, const std::string& k) -> const json& { if (!j.is_object()) return none; auto i = j.find(k); return i == j.end() ? none : *i; };
+  auto list = [](const json& j) { return j.is_array() && std::all_of(j.begin(), j.end(), [](const json& x) { return x.is_string() || x.is_object(); }); };
+  auto in = [](const json& l, const json& x) { return l.is_array() && std::find(l.begin(), l.end(), x) != l.end(); };
+  json out = mine;
+  for (auto& [k, m] : mine.items()) {
+    const json &d = get(disk, k), &b = get(base, k);
+    json& o = out[k];
+    if (d.is_null() || m == d) continue;
+    if (m == b) o = d;
+    else if (m.is_object() && d.is_object()) {  // oppslag (grenser, tider, verktøy …): hver oppføring for seg
+      for (auto& [e, x] : d.items()) if (get(m, e).is_null() && get(b, e).is_null()) o[e] = x;  // lagt til der
+      for (auto& [e, x] : m.items()) if (x == get(b, e)) { if (get(d, e).is_null()) o.erase(e); else o[e] = d[e]; }
+    } else if (list(m) && list(d)) {  // lister (snutter, egne verktøy, maskinmapper …): ta med det som er lagt til der, og fjern det som er fjernet der
+      o = json::array();
+      if (k == "recent") {  // nyeste først: det som er åpnet her siden sist, så resten i rekkefølgen filen har
+        for (auto& x : m) { if (b.is_array() && !b.empty() && x == b[0]) break; o.push_back(x); }
+        for (auto& x : d) if ((in(m, x) || !in(b, x)) && !in(o, x) && o.size() < RECENT_N) o.push_back(x);
+        continue;
+      }
+      for (auto& x : m) if (!in(b, x) || in(d, x)) o.push_back(x);
+      for (auto& x : d) if (!in(b, x) && !in(m, x)) o.push_back(x);
+    }
+  }
+  if (out["snippets"] == std_) out.erase("snippets");
+  return out;
 }
 json timeJson(const TimeCfg& c) { return wr(c); }
 json stockJson(const Stock& s) {

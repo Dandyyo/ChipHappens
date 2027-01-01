@@ -72,8 +72,20 @@ std::vector<CompPath> compensate(const Machine& m, const std::vector<ToolInfo>& 
   const auto& S = m.steps;
   const auto& P = m.pts;
   int n = (int)S.size();
-  auto length = [&](int s) { double L = 0; for (int k = S[s].a; k < S[s].b; k++) L += std::hypot(std::hypot(P[(k + 1) * 3] - P[k * 3], P[(k + 1) * 3 + 1] - P[k * 3 + 1]), P[(k + 1) * 3 + 2] - P[k * 3 + 2]); return L; };
-  // Gjentar blokken med G41/G42 bare punktet verktøyet står i, er neste blokk med bevegelse innkjøringen
+  // lengden av steget i planet radien regnes i: på tvers av verktøyaksen ved fresing, ellers planet fra G17–G19
+  auto length = [&](int s) {
+    const Step& x = S[s];
+    V3 w{0, 0, 0};
+    if (x.mill && x.hasV) { const double l = std::sqrt(x.v[0] * x.v[0] + x.v[1] * x.v[1] + x.v[2] * x.v[2]); if (l > 1e-9) for (int c = 0; c < 3; c++) w[c] = x.v[c] / l; }
+    else w[x.plane == 17 ? 2 : x.plane == 18 ? 1 : 0] = 1;
+    double L = 0;
+    for (int k = x.a; k < x.b; k++) {
+      const double d[3] = {P[(k + 1) * 3] - P[k * 3], P[(k + 1) * 3 + 1] - P[k * 3 + 1], P[(k + 1) * 3 + 2] - P[k * 3 + 2]}, h = d[0] * w[0] + d[1] * w[1] + d[2] * w[2];
+      L += std::hypot(std::hypot(d[0] - h * w[0], d[1] - h * w[1]), d[2] - h * w[2]);
+    }
+    return L;
+  };
+  // Flytter blokken med G41/G42 ikke verktøyet i planet, er neste blokk som gjør det, innkjøringen
   auto entry = [&](int i) { int s = i; while (s + 1 < n && length(s) < 1e-7 && S[s + 1].comp == S[i].comp && S[s + 1].ti == S[i].ti && S[s + 1].plane == S[i].plane && !S[s + 1].ref) s++; return s; };
   // Fresing: gir programmet konturen eller senteret av fresen (bare slitasje)? CAM-systemer lager innkjøringen
   // minst like lang som radiusen når maskinen skal legge inn hele radiusen. Flertallet av verktøyene avgjør.
@@ -120,7 +132,16 @@ std::vector<CompPath> compensate(const Machine& m, const std::vector<ToolInfo>& 
         for (int k = 0; k < 3; k++) E[1][k] = w[(k + 1) % 3] * E[0][(k + 2) % 3] - w[(k + 2) % 3] * E[0][(k + 1) % 3];
       }
     }
-    auto co = [&](int c, int pi) { return P[pi * 3] * E[c][0] + P[pi * 3 + 1] * E[c][1] + P[pi * 3 + 2] * E[c][2]; };
+    // Sylinderinterpolasjon (G7.1): planet er den utbrettede mantelen, u langs omkretsen, v langs Z og w ut fra senter
+    const double R0 = S[i].cyl;
+    bool roll = S[i].mill && R0 > 0;
+    for (int s = i; s <= last && roll; s++) roll = S[s].cyl == R0 && S[s].hasV && std::fabs(S[s].v[2]) < 1e-3;
+    std::vector<double> flat;  // u, v, w for punktene fra og med S[i].a
+    if (roll) for (int pi = S[i].a; pi <= S[last].b; pi++) {
+      const double t0 = flat.empty() ? 0 : flat[flat.size() - 3] / R0, t = std::atan2(P[pi * 3 + 1], P[pi * 3]);
+      flat.insert(flat.end(), {R0 * (t0 + std::remainder(t - t0, 2 * PI)), P[pi * 3 + 2], std::hypot(P[pi * 3], P[pi * 3 + 1])});
+    }
+    auto co = [&](int c, int pi) { return roll ? flat[(size_t)(pi - S[i].a) * 3 + c] : P[pi * 3] * E[c][0] + P[pi * 3 + 1] * E[c][1] + P[pi * 3 + 2] * E[c][2]; };
     struct Q { double u, v; int k; double w; };
     std::vector<Q> q;
     // Blokker uten bevegelse får ikke eget punkt, for hjørnet regnes mellom naboene. De blir stående der blokken foran
@@ -154,46 +175,88 @@ std::vector<CompPath> compensate(const Machine& m, const std::vector<ToolInfo>& 
       CompPath cp; cp.step0 = i; cp.step1 = last;
       auto emit = [&](double u, double v, int pi, int st) {
         double w = co(2, pi), x[3];
-        for (int k = 0; k < 3; k++) x[k] = u * E[0][k] + v * E[1][k] + w * E[2][k];
+        if (roll) { x[0] = w * std::cos(u / R0); x[1] = w * std::sin(u / R0); x[2] = v; }
+        else for (int k = 0; k < 3; k++) x[k] = u * E[0][k] + v * E[1][k] + w * E[2][k];
         cp.p.insert(cp.p.end(), {(float)x[0], (float)x[1], (float)x[2]});
         cp.st.push_back(st);
       };
       int N = (int)q.size();
+      using UV = std::array<double, 2>;
+      std::vector<std::vector<UV>> at(N);  // senteret av verktøyet ved hvert punkt. Flere når et ytterhjørne rundes
       std::vector<std::array<double, 2>> nrm(N - 1);
       for (int k = 0; k + 1 < N; k++) {
         double du = q[k + 1].u - q[k].u, dv = q[k + 1].v - q[k].v, L = std::hypot(du, dv);
-        if (L < 1e-7) nrm[k] = {0, 0};  // bare på tvers av planet: samme side som naboen
+        if (L < 1e-7) nrm[k] = {0, 0};  // bare på tvers av planet: ingen retning
         else nrm[k] = {-dv / L * side, du / L * side};  // venstre normal for G41
       }
-      for (int k = 1; k + 1 < N; k++) if (nrm[k][0] == 0 && nrm[k][1] == 0) nrm[k] = nrm[k - 1];
-      for (int k = N - 3; k >= 0; k--) if (nrm[k][0] == 0 && nrm[k][1] == 0) nrm[k] = nrm[k + 1];
+      // Et hjørne regnes mellom nærmeste bevegelse i planet før og etter punktet, også når Z går ned mellom dem. Inn- og
+      // utkjøringen er ikke en del av konturen og brukes bare når det ikke finnes noe annet.
+      std::vector<int> prev(N - 1, -1), next(N - 1, -1);
+      auto flatMove = [&](int k) { return nrm[k][0] != 0 || nrm[k][1] != 0; };
+      for (int k = 0; k + 1 < N; k++) prev[k] = flatMove(k) ? k : k > 0 ? prev[k - 1] : -1;
+      for (int k = N - 2; k >= 0; k--) next[k] = flatMove(k) ? k : k + 2 < N ? next[k + 1] : -1;
+      const int k0 = std::max(kS, 0), k1 = std::min(kC, N - 1);
+      auto seg = [&](int k, bool fwd) {  // bevegelsen som gjelder i k, helst bakover eller fremover
+        for (int s : {fwd ? next[k] : prev[k], fwd ? prev[k] : next[k]}) if (s >= k0 && s < k1) return s;
+        return prev[k] >= 0 ? prev[k] : next[k] >= 0 ? next[k] : k;
+      };
+      auto arc = [&](int s) { return S[stOf[s + 1]].b - S[stOf[s + 1]].a > 1; };
+      std::vector<std::array<int, 2>> sharp;  // innerhjørner der skjæringspunktet må søkes: bevegelsene før og etter
       auto corner = [&](int k) {
         double rr = r * q[k].w;
+        auto end = [&](int s) { at[k].push_back({q[k].u + nrm[s][0] * rr, q[k].v + nrm[s][1] * rr}); };  // vinkelrett på bevegelsen s
         // oppstart og avslutning: vinkelrett på første og siste bevegelse langs konturen
-        if (kS >= 0 && k <= kS && kS < N - 1) { emit(q[k].u + nrm[kS][0] * rr, q[k].v + nrm[kS][1] * rr, q[k].k, stOf[k]); return; }
-        if (k >= kC && kC > 0) { emit(q[k].u + nrm[kC - 1][0] * rr, q[k].v + nrm[kC - 1][1] * rr, q[k].k, stOf[k]); return; }
-        if (k == 0) { emit(q[k].u + nrm[0][0] * rr, q[k].v + nrm[0][1] * rr, q[k].k, stOf[k]); return; }
-        if (k == N - 1) { emit(q[k].u + nrm[k - 1][0] * rr, q[k].v + nrm[k - 1][1] * rr, q[k].k, stOf[k]); return; }
-        auto n0 = nrm[k - 1], n1 = nrm[k];
-        double du0 = q[k].u - q[k - 1].u, dv0 = q[k].v - q[k - 1].v, du1 = q[k + 1].u - q[k].u, dv1 = q[k + 1].v - q[k].v;
+        if (kS >= 0 && k <= kS && kS < N - 1) { end(seg(kS, true)); return; }
+        if (k >= kC && kC > 0) { end(seg(kC - 1, false)); return; }
+        if (k == 0) { end(seg(0, true)); return; }
+        if (k == N - 1) { end(seg(k - 1, false)); return; }
+        const int s0 = seg(k - 1, false), s1 = seg(k, true);
+        auto n0 = nrm[s0], n1 = nrm[s1];
+        double du0 = q[s0 + 1].u - q[s0].u, dv0 = q[s0 + 1].v - q[s0].v, du1 = q[s1 + 1].u - q[s1].u, dv1 = q[s1 + 1].v - q[s1].v;
         double cr = (du0 * dv1 - dv0 * du1) * side;  // > 0: svinger mot kompensasjonssiden (innerhjørne)
         double dot = n0[0] * n1[0] + n0[1] * n1[1];
-        if (dot > 0.9998 || rr < 1e-9) { emit(q[k].u + (n0[0] + n1[0]) / 2 * rr, q[k].v + (n0[1] + n1[1]) / 2 * rr, q[k].k, stOf[k]); return; }
+        if (dot > 0.9998 || rr < 1e-9) { at[k].push_back({q[k].u + (n0[0] + n1[0]) / 2 * rr, q[k].v + (n0[1] + n1[1]) / 2 * rr}); return; }
         if (cr > 0) {  // innerhjørne: skjæringspunkt
           double bu = n0[0] + n1[0], bv = n0[1] + n1[1], bl = std::hypot(bu, bv);
           double k2 = bl > 1e-9 ? std::min(3.0, 2 / bl) : 3.0;
-          emit(q[k].u + bu / std::max(bl, 1e-9) * rr * k2, q[k].v + bv / std::max(bl, 1e-9) * rr * k2, q[k].k, stOf[k]);
+          at[k].push_back({q[k].u + bu / std::max(bl, 1e-9) * rr * k2, q[k].v + bv / std::max(bl, 1e-9) * rr * k2});
+          if (flatMove(k) && (k2 >= 3 || arc(s0) || arc(s1))) sharp.push_back({s0, s1});
         } else {  // ytterhjørne: bue rundt hjørnet
           double a0 = std::atan2(n0[1], n0[0]), a1 = std::atan2(n1[1], n1[0]), d = a1 - a0;
           while (d > PI) d -= 2 * PI;
           while (d < -PI) d += 2 * PI;
           int ns = std::max(1, (int)std::ceil(std::fabs(d) / (PI / 18)));
-          for (int s = 0; s <= ns; s++) { double a = a0 + d * s / ns; emit(q[k].u + std::cos(a) * rr, q[k].v + std::sin(a) * rr, q[k].k, stOf[k]); }
+          // kom verktøyet hit på tvers av planet, er hjørnet alt rundet før den bevegelsen
+          for (int s = flatMove(k - 1) ? 0 : ns; s <= ns; s++) { double a = a0 + d * s / ns; at[k].push_back({q[k].u + std::cos(a) * rr, q[k].v + std::sin(a) * rr}); }
         }
       };
+      for (int k = 0; k < N; k++) corner(k);
+      // Går en bue inn i et innerhjørne, ligger skjæringspunktet lenger ute på buen enn i den første korte biten av den. Verktøyet
+      // snur der de to forskjøvne banene krysser hverandre, ellers ville det ha skåret inn i flaten det kommer fra.
+      for (auto& c : sharp) {
+        const double rr = r * q[c[1]].w;
+        std::vector<UV> A = {{q[c[0] + 1].u + nrm[c[0]][0] * rr, q[c[0] + 1].v + nrm[c[0]][1] * rr}}, B = {{q[c[1]].u + nrm[c[1]][0] * rr, q[c[1]].v + nrm[c[1]][1] * rr}};
+        for (int k = c[0]; k >= 0 && A.size() < 400 && (A.size() < 2 || stOf[k + 1] == stOf[c[0] + 1]); k--) A.push_back(at[k].back());
+        for (int k = c[1] + 1; k < N && B.size() < 400 && (B.size() < 2 || stOf[k] == stOf[c[1] + 1]); k++) {
+          const bool last = k + 1 == N || stOf[k + 1] != stOf[k];  // enden av steget, uten hjørnet etter det
+          B.push_back(last ? UV{q[k].u + nrm[k - 1][0] * rr, q[k].v + nrm[k - 1][1] * rr} : at[k].front());
+        }
+        const int na = (int)A.size() - 1, nb = (int)B.size() - 1;
+        bool done = false;
+        for (int sum = 0; sum < na + nb - 1 && !done; sum++) for (int a = std::max(0, sum - nb + 1); a <= std::min(sum, na - 1) && !done; a++) {
+          const int b = sum - a;
+          const double ax = A[a + 1][0] - A[a][0], ay = A[a + 1][1] - A[a][1], bx = B[b + 1][0] - B[b][0], by = B[b + 1][1] - B[b][1], det = ax * by - ay * bx, dx = B[b][0] - A[a][0], dy = B[b][1] - A[a][1];
+          if (std::fabs(det) < 1e-12) continue;
+          const double t = (dx * by - dy * bx) / det, u = (dx * ay - dy * ax) / det;
+          if (t < 0 || t > 1 || u < 0 || u > 1) continue;
+          const UV x = {A[a][0] + ax * t, A[a][1] + ay * t};
+          for (int k = c[0] + 1 - a; k <= c[1] + b; k++) at[k] = {x};
+          done = true;
+        }
+      }
       size_t z = 0;
       for (int k = 0; k < N; k++) {
-        corner(k);
+        for (auto& x : at[k]) emit(x[0], x[1], q[k].k, stOf[k]);
         for (; z < still.size() && still[z].first == k; z++) { for (int c = 0; c < 3; c++) cp.p.push_back(cp.p[cp.p.size() - 3]); cp.st.push_back(still[z].second); }
       }
       out.push_back(std::move(cp));

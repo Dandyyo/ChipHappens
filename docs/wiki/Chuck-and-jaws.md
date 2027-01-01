@@ -16,7 +16,7 @@ Shows chuck and jaws around the stock, and checks that tool and holder clear the
 | Field | Meaning |
 |---|---|
 | Stock depth in the jaws | The depth of the step in the jaws |
-| Z of the jaw front | An empty field calculates it from the end of the stock. Measure the distance on the machine for a reliable check. |
+| Z of the jaw front | An empty field calculates it from the end of the stock, and keeps the jaws clear of external turning. Measure the distance on the machine for a reliable check. |
 | Clamping diameter | An empty field uses the diameter the stock has between the jaws |
 
 5. Decide where the jaws are:

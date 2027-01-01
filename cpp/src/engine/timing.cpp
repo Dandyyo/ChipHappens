@@ -57,6 +57,7 @@ void Machine::finish() {
   if (lathe) inferAxes();
   cornerEnd();
   if (opt.ck.comp) checkOffsets();
+  checkSpin();
   // hendelser per steg
   std::vector<double> evAt(N + 1, 0.0);
   std::vector<char> brk(N + 1, 0);
@@ -115,7 +116,10 @@ void Machine::finish() {
     double vm = s.rate / 60;
     double rot = std::max(s.dB, s.dC);
     if (rot > 1e-9 && s.len > 1e-9 && rotMax > 0) vm = std::min(vm, s.len * rotMax / rot);  // B/C kan ikke gå fortere
-    if (s.len <= 1e-12 && rot > 1e-9 && rotMax > 0) { sec[i] += rot / rotMax; continue; }
+    if (s.len <= 1e-9 && rot > 1e-9) {  // bare dreiing i senter: F er grader per minutt
+      sec[i] += std::max(rotMax > 0 ? rot / rotMax : 0, s.dt * 60);
+      continue;
+    }
     for (int j = s.a; j < s.b; j++) {
       const double* p0 = &pts[j * 3];
       const double* p1 = &pts[(j + 1) * 3];

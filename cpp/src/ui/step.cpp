@@ -84,7 +84,17 @@ class File {
       i++;
     }
     std::stable_sort(recs.begin(), recs.end(), [](const Rec& a, const Rec& b) { return a.id < b.id; });
+    for (auto& r : recs) if (r.type == "TRIMMED_CURVE" && !degrees) try {
+      const Ent e = get(r.id), b = get(at(e[0].a, 1));
+      if (!part(b, "CIRCLE") && !part(b, "ELLIPSE")) continue;
+      double t[2];
+      for (size_t i = 0; i < 2; i++) t[i] = num(at(at(e[0].a, 2 + i).v, 0));
+      degrees = std::fabs(t[1] - t[0]) > 2 * PI * 1.0001 || std::max(std::fabs(t[0]), std::fabs(t[1])) > 4 * PI * 1.0001;
+    } catch (const Bad&) {}
   }
+  // Eldre Pro/ENGINEER skriver buene i TRIMMED_CURVE i grader selv om filen sier radianer. En bue er aldri mer enn en runde, så én
+  // lang bue avslører det, og da gjelder det alle: en kort bue i grader ser ellers ut som en gyldig bue i radianer
+  bool degrees = false;
   const Rec* rec(int64_t id) const {
     auto it = std::lower_bound(recs.begin(), recs.end(), id, [](const Rec& r, int64_t x) { return r.id < x; });
     return it != recs.end() && it->id == id ? &*it : nullptr;
@@ -379,7 +389,7 @@ struct Surf {
       case TOR: {
         const bool in = v1 - v0 < 1e200 && v0 > 0;  // indre del av en torus som skjærer seg selv
         u = std::atan2(Y, X) + (in ? PI : 0); v = std::atan2(Z, (in ? -rho : rho) - R);
-        if (v0 > -1e200) { if (v < v0) v += 2 * PI; if (rho < 1e-5) { w = v < (v0 + v1) / 2 ? 2 : 3; v = w == 2 ? v0 : v1; } }
+        if (v0 > -1e200) { if (v < v0) v += 2 * PI; if (rho < 1e-5) { w = (Z > 0) == in ? 2 : 3; v = w == 2 ? v0 : v1; } }  // på aksen kan v bli en avrunding mindre enn v0
         return;
       }
       default: break;
@@ -516,7 +526,7 @@ struct Geo {
         const Val* pt = nullptr; const Val* pa = nullptr;
         for (auto& v : s) (v.k == Val::REF ? pt : pa) = &v;
         if (pt) t[i] = c.project(pnt(*pt));
-        else if (pa) t[i] = num(*pa) * (c.k == Curve::ELL ? un.ang : c.k == Curve::LINE ? un.len * vec(at(p->a, 1)) : 1);
+        else if (pa) t[i] = num(*pa) * (c.k == Curve::ELL ? (un.ang == 1 && f.degrees ? PI / 180 : un.ang) : c.k == Curve::LINE ? un.len * vec(at(p->a, 1)) : 1);
         else throw Bad(tr("ugyldig avkortet kurve"));
       }
       if (!yes(at(p->a, 4))) std::swap(t[0], t[1]);
@@ -712,9 +722,11 @@ std::vector<P3> edgePoints(const Geo& g, int64_t id, double tol, bool fine) {
 struct Face {
   int64_t id;
   Unit un;
+  bool back = false;    // ORIENTED_FACE .F.: flaten brukes med baksiden ut
   bool turned = false;  // kantene går motsatt vei av det de skal
   std::vector<P3> tri;
   bool bad = false;
+  double tol = 0;  // avviket flaten ble delt med
 };
 using EdgeMap = std::unordered_map<int64_t, std::vector<P3>>;
 
@@ -728,6 +740,7 @@ struct Mesher {
   double us = 0, vs = 0, kx = 1, ky = 1;
   int64_t W = 0, Hh = 0;  // størrelsen på rektangelet
   std::unique_ptr<Cdt> m;
+  bool full = false;  // ikke ferdig delt: flaten må deles på nytt med slakkere toleranse
   std::vector<P3> pos;
   double uOf(int64_t X) const { return us + X / kx; }
   double vOf(int64_t Y) const { return vs + Y / ky; }
@@ -1036,8 +1049,8 @@ struct Mesher {
       }
     }
     // del der trekantene ligger for langt fra flaten
-    std::vector<std::pair<int64_t, int64_t>> add;
-    std::vector<char> done;
+    struct New { int64_t x, y; int by; };  // by: et hjørne like ved
+    std::vector<New> add;
     for (int pass = 0; pass < 14 && m->p.size() < MAXV; pass++) {
       add.clear();
       for (size_t i = 0; i < m->t.size(); i++) {
@@ -1054,21 +1067,123 @@ struct Mesher {
           if ((wall[0] && x == 0) || (wall[1] && x == W) || (wall[2] && y == 0) || (wall[3] && y == Hh)) continue;
           const P3 q = on(x, y) - pos[(size_t)e0], l = pos[(size_t)e1] - pos[(size_t)e0];
           const double L = dot(l, l), h = L > 0 ? std::max(0.0, std::min(1.0, dot(q, l) / L)) : 0;
-          if (len(q - l * h) > tol) { add.push_back({x, y}); edge = true; }
+          if (len(q - l * h) > tol) { add.push_back({x, y, e0}); edge = true; }
         }
         if (edge || a == b || b == c || c == a) continue;
         const int64_t x = (m->p[(size_t)t.v[0]].x + m->p[(size_t)t.v[1]].x + m->p[(size_t)t.v[2]].x) / 3, y = (m->p[(size_t)t.v[0]].y + m->p[(size_t)t.v[1]].y + m->p[(size_t)t.v[2]].y) / 3;
         const P3 n = cross(b - a, c - a);
         const double l = len(n);
-        if (l > 1e-12 && std::fabs(dot(on(x, y) - a, n)) / l > 2 * tol) add.push_back({x, y});
+        if (l > 1e-12 && std::fabs(dot(on(x, y) - a, n)) / l > 2 * tol) add.push_back({x, y, t.v[0]});
       }
       if (add.empty()) break;
-      for (auto& q : add) { if (m->p.size() >= MAXV) break; vert(q.first, q.second, nullptr); }
+      for (auto& q : add) { if (m->p.size() >= MAXV) break; m->startAt(q.by); vert(q.x, q.y, nullptr); }
     }
+    full = m->p.size() >= MAXV;
   }
 };
 
-void meshFace(const File& f, Face& F, const EdgeMap& edges, double tol) {
+// Der kurven i en rotasjonsflate krysser aksen. e: fra aksen, i planet til kurven. x(t) er avstanden fra aksen den veien
+std::vector<double> crossings(const Curve& g, const P3& axis, const P3& e) {
+  const double o = dot(g.o - axis, e), A = dot(g.x, e), B = dot(g.y, e), C = g.a * A, D = (g.k == Curve::PAR ? 2 * g.a : g.b) * B;
+  auto x = [&](double t) { return dot(g.eval(t) - axis, e); };
+  std::vector<double> r;
+  auto roots = [&](double a, double b, double c) {  // a·t² + b·t + c = 0
+    if (std::fabs(a) < 1e-12 * (std::fabs(b) + std::fabs(c))) { if (b != 0) r.push_back(-c / b); return; }
+    const double d = b * b - 4 * a * c;
+    if (d >= 0) for (int s : {-1, 1}) r.push_back((-b + s * std::sqrt(d)) / (2 * a));
+  };
+  switch (g.k) {
+    case Curve::LINE: if (std::fabs(A) > 1e-9) r.push_back(-o / A); break;
+    case Curve::ELL: { const double q = std::hypot(C, D), f = std::atan2(D, C), w = std::acos(std::max(-1.0, std::min(1.0, -o / q))); if (std::fabs(o) < q + 1e-5) r = {f - w, f + w}; break; }
+    case Curve::PAR: roots(C, D, o); break;
+    case Curve::HYP: roots((C + D) / 2, o, (C - D) / 2); r.erase(std::remove_if(r.begin(), r.end(), [](double w) { return !(w > 0); }), r.end()); for (double& w : r) w = std::log(w); break;
+    case Curve::BSP: {
+      const int N = std::max(64, std::min(4000, g.kn.n() * 8));
+      for (double t : {g.t0, g.t1}) if (std::fabs(x(t)) < 1e-5 && (t == g.t0 || !g.closed)) r.push_back(t);
+      for (int i = 0; i < N; i++) {
+        double a = g.t0 + (g.t1 - g.t0) * i / N, b = g.t0 + (g.t1 - g.t0) * (i + 1) / N;
+        const bool up = x(b) > 0;
+        if ((x(a) > 0) == up || (!i && std::fabs(x(a)) < 1e-5) || (i == N - 1 && std::fabs(x(b)) < 1e-5)) continue;
+        for (int k = 0; k < 60; k++) { const double m = (a + b) / 2; ((x(m) > 0) == up ? b : a) = m; }
+        r.push_back(b);
+      }
+    }
+  }
+  std::sort(r.begin(), r.end());
+  // en kurve som bare så vidt tar borti aksen, gjør det ett sted
+  for (size_t i = 1; i < r.size();) if (const double m = (r[i - 1] + r[i]) / 2; std::fabs(x(m)) < 1e-5) { r[i - 1] = m; r.erase(r.begin() + (long)i); } else i++;
+  return r;
+}
+
+// Rotasjonsflate der kurven går gjennom aksen (ellipse-, parabel- og ogivnese): punktet på aksen er en pol, og bare
+// den ene siden av kurven brukes. Ellers finnes hvert punkt to ganger, som (u, v) og (u + 180°, speilet v), også når det er
+// et hull der aksen går. Normalen er motsatt på de to sidene, så siden velges etter hvilken vei kantene går. left: som i Mesher
+void axisPoles(Surf& s, const std::vector<std::vector<P3>>& ch, const std::vector<P3>& tip, bool left) {
+  if (s.pole[2] || s.pole[3] || s.off != 0) return;
+  const Curve& g = s.g;
+  const bool part = g.k == Curve::BSP;
+  auto out = [&](const P3& p) { const P3 q = p - s.o; return q - s.z * dot(q, s.z); };  // fra aksen til punktet
+  auto at = [&](double k) { return g.eval(part ? g.t0 + (g.t1 - g.t0) * k : k * 3 - 1); };
+  P3 e{};
+  for (double k : {0.43, 0.7, 1.0, 0.1}) if (const P3 r = out(at(k)); len(r) > 1e-6) { e = unit(r); break; }
+  for (double k : {0.37, 0.63, 0.9, 0.0}) if (std::fabs(dot(at(k) - s.o, cross(s.z, e))) > 1e-5) return;  // kurven ligger ikke i et plan gjennom aksen
+  struct Pt { P3 p; double rho, du; };  // du: vinkelen rundt aksen fra punktet før
+  std::vector<Pt> pt;
+  double turn = 0;
+  for (auto& c : ch) for (size_t i = 0; i < c.size(); i++) {
+    const P3 b = out(c[i]);
+    Pt q{c[i], len(b), 0};
+    if (i && q.rho >= 1e-5 && pt.back().rho >= 1e-5) { const P3 a = out(c[i - 1]); q.du = std::atan2(dot(cross(a, b), s.z), dot(a, b)); }
+    turn += q.du;
+    pt.push_back(q);
+  }
+  for (auto& p : tip) pt.push_back({p, len(out(p)), 0});
+  const bool cap = std::fabs(turn) > PI && std::none_of(pt.begin(), pt.end(), [](const Pt& q) { return q.rho < 1e-5; });  // aksen er med, men filen sier ikke hvor
+  const std::vector<double> x = crossings(g, s.o, e);
+  const double T = g.period();
+  double v0 = 0, v1 = 0; bool p0 = false, p1 = false; int best = -1, fit = 0;
+  for (size_t i = 0; i < x.size() + (T > 0 ? 0 : 1) && !x.empty(); i++) {
+    // kurven mellom to kryss ligger på samme side av aksen
+    const double lo = T > 0 ? x[i] : i ? x[i - 1] : part ? g.t0 : -INF, hi = T > 0 ? (i + 1 < x.size() ? x[i + 1] : x[0] + T) : i < x.size() ? x[i] : part ? g.t1 : INF;
+    const bool fl = lo > -INF, fh = hi < INF;
+    const double mid = fl && fh ? (lo + hi) / 2 : fl ? lo + 1 : hi - 1, sg = dot(g.eval(mid) - s.o, e) < 0 ? -1 : 1;
+    double a = INF, b = -INF, sum = 0, last = 0; int hit = 0; bool ok = hi > lo, pl = ch.empty() && fl && fh, ph = pl;
+    for (auto& q : pt) {
+      if (!ok) break;
+      if (q.rho < 1e-5) {
+        const double dl = fl ? len(g.eval(lo) - q.p) : INF, dh = fh ? len(g.eval(hi) - q.p) : INF;
+        ok = std::min(dl, dh) < 1e-3; (dl < dh ? pl : ph) = true;
+        continue;
+      }
+      const P3 w = s.o + s.z * dot(q.p - s.o, s.z) + e * (sg * q.rho);  // dreid inn i planet til kurven
+      double t = g.project(w);
+      if (T > 0) t = mid + std::remainder(t - mid, T);
+      t = std::max(lo, std::min(hi, t));
+      ok = len(g.eval(t) - w) < 1e-3;
+      hit += len(g.eval(t) - q.p) < 1e-4 && q.rho > 1e-3;  // ligger på kurven selv: en skjøt
+      sum -= (t + last) / 2 * q.du; last = t;
+      a = std::min(a, t); b = std::max(b, t);
+    }
+    if (!ok) continue;
+    // flaten skal ligge til venstre for kantene i (u, v): arealet der kantene er løkken, har riktig fortegn bare på den ene siden
+    auto side = [&](bool l, bool h) {
+      const double c0 = l ? lo : a, c1 = h ? hi : b, A = l && h ? 0 : sum + (l ? lo : h ? hi : 0) * turn;
+      if (!(c1 > c0)) return;
+      const int sure = std::fabs(A) < 1e-6 * (c1 - c0) ? 1 : (A > 0) == left ? 2 : 0;
+      if (cap && sure < 2) return;
+      fit++;
+      if (hit + sure * 1000000 > best) { best = hit + sure * 1000000; v0 = c0; v1 = c1; p0 = l; p1 = h; }
+    };
+    if (!cap) side(pl, ph); else { if (fl) side(true, false); if (fh) side(false, true); }
+  }
+  if (cap && (fit > 1 || (!fit && g.k == Curve::ELL))) throw Bad(tr("flaten mangler kanter"));
+  if (best < 0) return;
+  s.v0 = v0; s.v1 = v1; s.Pv = 0; s.pole[2] = p0; s.pole[3] = p1; s.seed.clear();
+  for (int j = 0; j <= 48; j++) { const double v = v0 + (v1 - v0) * j / 48; const P3 p = s.eval(0, v); s.seed.push_back({0, v, p[0], p[1], p[2]}); }
+}
+
+// need: toleransen flaten måtte ha sist. Der begynner den nå
+void meshFace(const File& f, Face& F, const EdgeMap& edges, double tol, double& need) {
   const Geo g{f, F.un};
   const Ent e = f.get(F.id);
   const Part* p = nullptr;
@@ -1077,6 +1192,7 @@ void meshFace(const File& f, Face& F, const EdgeMap& edges, double tol) {
   const bool same = p->a.size() < 4 || yes(p->a[3]);
   std::vector<std::vector<P3>> ch;
   bool apex = false;
+  std::vector<P3> tip;
   P3 nw{}, first{};
   for (auto& b : at(p->a, 1).v) {
     const Ent be = f.get(b);
@@ -1085,7 +1201,7 @@ void meshFace(const File& f, Face& F, const EdgeMap& edges, double tol) {
     if (!q) throw Bad(tr("ukjent kantløkke"));
     const bool fwd = yes(at(q->a, 2));
     const Ent le = f.get(at(q->a, 1));
-    if (part(le, "VERTEX_LOOP")) { apex = true; continue; }
+    if (const Part* l = part(le, "VERTEX_LOOP")) { apex = true; const Ent ve = f.get(at(l->a, 1)); if (const Part* w = part(ve, "VERTEX_POINT")) tip.push_back(g.pnt(at(w->a, 1))); continue; }
     if (const Part* l = part(le, "POLY_LOOP")) {
       std::vector<P3> c;
       for (auto& v : at(l->a, 1).v) c.push_back(g.pnt(v));
@@ -1113,8 +1229,16 @@ void meshFace(const File& f, Face& F, const EdgeMap& edges, double tol) {
   Surf s;
   if (p->a.size() > 2 && p->a[2].k == Val::REF) s = g.surf(p->a[2]);
   else { if (!(len(nw) > 0)) throw Bad(tr("flaten har ingen utstrekning")); s.o = first; s.z = unit(nw); s.x = perp(s.z); s.y = cross(s.z, s.x); }
-  Mesher m(s, same, F.turned, tol);
-  m.run(ch, apex, F.tri);
+  if (s.k == Surf::REV) axisPoles(s, ch, tip, same != F.turned);
+  for (double t = std::max(tol, need);; t *= 4) {
+    Surf q = s;  // run() kan dreie aksen på en kule og sette veggen på en kjegle
+    Mesher m(q, same, F.turned, t);
+    F.tri.clear();
+    m.run(ch, apex, F.tri);
+    F.tol = need = t;
+    if (!m.full || t > tol * 1000) break;
+  }
+  if (F.back) for (size_t i = 0; i + 2 < F.tri.size(); i += 3) std::swap(F.tri[i + 1], F.tri[i + 2]);
 }
 
 /* ---------- Sammenstillinger ---------- */
@@ -1131,7 +1255,11 @@ Xf inverse(const Xf& a) {  // også for skalering og speiling
   return o;
 }
 
-struct Shell { std::vector<int64_t> faces; Unit un; bool solid; int64_t item; std::vector<Xf> at; std::vector<bool> flip; };
+struct Shell {
+  std::vector<std::pair<int64_t, bool>> faces;  // true: brukt med baksiden ut (ORIENTED_FACE .F.)
+  Unit un; bool solid, hole; int64_t item;      // hole: hulrom i et legeme
+  std::vector<Xf> at; std::vector<bool> flip;
+};
 
 class Model {
  public:
@@ -1207,7 +1335,15 @@ class Model {
       if (it != reps.end()) for (int64_t r : it->second) for (int64_t q : items(r)) add(q, r, x);
       for (auto* m : {&kids, &mapped}) { auto k = m->find(g); if (k != m->end()) for (auto& e : k->second) if (reps.count(e.child)) walk(e.child, mul(x, e.t), depth + 1); }
     };
-    for (auto& r : reps) if (!isKid.count(r.first)) walk(r.first, Xf{}, 0);
+    // representasjonene som hører til et produkt eller har deler, plasseres først. Mange systemer skriver en til for
+    // kontrollverdiene (volum, tyngdepunkt) med det samme legemet, og den er ikke en del til: der tas bare nye legemer med
+    for (bool extra : {false, true}) {
+      if (extra) placed = shells.size();
+      for (auto& r : reps) if (!isKid.count(r.first)) {
+        const bool own = kids.count(r.first) || mapped.count(r.first) || std::any_of(r.second.begin(), r.second.end(), [&](int64_t q) { return prod.count(q) > 0; });
+        if (own != extra) walk(r.first, Xf{}, 0);
+      }
+    }
     if (shells.empty()) for (auto& r : f.recs) for (const char* n : {"MANIFOLD_SOLID_BREP", "BREP_WITH_VOIDS", "FACETED_BREP", "SHELL_BASED_SURFACE_MODEL"}) if (r.type == n) add(r.id, all.empty() ? 0 : all[0], Xf{});
   }
 
@@ -1215,6 +1351,7 @@ class Model {
   const File& f;
   std::map<int64_t, Unit> units;
   std::map<int64_t, size_t> index;  // skall -> plass i shells
+  size_t placed = 0;                // skallene før denne plassen er ferdig plassert
   std::vector<int64_t> items(int64_t rep) const {
     std::vector<int64_t> o;
     try {
@@ -1284,10 +1421,10 @@ class Model {
     x.x = x.x * k; x.y = x.y * k; x.z = x.z * k;
     return x;
   }
-  void addShell(int64_t id, int64_t item, int64_t rep, const Xf& x, bool solid, bool flip, int depth = 0) {
+  void addShell(int64_t id, int64_t item, int64_t rep, const Xf& x, bool solid, bool flip, int depth = 0, bool hole = false) {
     const Ent e = f.get(id);
     if (depth > 4) throw Bad(tr("ugyldig skall"));
-    if (const Part* o = part(e, "ORIENTED_CLOSED_SHELL")) return addShell(ref(at(o->a, 2)), item, rep, x, solid, flip != !yes(at(o->a, 3)), depth + 1);
+    if (const Part* o = part(e, "ORIENTED_CLOSED_SHELL")) return addShell(ref(at(o->a, 2)), item, rep, x, solid, flip != !yes(at(o->a, 3)), depth + 1, hole);
     const Part* p = part(e, "CLOSED_SHELL");
     const bool closed = p != nullptr;
     if (!p) p = part(e, "OPEN_SHELL");
@@ -1295,11 +1432,16 @@ class Model {
     auto it = index.find(id);
     if (it == index.end()) {
       Shell s;
-      for (auto& v : at(p->a, 1).v) s.faces.push_back(ref(v));
-      s.un = unitOf(rep); s.solid = solid || closed; s.item = item;
+      for (auto& v : at(p->a, 1).v) {
+        const File::Rec* r = f.rec(ref(v));
+        if (r && r->type == "ORIENTED_FACE") { const Ent q = f.get(v); s.faces.push_back({ref(at(q[0].a, 2)), !yes(at(q[0].a, 3))}); }
+        else s.faces.push_back({ref(v), false});
+      }
+      s.un = unitOf(rep); s.solid = solid || closed; s.hole = hole; s.item = item;
       it = index.emplace(id, shells.size()).first;
       shells.push_back(std::move(s));
     }
+    if (it->second < placed) return;
     Shell& s = shells[it->second];
     // samme skall på samme sted kan være nevnt flere ganger
     for (auto& t : s.at) if (len(t.o - x.o) < 1e-6 && len(t.x - x.x) + len(t.y - x.y) + len(t.z - x.z) < 1e-9) return;
@@ -1316,7 +1458,7 @@ class Model {
       if (!p) return;
       const size_t k = e.size() > 1 && p->a.size() == 1 ? 0 : 1;
       addShell(ref(at(p->a, k)), item, rep, x, true, false);
-      if (w) for (auto& s : at(w->a, e.size() > 1 ? 0 : 2).v) addShell(ref(s), item, rep, x, true, false);
+      if (w) for (auto& s : at(w->a, e.size() > 1 ? 0 : 2).v) addShell(ref(s), item, rep, x, true, false, 0, true);
     } catch (const Bad&) {}
   }
 };
@@ -1362,7 +1504,7 @@ bool loadStep(const std::string& d, std::vector<std::array<float, 3>>& tri, Step
   info = StepInfo{};
   const size_t MAXT = 4000000;
   try {
-    const File f(d);
+    File f(d);
     if (f.recs.empty()) { err = tr("STEP-filen er tom eller skadet."); return false; }
     Model mo(f);
     mo.build();
@@ -1379,10 +1521,13 @@ bool loadStep(const std::string& d, std::vector<std::array<float, 3>>& tri, Step
       info.open = (int)loose.size();
       mo.shells.erase(std::remove_if(mo.shells.begin(), mo.shells.end(), [](const Shell& s) { return !s.solid; }), mo.shells.end());
     }
+    // er noen av legemene oppgitt i grader, er det de som har de lange buene, og resten av filen er i radianer som den sier
+    if (std::any_of(mo.shells.begin(), mo.shells.end(), [](const Shell& s) { return s.un.ang != 1; })) f.degrees = false;
+    std::vector<double> need;  // toleransen hver flate måtte ha i runden før
     for (int round = 0;; round++) {
       std::vector<Face> faces;
       std::vector<std::pair<size_t, size_t>> range;
-      for (auto& s : mo.shells) { range.push_back({faces.size(), faces.size() + s.faces.size()}); for (int64_t q : s.faces) { Face a; a.id = q; a.un = s.un; faces.push_back(std::move(a)); } }
+      for (auto& s : mo.shells) { range.push_back({faces.size(), faces.size() + s.faces.size()}); for (auto& q : s.faces) { Face a; a.id = q.first; a.back = q.second; a.un = s.un; faces.push_back(std::move(a)); } }
       // kantene først: hver kant deles likt for begge flatene
       EdgeMap edges;
       std::map<int64_t, std::pair<Unit, bool>> want;
@@ -1395,7 +1540,7 @@ bool loadStep(const std::string& d, std::vector<std::array<float, 3>>& tri, Step
         const bool fine = sr && !simple.count(sr->type);
         for (auto& b : at(a, 1).v) {
           const Ent be = f.get(b), le = f.get(at(be[0].a, 1));
-          if (const Part* l = part(le, "EDGE_LOOP")) for (auto& o : at(l->a, 1).v) { const Ent oe = f.get(o); auto& w = want[ref(at(oe[0].a, 3))]; w.first = F.un; w.second = w.second || fine; uses[ref(oe[0].a[3])].push_back({(int)(&F - faces.data()), yes(at(oe[0].a, 4)) == yes(at(be[0].a, 2))}); }
+          if (const Part* l = part(le, "EDGE_LOOP")) for (auto& o : at(l->a, 1).v) { const Ent oe = f.get(o); auto& w = want[ref(at(oe[0].a, 3))]; w.first = F.un; w.second = w.second || fine; uses[ref(oe[0].a[3])].push_back({(int)(&F - faces.data()), (yes(at(oe[0].a, 4)) == yes(at(be[0].a, 2))) != F.back}); }
         }
       } catch (const Bad&) {}
       findTurned(faces, uses);
@@ -1403,27 +1548,46 @@ bool loadStep(const std::string& d, std::vector<std::array<float, 3>>& tri, Step
       std::vector<std::vector<P3>> pts(wl.size());
       parallel(wl.size(), [&](size_t i) { if (quit && *quit) return; try { pts[i] = edgePoints(Geo{f, wl[i].second.first}, wl[i].first, tol, wl[i].second.second); } catch (const std::exception&) { pts[i].clear(); } });
       for (size_t i = 0; i < wl.size(); i++) edges[wl[i].first] = std::move(pts[i]);
-      parallel(faces.size(), [&](size_t i) { if (quit && *quit) return; try { meshFace(f, faces[i], edges, tol); } catch (const std::exception& x) { faces[i].tri.clear(); faces[i].bad = true; if (std::getenv("NC_STEP_LOGG")) std::fprintf(stderr, "flate #%lld: %s\n", (long long)faces[i].id, x.what()); } });
+      std::vector<size_t> copies(faces.size());
+      for (size_t i = 0; i < range.size(); i++) for (size_t k = range[i].first; k < range[i].second; k++) copies[k] = mo.shells[i].at.size();
+      need.resize(faces.size(), 0);
+      std::atomic<size_t> total{0};  // over grensen: resten av runden er bortkastet, for den gjøres om med større toleranse
+      auto mesh = [&](size_t i) {
+        if ((quit && *quit) || total > MAXT) return;
+        try { meshFace(f, faces[i], edges, tol, need[i]); total += faces[i].tri.size() / 3 * copies[i]; }
+        catch (const std::exception& x) { faces[i].tri.clear(); faces[i].bad = true; if (std::getenv("NC_STEP_LOGG")) std::fprintf(stderr, "flate #%lld: %s\n", (long long)faces[i].id, x.what()); }
+      };
+      parallel(faces.size(), mesh);
       if (quit && *quit) { err = tr("Avbrutt."); return false; }
-      size_t n = 0;
-      for (size_t i = 0; i < range.size(); i++) for (size_t k = range[i].first; k < range[i].second; k++) n += faces[k].tri.size() / 3 * mo.shells[i].at.size();
-      if (n > MAXT) { if (round < 3) { tol *= 4; continue; } err = tr("Modellen har over 4 millioner trekanter. Eksporter bare den delen du trenger."); return false; }
+      if (total > MAXT) { if (round < 3) { tol *= 4; continue; } err = tr("Modellen har over 4 millioner trekanter. Eksporter bare den delen du trenger."); return false; }
       info.tol = tol;
-      std::set<int64_t> seen;
+      // volumet av hvert skall, og av det største ytterskallet i hvert legeme
+      std::vector<double> vols(range.size(), 0);
+      std::vector<bool> bads(range.size(), false);
+      std::vector<std::array<P3, 2>> box(range.size(), {P3{INF, INF, INF}, P3{-INF, -INF, -INF}});
+      std::map<int64_t, size_t> big;
       for (size_t i = 0; i < range.size(); i++) {
-        const Shell& s = mo.shells[i];
-        bool bad = false;
-        double vol = 0;
         P3 c0{};
         bool c = false;
         for (size_t k = range[i].first; k < range[i].second; k++) {
-          info.faces++; info.bad += faces[k].bad; bad = bad || faces[k].bad;
-          for (size_t q = 0; q + 2 < faces[k].tri.size(); q += 3) { const auto& t = faces[k].tri; if (!c) { c0 = t[q]; c = true; } vol += dot(t[q] - c0, cross(t[q + 1] - c0, t[q + 2] - c0)); }
+          info.faces++; info.bad += faces[k].bad; info.tol = std::max(info.tol, faces[k].tol); bads[i] = bads[i] || faces[k].bad;
+          for (auto& p : faces[k].tri) for (size_t x = 0; x < 3; x++) { box[i][0][x] = std::min(box[i][0][x], p[x]); box[i][1][x] = std::max(box[i][1][x], p[x]); }
+          for (size_t q = 0; q + 2 < faces[k].tri.size(); q += 3) { const auto& t = faces[k].tri; if (!c) { c0 = t[q]; c = true; } vols[i] += dot(t[q] - c0, cross(t[q + 1] - c0, t[q + 2] - c0)); }
         }
-        if (seen.insert(s.item).second) (s.solid ? info.solids : info.open) += (int)s.at.size();
-        // et ytterskall med normalene innover: vend det. Hulrom i et legeme (samme legeme, senere skall) skal peke innover
-        const bool first = i == 0 || mo.shells[i - 1].item != s.item;
-        const bool turn = s.solid && !bad && (first ? vol < 0 : vol > 0);
+        if (size_t& b = big.emplace(mo.shells[i].item, i).first->second; !mo.shells[i].hole && !bads[i] && (bads[b] || std::fabs(vols[i]) > std::fabs(vols[b]))) b = i;
+      }
+      std::set<int64_t> seen;
+      for (size_t i = 0; i < range.size(); i++) {
+        const Shell& s = mo.shells[i];
+        const bool bad = bads[i];
+        // en flatemodell med flere lukkede skall sier ikke hva som er hulrom: det er de som er vendt motsatt av det største og ligger inne i det
+        const size_t b = big[s.item];
+        bool in = !bad && !bads[b] && vols[i] * vols[b] < 0;
+        for (size_t x = 0; x < 3; x++) in = in && box[i][0][x] > box[b][0][x] && box[i][1][x] < box[b][1][x];
+        const bool hole = s.hole || in;
+        if (s.solid ? !hole : seen.insert(s.item).second) (s.solid ? info.solids : info.open) += (int)s.at.size();
+        // et ytterskall med normalene innover: vend det. Hulrom skal peke innover
+        const bool turn = s.solid && !bad && (hole ? vols[i] > 0 : vols[i] < 0);
         for (size_t a = 0; a < s.at.size(); a++) {
           const Xf& x = s.at[a];
           const bool mirror = dot(x.x, cross(x.y, x.z)) < 0, fl = (s.solid && !bad ? turn : (bool)s.flip[a]) != mirror;

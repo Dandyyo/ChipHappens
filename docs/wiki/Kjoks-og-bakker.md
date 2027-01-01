@@ -16,7 +16,7 @@ Viser kjoks og bakker rundt emnet, og kontrollerer at verktøy og holder går kl
 | Felt | Betydning |
 |---|---|
 | Emnet står inn i bakkene | Dybden på trinnet i bakkene |
-| Z på fronten av bakkene | Tomt felt regner den ut fra enden av emnet. Mål avstanden på maskinen for en sikker kontroll. |
+| Z på fronten av bakkene | Tomt felt regner den ut fra enden av emnet, og setter bakkene fri av utvendig dreiing. Mål avstanden på maskinen for en sikker kontroll. |
 | Spenndiameter | Tomt felt bruker diameteren emnet har mellom bakkene |
 
 5. Bestem hvor bakkene står:

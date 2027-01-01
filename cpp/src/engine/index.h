@@ -54,6 +54,7 @@ struct Index {
 };
 using IndexP = std::shared_ptr<Index>;
 
+IndexP indexLines(const std::vector<std::string>& ls);  // for tekstoperasjoner: bare linjene, uten mellomlager
 IndexP index(const Doc& d);  // bufret per (dokument-id, versjon, maskin)
 void clearIndexCache();
 const Prog* progOf(const Index& ix, int line);
@@ -62,6 +63,8 @@ std::string progName(const Prog& p, const Index& ix);
 struct Found { const Index* ix; const Prog* p; };
 bool findProg(const std::vector<IndexP>& all, const ProgId& o, const Index* first, Found& out);
 ProgId pidNum(long long n);
+// Linjen med N-nummeret: den første fra og med linje from, ellers den første i programmet, slik styringen søker. -1 når det mangler
+int findLabel(const Prog& p, long long n, int from);
 
 std::string detect(const std::vector<std::string>& lines, const std::string& other);
 bool detectLathe(const std::vector<std::string>& lines);

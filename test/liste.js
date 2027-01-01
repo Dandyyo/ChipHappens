@@ -9,7 +9,7 @@ for(const c of['maz','ntx']){
  for(const t of['G90G53Z','G90G53XYZ','G90G53XY','G90G53XZY','G0X5.Z'])A.deepEqual(mk(t,c).bad(),[],t);           // 4, 5
  A.deepEqual(NC.parse('G90G53XY').words.map(w=>w.L+w.v),['G90','G53','X0','Y0']);
  r=mk('#575=7.01\nT#575 M6',c);A.equal(r.m.tools.at(-1).T,7.01);A.deepEqual(r.bad(),[]);A.deepEqual(mk('T#575 M6',c).bad(),[]); // 6
- r=mk('( WALTER VBMT (TAKK MARKUS) )\nG0(A(B)C)X5.',c);A.deepEqual(r.bad(),[]);                                    // 7
+ r=mk('( WALTER VBMT (BYTTES OFTE) )\nG0(A(B)C)X5.',c);A.deepEqual(r.bad(),[]);                                    // 7
 }
 A.equal(NC.parse('(A (B X1').cm.length,1);A.deepEqual(NC.parse('(A (B) G0 X1').G,[0]);
 let e=NC.parse('G1 X1. F FOO Y2. #1 Z[1+ S100').errs;console.log(e.map(x=>x.msg+' @'+x.s));A(e.length>=3);             // 8

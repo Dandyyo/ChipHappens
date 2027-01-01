@@ -24,6 +24,8 @@ class Cdt {
   }
   // Punktet må ligge i rektangelet. Gir nummeret, og det gamle nummeret når punktet finnes fra før
   int insert(int64_t x, int64_t y);
+  // Neste punkt ligger nær punkt v: begynn letingen der. Uten det går den gjennom hele nettet når punktene kommer i tilfeldig rekkefølge
+  void startAt(int v) { last = vt[(size_t)v]; }
   // Fast kant fra a til b. false når den krysser en annen fast kant
   bool segment(int a, int b);
   // Trekanten som har kanten a -> b mot klokken, -1 hvis den ikke finnes. i: hjørnet overfor

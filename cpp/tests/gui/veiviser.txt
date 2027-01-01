@@ -1,0 +1,63 @@
+; Syklusveiviseren endrer bare det feltet som er endret: N, M, rekkefølge og kommentar blir stående
+open tests/gui/veiviser.eia
+ro
+saveas @UT@/veiviser.eia
+goto 7
+dlg cycle
+wait 3
+winshot @UT@/g83.png
+wtap 102 -22
+msgis Ingenting er endret
+dirtyis 0
+dlg cycle
+wtap 550 332
+chars 5
+wtap 102 -22
+line 7 N100 G98 G83 X20. Y0. Z-30. R2. Q5.5 F100. M8 (BOR 20)
+; markøren på den andre av to linjer
+goto 11
+dlg cycle
+wtap 543 437
+chars 5
+wtap 102 -22
+line 10 G271 U2. R0.5
+line 11 N5 G271 P30 Q40 U0.4 W0.1 F0.35 M8 (GROV)
+; G07.1 stoppet programmet før
+goto 15
+dlg cycle
+wtap 543 188
+chars 5
+wtap 102 -22
+line 15 G07.1 C30.5
+; «Neste linje» i NC-assistenten endrer ikke linjer man bare blar forbi
+saveas @UT@/veiviser.eia
+goto 3
+dlg assist
+wtap 135 -22
+wtap 135 -22
+wtap 135 -22
+wtap 135 -22
+wtap 135 -22
+wtap 135 -22
+dirtyis 0
+line 6 G0 X 50. Z5.
+close
+; en verdi i «Legg til» er med, også når knappen ikke er trykket, og desimalkomma blir punktum
+goto 13
+dlg assist
+wtap 182 -102
+chars 12,5
+winshot @UT@/assistent.png
+wtap 619 -22
+line 13 G1 Z-20. X12.5
+; G76 er gjenging på dreiebenken, ikke finboring: veiviseren skal ikke skrive om linjen
+open @EKS@/eksempel-aksel.nc
+ro
+goto 45
+dlg cycle
+wait 3
+winshot @UT@/g76.png
+wtap 102 -22
+close
+line 45 G76 X27.546 Z-27. P1227 Q350 F2.
+quit

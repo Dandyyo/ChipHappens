@@ -74,8 +74,8 @@ def sprak():
 
 def motor_privat():
     if not os.path.exists(EIA): raise Hopp('mangler privat program')
-    os.makedirs(f'{UT}/priv', exist_ok=True)
-    kjor(['node', 'tools/mkcases.js', f'{UT}/priv'], 'mkcases')
+    k, u = kjor(['node', 'tools/mkcases.js', lagmappe('priv')], 'mkcases')
+    if k: return False, f'tilfellene ble ikke laget, kode {k}\n{u[-3000:]}'
     k, u = kjor([sys.executable, 'tools/compare.py', f'{UT}/priv', 'build/nccli'], 'motor-privat')
     return k == 0, u.strip()
 
@@ -120,7 +120,7 @@ def tid_privat():
     if not os.path.exists(EIA): raise Hopp('mangler privat program')
     k, u = kjor(['build/nccli', '--file', EIA], 'tid-privat')
     m = re.search(r'^total\s+(\S+)', u, re.M)
-    return bool(m) and m[1] == '1:18:02', f'{m and m[1]} (fasit 1:18:02)'
+    return bool(m) and m[1] == '1:18:41', f'{m and m[1]} (fasit 1:18:41)'
 
 
 def fuzz(fil):
@@ -153,7 +153,8 @@ def gui(skript, win=False):
             if win:  # rent miljø: Wine stopper ved start med enkelte variabler satt
                 x = ['env', '-i', 'PATH=/usr/bin:/bin', f'HOME={d}', f'WINEPREFIX={d}/wine', 'USER=test', 'LANG=C.UTF-8', 'WINEDEBUG=-all', 'WINEDLLOVERRIDES=mscoree,mshtml='] + x + [WINE, 'build-win/chiphappens.exe']
             else: x += ['build-san/chiphappens']
-            k, u = kjor(x + ['--test', f'{d}/{i}.txt'], f'{logg}-{i}', 1200, XDG_CONFIG_HOME=f'{d}/cfg', ASAN_OPTIONS='detect_leaks=0')
+            k, u = kjor(x + ['--test', f'{d}/{i}.txt'], f'{logg}-{i}', 1200, XDG_CONFIG_HOME=f'{d}/cfg', ASAN_OPTIONS='detect_leaks=0',
+                        PATH=os.path.abspath('tests/gui/falsk') + ':' + os.environ['PATH'])  # eget filvalgvindu som svarer selv
             feil = re.findall(r'^.*(?:ERROR: Addr|runtime error|^AVVIK|terminate called|finner ikke|Assertion).*$', u, re.M)
             if k or feil: return False, f'kode {k}, se {UT}/{logg}-{i}.log\n' + '\n'.join(feil[:12] or [u[-1500:]])
         return True, ''
@@ -161,7 +162,9 @@ def gui(skript, win=False):
 
 
 enkle = {  # navn: hva den viser. Regnet for hånd, uten filer
-    'nytt': (), 'skjaredata': (), 'maal': (), 'kjoks': (), 'skjaervinkel': (), 'holdere': (), 'g40': (), 'belastning': (), 'stikk': (), 'fortegn': (), 'innstillinger': (), 'maskiner': (), 'engelsk': (),
+    'nytt': (), 'skjaredata': (), 'maal': (), 'kjoks': (), 'skjaervinkel': (), 'holdere': (), 'g40': (), 'styring': (), 'belastning': (), 'stikk': (),
+    'fortegn': (), 'innstillinger': (), 'maskiner': (), 'engelsk': (), 'omforming': (), 'tolking': (), 'historikk': (f'{UT}/historikk',),
+    'emneform': (), 'straaler': (), 'verktoytekst': (), 'textops': (), 'syklus': (),
 }
 
 
@@ -172,11 +175,11 @@ def alle():
     T.append(('emne', 'avspilling', avspilling))
     T += [('regn', n, enkel(n, *a)) for n, a in enkle.items()]
     T += [('regn', 'maskiner-engelsk', enkel('maskiner', 'en')), ('regn', 'sprak', sprak)]
-    T += [('step', 'step', enkel('step', 'tests/step/fasit.txt')), ('step', 'step-tomme', enkel('step', 'tests/step/fasit.txt', TOM=1)),
+    T += [('step', 'step', enkel('step', 'tests/step/fasit.txt')), ('step', 'step-tomme', enkel('step', 'tests/step/fasit.txt', TOM=5)),
           ('regn', 'minnefeil', enkel('minnefeil', f'{EKS}/eksempel-quickturn.nc', 'qt', 'tests/step/kule-hull.step'))]
     T += [('privat', 'kompensering', kompensering), ('privat', 'cad', cad(False)), ('privat', 'cad-tilpasset', cad(True)), ('privat', 'tid', tid_privat)]
     T += [('fuzz', 'kommentarer', enkel('kommentar_fuzz', san=True)), ('fuzz', 'step-odelagt', enkel('step', 'tests/step/fasit.txt', san=True, FUZZ=N)),
-          ('fuzz', 'step-tomme-san', enkel('step', 'tests/step/fasit.txt', san=True, TOM=4))]
+          ('fuzz', 'step-tomme-alle', enkel('step', 'tests/step/fasit.txt', TOM=1)), ('fuzz', 'step-tomme-san', enkel('step', 'tests/step/fasit.txt', san=True, TOM=4))]
     T += [('fuzz', f'fuzz-{i:02d}', fuzz(f'{UT}/inn/f{i:02d}.nc')) for i in range(int(N))]
     T += [('gui', 'gui-' + f[:-4], gui('tests/gui/' + f)) for f in sorted(os.listdir('tests/gui')) if f.endswith('.txt')]
     T += [('windows', 'win-' + n, gui(f'tests/gui/{n}.txt', True)) for n in ('okt', 'verktoyvindu', 'cad-avvik', 'maaling', 'engelsk')]

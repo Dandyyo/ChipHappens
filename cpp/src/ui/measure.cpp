@@ -183,9 +183,37 @@ CylFit fitCylinder(const Solid& s, const D3& p, const D3& n) {
   if (std::fabs(R) < 0.02 || std::fabs(R) > 5000) return f;
   f.inside = R < 0;
   c = add(p, n, -R); R = std::fabs(R);
+  // Hulkiler og radier går ofte rundt en akse (dreid, eller i bunnen av et hull). Rullet ut rundt den aksen er også de sylindre.
+  // Den er spindelen (Z i nullpunktet), eller parallell med maskinakse k gjennom punktet der normalene krysser hverandre
+  int k = -1; double ox = 0, oy = 0;
+  auto roll = [&] {
+    if (k < 0) return;
+    const size_t a = (size_t)(k + 1) % 3, b = (size_t)(k + 2) % 3;
+    const double x = p[a] - ox, y = p[b] - oy, r0 = std::hypot(x, y), t0 = std::atan2(y, x);
+    for (auto& e : E) {
+      const double ex = e.p[a] - ox, ey = e.p[b] - oy, r = std::hypot(ex, ey), t = std::remainder(std::atan2(ey, ex) - t0, 360 * DEG), co = std::cos(t), si = std::sin(t), nx = e.n[a];
+      e.p[a] = ox + (x * r - y * t * r0) / r0; e.p[b] = oy + (y * r + x * t * r0) / r0;
+      e.n[a] = nx * co + e.n[b] * si; e.n[b] = e.n[b] * co - nx * si;
+    }
+  };
+  auto findAxis = [&](int dir) {
+    const size_t a = (size_t)(dir + 1) % 3, b = (size_t)(dir + 2) % 3;
+    double xx = 0, xy = 0, yy = 0, bx = 0, by = 0, w = 0;
+    nearEnds(s, p, std::max(rad, R), E);
+    for (auto& e : E) {
+      if (angleBetween(e.n, n) > 50) continue;
+      const double x = e.p[a] - p[a], y = e.p[b] - p[b], ux = e.n[b], uy = -e.n[a], d = ux * x + uy * y;  // linjen langs normalen: u · (c - p) = d
+      xx += ux * ux; xy += ux * uy; yy += uy * uy; bx += ux * d; by += uy * d; w++;
+    }
+    const double det = xx * yy - xy * xy;
+    if (w < 6 || det < 1e-7 * (xx + yy) * (xx + yy)) return false;
+    ox = p[a] + (bx * yy - by * xy) / det; oy = p[b] + (by * xx - bx * xy) / det; k = dir;
+    return std::hypot(p[a] - ox, p[b] - oy) > 1e-3;
+  };
+  double straight = 0;  // andelen av normalene som står på tvers av aksen
   // 2. tilpass sirkel og akse til stadig større deler av flaten
   auto fit = [&](double reach, double tol) {
-    nearEnds(s, p, reach, E, 30000);
+    nearEnds(s, p, reach, E, 30000); roll();
     P.clear();
     std::vector<D3> N;
     for (auto& e : E) {
@@ -225,13 +253,46 @@ CylFit fitCylinder(const Solid& s, const D3& p, const D3& n) {
     for (auto& q : P) { const D3 d = add(q, c, -1); const double x = dot3(d, u), y = dot3(d, v), er = std::hypot(x, y) - R; f.rms += er * er; seen[(size_t)((std::atan2(y, x) / DEG + 180) / 5) % 72] = 1; }
     f.rms = std::sqrt(f.rms / (double)P.size());
     f.arc = 0; for (auto q : seen) f.arc += q * 5;
+    std::vector<double> turn;
+    f.skew = 0; straight = 0;
+    for (auto& q : N) { const double a = dot3(q, axis); f.skew += a * a; straight += std::fabs(a) < 0.35 * DEG; turn.push_back(std::atan2(dot3(q, v), dot3(q, u)) / DEG); }
+    f.skew = std::sqrt(f.skew / (double)N.size()) / DEG; straight /= (double)N.size();
+    // normalene på en kjegle ligger i et plan som ikke går gjennom null
+    D3 mid{}; for (auto& q : N) mid = add(mid, q, 1 / (double)N.size());
+    for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) { A[i][j] = 0; for (auto& q : N) A[i][j] += (q[i] - mid[i]) * (q[j] - mid[j]); }
+    jacobi(A, V, w);
+    f.cone = f.skew > 0.35 && std::sqrt(std::max(0.0, std::min({w[0], w[1], w[2]})) / (double)N.size()) < 0.5 * DEG;
+    std::sort(turn.begin(), turn.end());
+    size_t most = 0; for (size_t i = 0, j = 0; i < turn.size(); i++) { while (turn[i] - turn[j] > 2) j++; most = std::max(most, i - j + 1); }
+    f.same = (double)most / (double)N.size();
     return true;
   };
-  if (!fit(rad, std::max(0.05, 0.08 * R))) return f;
-  if (!fit(std::min(2.3 * R, std::max(rad, R)), std::max(0.02, 0.03 * R))) return f;
-  if (!fit(std::max(rad, 2.3 * R), std::max(0.02, 0.005 * R))) return f;
-  f.ok = f.rms < std::max(0.02, 0.01 * R);
-  f.axis = axis; f.c = c; f.R = R;
+  // Punkter på en kjegle kan ligge nær en skrå sylinder, og da blir diameteren feil. På en sylinder står normalene på tvers av aksen,
+  // på en kjegle står de 1-3° skjevt. En kule eller en hulkil langs en kurve er også skjev, men der stemmer radien
+  const D3 axis0 = axis, c0 = c; const double R0 = R;
+  CylFit first;
+  // go -2: flaten som den er, -1: rullet ut rundt spindelen, 0 til 2: rundt en akse langs Z, X eller Y
+  for (int go = -2; go < 3; go++) {
+    axis = axis0; c = c0; R = R0;
+    if (go == -1) { if (std::hypot(p[0], p[1]) < 1e-3) continue; k = 2; ox = oy = 0; }
+    if (go >= 0 && !findAxis((go + 2) % 3)) continue;
+    const bool fits = fit(rad, std::max(0.05, 0.08 * R)) && fit(std::min(2.3 * R, std::max(rad, R)), std::max(0.02, 0.03 * R)) && fit(std::max(rad, 2.3 * R), std::max(0.02, 0.005 * R));
+    f.axis = axis; f.c = c; f.R = R;
+    f.ok = fits && f.rms < std::max(0.02, 0.01 * R);
+    if (go == -2) first = f;
+    // et hull med kulebunn eller hulkil går jevnt over i den, så noen av normalene er skjeve
+    if (f.ok && (go == -2 ? f.skew < 0.35 || straight > 0.5 : f.skew < 0.05 && f.same < 0.3 && R > 0.5 * s.h)) return f;
+  }
+  f = first;
+  f.cone = f.cone && f.ok;
+  if (!f.ok || f.cone) { f.ok = false; return f; }
+  // rett i lengderetningen rundt spindelen: kjegle eller kort sylinder
+  k = 2; ox = oy = 0; f.ok = std::hypot(p[0], p[1]) < 1e-3;
+  if (f.ok) return f;
+  nearEnds(s, p, std::max(rad, 0.5 * R0), E, 30000); roll();
+  size_t all = 0, line = 0;
+  for (auto& e : E) { const double a = angleBetween(e.n, n); all += a < 10; line += a < 1; }
+  f.ok = (double)line < 0.6 * (double)all;
   return f;
 }
 
@@ -249,18 +310,24 @@ int stepOfSurface(const SolidRun& run, const nc::Machine& m, const Solid& shown,
   // punktet like utenfor flaten på den samme strålen: da er svaret nøyaktig
   const int d = best->dir;
   const double t = best->p[d] + (best->n[d] > 0 ? 0.004 : -0.004) / std::max(0.3, std::fabs(best->n[d]));
-  auto has = [&](const Solid& s) {
+  const int ka = d == 2 ? 1 : 2, kb = d == 0 ? 1 : 0;
+  auto has = [&](const Solid& s) {  // strålen har et annet nummer i et utsnitt
     const Solid::End* e = nullptr;
-    const Solid::Ray* r = s.ray(d, best->a, best->b, &e);
+    const Solid::Ray* r = s.ray(d, best->a - (int)std::lround((s.o[ka] - shown.o[ka]) / s.h), best->b - (int)std::lround((s.o[kb] - shown.o[kb]) / s.h), &e);
     if (r) for (int k = 0; k < r->n; k++) if (t >= e[2 * k].p && t <= e[2 * k + 1].p) return true;
     return false;
   };
   if (!has(run.start)) return -1;
   size_t k = 0;
   while (k + 1 < run.ck.size() && run.ck[k + 1].first <= pos && has(*run.ck[k + 1].second)) k++;
-  Solid cur = *run.ck[k].second;
+  Solid cur = run.ck[k].second->crop(best->p, 3);  // bare strålene rundt punktet, som i stepThatCut
   int lo = run.ck[k].first, hi = pos;
   if (k + 1 < run.ck.size()) hi = std::min(hi, run.ck[k + 1].first);
+  {
+    Solid x = cur;
+    solidAdvance(run, m, x, lo, hi);
+    if (has(x)) cur = *run.ck[k].second;  // punktet var i en bit som falt av: det sees bare på hele emnet
+  }
   while (hi - lo > 1) {
     const int mid = lo + (hi - lo) / 2;
     Solid x = cur;

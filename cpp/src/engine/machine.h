@@ -1,5 +1,6 @@
 // Simulering: Macro B-tolk og baneberegning
 #pragma once
+#include <algorithm>
 #include <array>
 #include <map>
 #include <memory>
@@ -64,7 +65,8 @@ struct Step {
   int hd = 1, sp = 1, k = 0;
   int ti = -1;        // verktøyindeks
   // tidsmodell
-  double rate = 0;    // programmert fart mm/min (0 for ilgang)
+  double rate = 0;    // fart langs banen mm/min (0 for ilgang). Dreier bare B/C uten at punktet flytter seg: grader/min
+  double rpm = 0;     // virkelig turtall ved mating: S, eller ved G96 snittet over diameteren i steget, så rate = F · rpm (0 for ilgang)
   V3 dm{0, 0, 0};     // maskinforflytning X Y Z (X i radius)
   double dB = 0, dC = 0;  // rotasjon i grader
   bool tcp = false;
@@ -72,6 +74,7 @@ struct Step {
   bool mill = false;  // fresemodus (C-akse eller roterende verktøy)
   uint8_t comp = 40;  // 40, 41 eller 42
   uint8_t plane = 18;
+  double cyl = 0;     // radien fra G7.1 (sylinderinterpolasjon), 0 ellers
 };
 // Verktøyaksen i brøkdelen f av steget
 V3 stepAxis(const Step& s, double f);
@@ -91,12 +94,14 @@ struct Machine : Ctx {
   bool run(long long n = 1LL << 60);   // true når ferdig
   double valueAt(const std::string& key, int t) const;  // NaN = tom, *found=false hvis ikke satt
   bool valueAtFound(const std::string& key, int t, double& out) const;
+  const Hist* findHist(const std::string& key) const;  // også navn fra SETVN. nullptr: programmet har ikke satt den
+  bool computed(const VK& k) const;  // stilling, modalkoder, klokke og verktøynummer: get() regner dem, og historikken har dem ikke
   struct BB { V3 lo, hi; };
   std::optional<BB> bounds(int fltMode = 0, double fltV = 0) const;  // 0 alle, 1 verktøy k, 2 spindel
   void finish();     // tidsberegning etter kjøring
   void inferAxes();  // retningen til roterende verktøy på maskiner uten B-akse
-  // antall bevegelser etter at blokk t-1 er utført (t = antall utførte blokker)
-  int stepEnd(int t) const { return t <= 0 ? 0 : t < (int)ts.size() ? ts[t] : (int)steps.size(); }
+  // antall bevegelser når t blokker er utført. ts[k] settes etter blokk k, så den siste utførte er ts[t - 1]
+  int stepEnd(int t) const { return t <= 0 || ts.empty() ? 0 : ts[std::min((size_t)t, ts.size()) - 1]; }
 
   Opt opt;
   std::vector<IndexP> all;
@@ -125,6 +130,7 @@ struct Machine : Ctx {
 
   // Ctx
   double get(const VK& k) override;
+  int depth() const { return (int)fr.size() - 1; }  // nivået nå, som i tf. -1: programmet er ferdig
   void warn(const std::string& msg) override { warn(msg, "info", true); }
   void warn(const std::string& msg, const std::string& sev, bool once = true);
 
@@ -137,10 +143,11 @@ struct Machine : Ctx {
   struct Mod {
     int mot = 0, plane = 18, abs = 90, unit = 21, comp = 40, len = 490, fm = 95, ret = 98, wcs = 54, wp = 0, css = 97;
     double F = 0, S = 0, T = 0, D = 0, H = 0, smax = 0, M = NIL, N = NIL;
+    double E = NIL;  // stigning gitt med E i gjenging (ellers gjelder F)
   };
   struct Rot { M3 m; V3 c; bool o = false, twp = false, al = false; };
   struct Scl { V3 c, k; };
-  struct Cyc { int g = 0; double init = NIL, R = NIL, Z = NIL, Q = NIL, P = NIL; };
+  struct Cyc { int g = 0; double init = NIL, R = NIL, Z = NIL, Q = NIL, P = NIL, H = NIL; };
   struct Lc { double r = NIL, d = NIL, e = NIL, i = NIL, k = NIL, ret = NIL, tm = NIL, tq = NIL, tr = NIL; bool hasT = false; V3 t{0, 0, 0}; };
   struct G12 { double y; int pl; };
   struct Head {
@@ -148,8 +155,8 @@ struct Machine : Ctx {
     std::optional<Cyc> cyc; double pend; std::optional<Rot> rot; bool dia; Lc lc;
   };
   struct Pt { double x, y, z, r; bool hasR; };
-  struct Cap { int t; std::vector<Pt> list; int line; };
-  struct Modal { long long o; std::vector<std::pair<int, double>> loc; long long l; };
+  struct Cap { int t; std::vector<Pt> list; int line; Mod mod; };  // mod: F, S og G41/G42 som gjaldt i blokken
+  struct Modal { ProgId o; std::vector<std::pair<int, double>> loc; long long l; };
   struct ArcR { std::vector<Pt> l; bool lin = false; bool ok = true; };
 
   std::map<int, bool> tail;
@@ -163,6 +170,7 @@ struct Machine : Ctx {
   std::unordered_map<std::string, long long> names;
   V3 hm, mp, p, sh{0, 0, 0}, g52{0, 0, 0};
   std::array<double, 4> abc{0, NIL, 0, 0};
+  double cProg[2] = {NIL, NIL};  // C og U slik de sto i programmet, uten korteste vei
   int ci = 2;
   std::unordered_set<std::string> seen;
   Mod mod;
@@ -173,6 +181,14 @@ struct Machine : Ctx {
   double pend = 0;
   std::optional<Cyc> cyc;
   Lc lc;
+  uint8_t tap = 0;      // gjengetapp: 1 = F følger G94/G95, 2 = F er stigningen (synkron)
+  double arcR = 0;      // radien i buen som lages (for G93)
+  bool m98 = false;     // blokken har M98/M198: H og P hører til kallet, ikke til C-aksen eller buen
+  // Figurrotasjon (M98 med I/J/K og L): underprogrammet dreies om senteret for hver gang
+  struct Fig { size_t depth; V3 s, c; double w, sum; };  // nivå, startpunkt, senter, vinkel per gang og til nå
+  std::optional<Fig> fig;
+  int axNr[3] = {0, 1, 2};  // nummeret til X, Y og Z i #5201– og utover (MachineDef::sysAx)
+  size_t histN = 0;     // verdier lagret i hist til sammen
   std::map<int, long long> linksG, linksM;
   std::vector<Frame> fr;
   std::optional<Modal> modal;
@@ -186,6 +202,7 @@ struct Machine : Ctx {
   std::optional<V3> refw;
   int tool = -1;
   std::array<double, 4> lastRot{0, NIL, 0, 0};
+  std::array<double, 4> fed{0, NIL, 0, 0};  // stillingen mating av A, B, C og C2 regnes fra: etter siste steg eller indeksering
   TimeState tstate;
   int spinMode = 1;              // 0 fres, 1 hovedspindel, 2 andre spindel
   std::array<bool, 3> spinRun{false, false, false};
@@ -197,6 +214,14 @@ struct Machine : Ctx {
   Frame& top() { return fr.back(); }
   std::string key(const VK& n);
   double axv(const V3& q, int i) const;
+  void histAdd(Hist& h, int t, double val);
+  double cssDia(double d0, double d1) const;
+  double rpmAt() const;
+  long long wpVar(long long n) const { return (n <= 48 || opt.legacyTime ? 7001 : 14001) + (n - 1) * 20; }  // G54.1 Pn
+  void dwell(double v);
+  void angle(double a, const bool* given, V3& t);
+  void turnFig();
+  void polarStart(int a, int b);
   void set(VK n, double val, bool silent = false);
   double off(int i);
   std::array<int, 3> axes() const;
@@ -204,6 +229,7 @@ struct Machine : Ctx {
   V3 inv(const V3& m);
   void sync() { p = inv(mp); }
   double roll(double t, double c, bool abs) const;
+  void turnC(int k, double t, bool abs);
   void emit(int t, const std::vector<Pt>& list, bool ref = false, int ln = -1);
   uint8_t limit(const Pt& c, const V3& m1, bool ref);
   uint8_t limitRot();
@@ -220,6 +246,9 @@ struct Machine : Ctx {
   struct Off { char L; double T, n; int line, doc; };
   std::vector<Off> offs;              // H og D i bruk per verktøy
   void checkOffsets();
+  std::map<double, std::array<int, 3>> noSpin;  // verktøy -> steg, linje og dokument for den første matingen uten spindel
+  std::set<double> probeT;            // verktøy som måler med G31
+  void checkSpin();
   double tilt() const;
   bool vec(double a, V3& out) const;
   void swap(int h);
@@ -228,17 +257,18 @@ struct Machine : Ctx {
   ArcR arcPts(bool cw, V3 s, V3 tgt, const double* W, const bool* has);
   void step();
   void jump(double n);
-  void call(long long o, const std::vector<std::pair<int, double>>* locals, int kind, long long l = 1);
+  void call(const ProgId& o, const std::vector<std::pair<int, double>>* locals, int kind, long long l = 1);
   void args(const std::vector<std::pair<int, double>>& locals);
   void ret(double pn = NIL);
   void block(const Block& b, int i);
   void doStmts(const Block& b, const Stmts& s);
   void print(const Block& b);
-  void words(const Block& b, const std::vector<Word>& ws);
+  const char* counts(const Block& b, const std::vector<Word>& ws) const;
+  void words(const Block& b, const Stmts& st);
   bool gcodes(const std::vector<int>& G, double* W, bool* has, bool* dec);
   bool drill(double* W, bool* has, bool* dec, std::array<int, 3>* dummy);
   struct Contour { std::vector<Cap> cap; int i0, i1; };
-  Contour contour(double P, double Q);
+  Contour contour(double P, double Q, bool finish = false);
   void turn(int g, double* W, bool* has, bool* dec);
   void skipTo(const Contour& k);
   void event(int kind, double sec);

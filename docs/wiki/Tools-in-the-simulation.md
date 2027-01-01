@@ -33,7 +33,7 @@ Dimensions you set yourself take precedence over the comment, and are remembered
 
 ## Holder and stick-out
 
-Dimensions that are not given are estimated. A collision with estimated dimensions only gives a note. Enter **Holder diameter** (or **Shank width**) and **Stick-out** when you want a proper check. For rotating tools the window shows how far the tool must stick out for the holder to clear.
+Dimensions that are not given are estimated. A collision with estimated dimensions only gives a note. If a turning tool has no feed moves in the program, only the tip is checked in rapid. Enter **Holder diameter** (or **Shank width**) and **Stick-out** when you want a proper check. For rotating tools the window shows how far the tool must stick out for the holder to clear.
 
 ## Grooving tools
 
@@ -52,6 +52,9 @@ Choose the holder under **Holder** to set the insert shape, corner and angle in 
 | DSRNR, DSKNR | 75° | Longitudinal turning and facing | 90° |
 | PDJNR, SVJBR | 93° | Profiling | 55°, 35° |
 | SVVBN | 72.5° | Neutral | 35° |
+| SVPBR, SVPCR | 117.5° | Profiling downwards | 35° |
+| DCMNN | 50° | Neutral | 80° |
+| PTFNR, STFCR | 91° | Facing with a square shank, longitudinal turning with a boring bar | 60° |
 | A..-SDQCR (boring bar) | 107.5° | Internal | 55° |
 
 - A CNMG insert has two 80° corners and two 100° corners. The 75° holders cut with the **100° corner**.
@@ -105,7 +108,22 @@ English and Norwegian words both work, in either language.
 | `DCKNR 2525M12` | 75° holder for facing, 100° corner |
 | `A25R-SCLCR 09` | Boring bar Ø25 |
 | `MGMN 300` | Grooving tool, width 3 |
-| `D16 R1` or `END MILL D16 R1` | End mill Ø16 with corner radius 1 |
+| `GROOVE B=4 R=0.4` | Grooving tool, width 4, radius 0.4 |
+| `PART OFF 3MM` | Grooving tool, width 3 |
+| `SRDCN 2525M10` | Round insert Ø10 |
+| `16ER 1.5 ISO` | Threading tool, 60° |
+| `D16 R1`, `D16R1` or `END MILL 16MM R1` | End mill Ø16 with corner radius 1. `CR=1` is also read. |
+| `SLITTING SAW D63X4` | Slitting saw Ø63, width 4 |
+| `THREAD MILL M8` | Estimated as Ø6.4, and should be corrected |
 | `DRILL D8`, `DRILL D8 CARBIDE` | Drill Ø8 with 118° or 140° point |
+| `DRILL DIA 8.5` | Drill Ø8.5. `DRILL 8.5` is also read, but marked as guessed. |
+| `880-D2500L25-03` | Drill Ø25 with a flat bottom |
 | `Z4` or `4F` | Number of teeth |
 | `LH` or `LEFT` | Left-hand cutting |
+
+- The word for the tool comes before words for what it is used for: `DRILL D10.2 THREAD M12` is a drill.
+- Holder codes can be written without spaces, such as `PCLNR2525M12`.
+- H and D numbers for offsets are not taken as dimensions when the diameter is there too.
+- If a turning tool has only a diameter, such as `FINISH Ø35H7`, it applies to the part and not the tool.
+- Probes, stops, bar pullers and live centres are not read as drills or mills. If they are fed into the stock while turning, some of the stock is still removed.
+- If the program has a tool list at the top, the way CAM systems write it, it is read when each line starts with the T number.

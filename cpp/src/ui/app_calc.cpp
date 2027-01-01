@@ -69,13 +69,19 @@ void App::calcFetch() {
   for (int i = 0; i < (int)S.size(); i++) if (S[(size_t)i].doc == doc && S[(size_t)i].line <= line && S[(size_t)i].ti >= 0 && (k < 0 || S[(size_t)i].line >= S[(size_t)k].line)) k = i;
   if (k < 0) { msg(tr("Fant ikke noe verktøy ved markøren")); return; }
   const Step* s = &S[(size_t)k];
-  if (s->t == 0) {  // ilgang: bruk første mating med samme verktøy
-    for (int i = k; i < (int)S.size() && S[(size_t)i].ti == s->ti; i++) if (S[(size_t)i].t > 0 && S[(size_t)i].rate > 0) { s = &S[(size_t)i]; break; }
+  auto feed = [&](int i) { return S[(size_t)i].t > 0 && S[(size_t)i].rate > 0; };
+  if (!feed(k)) {  // ilgang, som returen i en borsyklus: bruk matingen på linjen, ellers den neste og så den forrige med samme verktøy
+    int f = -1;
+    for (int i = k; i >= 0 && f < 0 && S[(size_t)i].doc == s->doc && S[(size_t)i].line == s->line && S[(size_t)i].ti == s->ti; i--) if (feed(i)) f = i;
+    for (int i = k; i < (int)S.size() && f < 0 && S[(size_t)i].ti == s->ti; i++) if (feed(i)) f = i;
+    for (int i = k; i >= 0 && f < 0 && S[(size_t)i].ti == s->ti; i--) if (feed(i)) f = i;
+    if (f >= 0) s = &S[(size_t)f];
   }
   if (s->ti >= (int)tdefs.size()) return;
   const ToolDef& d = tdefs[(size_t)s->ti];
   C.from = tnames[(size_t)s->ti] + " " + toolKindName(d.kind) + "  " + toolSummary(d);
-  const double n = s->S, vf = s->rate, D = 2 * d.R;
+  if (s->rpm <= 0 || s->rate <= 0) C.from += tr(". Fant ingen mating, så S og F er ikke hentet");
+  const double n = s->rpm, vf = s->rate, D = 2 * d.R;  // S kan være skjærehastigheten (G96)
   if (d.kind == ToolDef::DRILL || d.kind == ToolDef::SPOT || d.kind == ToolDef::REAM) {
     C.want = 3; C.dD = D; C.dang = d.kind == ToolDef::REAM ? 180 : d.ang;
     if (n > 0) { C.dvc = calc::speed(n, D); if (vf > 0) C.dfn = vf / n; }
@@ -93,7 +99,9 @@ void App::calcFetch() {
     C.want = 1; C.re = d.R; if (d.kr > 0) C.tkr = d.kr;
     if (d.sa >= 0 && solidRun && solidFresh()) { const size_t k = (size_t)(s - S.data()); if (k < solidRun->shapeOf.size() && solidRun->shapeOf[k] >= 0 && solidRun->shapes[(size_t)solidRun->shapeOf[k]].kr >= 5) C.tkr = std::min(120.0, solidRun->shapes[(size_t)solidRun->shapeOf[k]].kr); }
     if (Dm > 0.1) C.tD = Dm;
-    if (n > 0 && Dm > 0.1) { C.tvc = calc::speed(n, Dm); if (vf > 0) C.f = vf / n; }
+    // med G96 er turtallet i steget et snitt over diameteren. Kalkulatoren viser den største diameteren
+    const double nD = n != s->S && Dm > 0.1 ? std::min(n, calc::rpm(s->S, Dm)) : n;
+    if (n > 0 && Dm > 0.1) { C.tvc = calc::speed(nD, Dm); if (vf > 0) C.f = vf / n; }
   }
 }
 
@@ -245,3 +253,9 @@ void App::calcWindow() {
   ImGui::End();
 }
 void App::calcTab(int i) { C.want = i; calcWin = true; }
+// Det som er hentet, til skriptet GUI: skjærehastighet og mating (fz, f, fn eller stigning)
+std::string App::calcText() {
+  const double v[4][2] = {{C.vc, C.fz}, {C.tvc, C.f}, {0, 0}, {C.dvc, C.dfn}};
+  const int i = std::max(0, std::min(3, C.tab));
+  return "vc " + fmt(v[i][0], 1) + " f " + fmt(v[i][1], 4) + "; " + C.from;
+}

@@ -1,0 +1,221 @@
+; Linjer som forsvinner mens slutten av programmet er synlig
+writefile @UT@/kort.nc %\nO1 (KORT)\nG0 X1.\nG1 X2. F100.\nM30\n%
+open @UT@/kort.nc
+ro
+lines 6
+goto 5
+keys backspace
+line 4 G1 X2. F100.M30
+lines 5
+keys ctrl+z
+lines 6
+sel 3 4
+keys delete
+line 3 M30
+lines 4
+keys ctrl+z
+goto 3
+keys enter
+lines 7
+keys ctrl+z
+lines 6
+goto 6
+keys ctrl+x
+lines 6
+line 6 
+keys ctrl+z
+goto 3
+keys ctrl+x
+lines 5
+keys ctrl+z
+sel 2 5
+write G0 Z5.
+lines 3
+line 2 G0 Z5.
+keys ctrl+z
+keys ctrl+z
+line 2 O1 (KORT)
+; Tegn og Enter i samme bilde: ingenting skal forsvinne, og rekkefølgen skal være riktig
+goto 3
+write y0.\nm1\ny2.\nm3 (æøå)
+line 3 y0.
+line 4 m1
+line 5 y2.
+line 6 m3 (æøå)
+line 7 G0 X1.
+lines 10
+undo
+undo
+undo
+undo
+undo
+undo
+undo
+undo
+dirtyis 0
+; To taster i samme bilde: begge skal virke, i den rekkefølgen de ble trykket
+goto 3
+keys end+enter
+curis 4 0
+lines 7
+keys enter+uparrow
+curis 4 0
+lines 8
+keys ctrl+z
+keys ctrl+z
+lines 6
+; Ctrl+Tab er ikke innrykk
+keys ctrl+tab
+line 3 G0 X1.
+dirtyis 0
+; Programmet henger litt, og Ctrl eller Shift slippes i samme bilde som tasten trykkes: de gjelder likevel
+goto 3
+fastkeys shift+end
+type G1
+line 3 G1
+fastkeys ctrl+z
+line 3 G0 X1.
+dirtyis 0
+; Tab og Shift+Tab med flere linjer merket
+sel 2 4
+keys tab
+line 2   O1 (KORT)
+line 3   G0 X1.
+line 4   G1 X2. F100.
+line 5 M30
+keys tab
+line 4     G1 X2. F100.
+keys shift+tab
+keys shift+tab
+line 2 O1 (KORT)
+line 4 G1 X2. F100.
+sel 1 6
+keys tab
+line 1 %
+line 6 %
+keys ctrl+z
+goto 3
+keys tab
+line 3   G0 X1.
+keys shift+tab
+line 3 G0 X1.
+; Ctrl+piltast over linjeskift
+goto 3
+keys ctrl+leftarrow
+curis 2 9
+keys ctrl+rightarrow
+curis 3 0
+keys ctrl+rightarrow
+curis 3 2
+; Kommenter og blokkhopp: samme linjer merket etterpå, samme tekst etter to trykk
+writefile @UT@/var.nc %\nO2\n#<_dyp>=5. (DYBDE)\nG1 X10. F100.\n(KJØR MED KJØLING)\nX20. Y6.\n\nX30.\nG1 X10. Y5.\nG1 X11. Z5.\nM30\n%
+open @UT@/var.nc
+ro
+sel 3 6
+comment
+line 3 (#<_dyp>=5. <DYBDE>)
+line 4 (G1 X10. F100.)
+line 5 (<KJØR MED KJØLING>)
+comment
+line 3 #<_dyp>=5. (DYBDE)
+line 4 G1 X10. F100.
+line 5 (KJØR MED KJØLING)
+line 6 X20. Y6.
+undo
+undo
+sel 3 6
+skip
+skip
+line 3 #<_dyp>=5. (DYBDE)
+line 6 X20. Y6.
+; hele filen: % er ikke en blokk og skal ikke hindre at / tas bort igjen
+keys ctrl+a
+skip
+line 11 /M30
+line 12 %
+skip
+line 11 M30
+; «/2 N10»: nummeret hører til blokkhoppet. F12 på et kall med navn og på et nummer som mangler
+writefile @UT@/hopp.nc %\nO3\n/2 N10 G0 X1.\nM98 <DEL>\nGOTO 99\nM30\nO<DEL>\nM99\n%
+open @UT@/hopp.nc
+ro
+goto 3
+skip
+line 3  N10 G0 X1.
+skip
+line 3 / N10 G0 X1.
+goto 4
+keys end
+keys leftarrow
+keys f12
+curis 7
+goto 5
+keys end
+keys f12
+curis 5
+msgis N99 finnes ikke
+pick var.nc
+ro
+; Ctrl+/ på norsk tastatur og på talltastaturet
+goto 6
+keys ctrl+shift+7
+line 6 /X20. Y6.
+keys ctrl+keypaddivide
+line 6 X20. Y6.
+keys ctrl+slash
+line 6 /X20. Y6.
+keys ctrl+z
+; Et klikk i båndet (Kommenter) tar ikke tastene fra teksten for godt
+ribbon nc
+goto 6
+mouse 840 68
+line 6 (X20. Y6.)
+keys ctrl+z
+line 6 X20. Y6.
+mouse 1300 80
+keys ctrl+y
+line 6 X20. Y6.
+; Søk: Ø uten å skille store og små, og uttrykk som ser på det som står rundt
+find kjør
+findis 1 av 1
+curis 5 6
+nofind
+regex 1
+find X[0-9]+(?=\. Y)
+findis 1 av 2
+replace U77
+line 6 U77. Y6.
+findis 1 av 1
+undo
+replaceall U99
+msgis 2 erstattet
+line 4 G1 X10. F100.
+line 6 U99. Y6.
+line 9 G1 U99. Y5.
+nofind
+find Q*
+findis Ingen treff
+regex 0
+nofind
+; Bretting med markøren inne i operasjonen
+writefile @UT@/op.nc %\nO0001 (TEST)\nG21 G90 G17 G40 G49 G80\n(OP 1)\nT1 M6\nG0 X0 Y0\nG1 X10. F100.\nY10.\nX0.\nY0.\n(OP 2)\nT2 M6\nG0 X1.\nG1 X2.\nG1 X3.\nM30\n%
+open @UT@/op.nc
+ro
+goto 14
+mouse 370 391
+foldis 1
+curis 11 0
+goto 13
+foldis 0
+goto 8
+foldall
+foldis 2
+curis 4 0
+unfoldall
+foldis 0
+; Navigatoren gir tastene til teksten
+mouse 100 385
+curis 12 0
+keys end
+curis 12 5
+quit

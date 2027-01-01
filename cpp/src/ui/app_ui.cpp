@@ -4,6 +4,8 @@
 #include <cmath>
 
 #include "app.h"
+#include "cycles.h"
+#include "dbgvalue.h"
 #include "files.h"
 #include "imgui_internal.h"
 #include "imgui_stdlib.h"
@@ -68,6 +70,26 @@ void fitNext(float w) {
   float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
   if (ImGui::GetCursorScreenPos().x + w > right) ImGui::NewLine();
 }
+// Musen er over raden, og ingen meny, dialog eller flytende vindu ligger foran
+bool rowHovered(ImVec2 a, ImVec2 b) { return ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) && ImGui::IsMouseHoveringRect(a, b); }
+// Liste med rader av ulik høyde, der bare de synlige tegnes. ImGuiListClipper regner med at alle er like høye, og da
+// havner det som kommer etter listen, oppå de siste radene. Høydene regnes på nytt når key endres.
+struct Rows {
+  std::string key;
+  std::vector<float> y{0};  // der hver rad starter, og til slutt hele høyden
+  template <class H> void measure(const std::string& k, int n, H height) {
+    if (k == key) return;
+    key = k; y.assign(1, 0);
+    for (int i = 0; i < n; i++) y.push_back(y.back() + height(i));
+  }
+  template <class D> void draw(D row) {
+    const float y0 = ImGui::GetCursorPosY(), a = ImGui::GetScrollY() - y0, b = a + ImGui::GetWindowHeight();
+    const int n = (int)y.size() - 1;
+    for (int i = std::max(0, (int)(std::upper_bound(y.begin(), y.end(), a) - y.begin()) - 1); i < n && y[(size_t)i] < b; i++) { ImGui::SetCursorPosY(y0 + y[(size_t)i]); row(i); }
+    ImGui::SetCursorPosY(y0 + y.back());
+    ImGui::Dummy(ImVec2(0, 0));  // ImGui krever noe etter flyttingen for å utvide listen
+  }
+};
 float bw(const char* t) { return ImGui::CalcTextSize(t, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2; }
 float cw(const char* t) { return ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(t, nullptr, true).x; }
 }  // namespace
@@ -107,17 +129,28 @@ void App::statusBar() {
   }
   ImGui::SameLine();
   int f = 0, w = 0;
-  if (sim) for (auto& x : allProbs()) { if (x.sev == "feil") f++; else if (x.sev == "advarsel") w++; }
-  std::string pt = f || w ? std::to_string(f) + tr(" feil, ") + std::to_string(w) + (w == 1 ? tr(" advarsel") : tr(" advarsler")) : tr("Ingen feil funnet");
+  const bool known = fresh();  // mens det regnes, er feilene fra det forrige programmet
+  if (known) for (auto& x : allProbs()) { if (x.sev == "feil") f++; else if (x.sev == "advarsel") w++; }
+  std::string pt = !known ? tr("Kontroll") : f || w ? std::to_string(f) + tr(" feil, ") + std::to_string(w) + (w == 1 ? tr(" advarsel") : tr(" advarsler")) : tr("Ingen feil funnet");
   ImGui::PushStyleColor(ImGuiCol_Text, f ? TH.err : TH.ink);
   if (ImGui::Button(pt.c_str())) { O.tab = "prob"; O.side = true; }
   ImGui::PopStyleColor();
   ImGui::SameLine();
   ImGui::TextDisabled("%s", simStatus.c_str());
   if (!msgText.empty() && ImGui::GetTime() < msgUntil) {
-    float tw = ImGui::CalcTextSize(msgText.c_str()).x;
-    ImGui::SameLine(std::max(ImGui::GetCursorPosX() + 10, W - tw - 16 * scale));
-    ImGui::TextUnformatted(msgText.c_str());
+    const float tw = ImGui::CalcTextSize(msgText.c_str()).x, x = W - tw - 16 * scale;
+    if (x > ImGui::GetItemRectMax().x + 10) { ImGui::SameLine(x); ImGui::TextUnformatted(msgText.c_str()); }
+    else {  // en lang melding får en egen boks over linjen, ellers ligger den oppå resten av linjen og kan ikke leses
+      const float wrap = 640 * scale, m = 9 * scale;
+      const ImVec2 t = ImGui::CalcTextSize(msgText.c_str(), nullptr, false, wrap);
+      ImVec2 b(W - 12 * scale, p.y - 10 * scale), a(b.x - t.x - 2 * m, b.y - t.y - 2 * m);
+      // i et lite vindu når dialogen ned hit: da øverst, så den ikke dekker knappene
+      if (const ImGuiWindow* q = ImGui::GetTopMostPopupModal(); q && q->Pos.x + q->Size.x > a.x && q->Pos.y + q->Size.y > a.y) { b.y -= a.y - 10 * scale; a.y = 10 * scale; }
+      ImDrawList* f = ImGui::GetForegroundDrawList();
+      f->AddRectFilled(a, b, TH.pn, 4 * scale);
+      f->AddRect(a, b, TH.mut, 4 * scale);
+      f->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(a.x + m, a.y + m), TH.ink, msgText.c_str(), nullptr, wrap);
+    }
   }
 }
 
@@ -189,7 +222,7 @@ void App::editors(float w, float h) {
       ImGui::PushStyleColor(ImGuiCol_Button, on ? TH.bg : TH.pn);
       ImGui::PushStyleColor(ImGuiCol_Border, on ? TH.ln : 0);
       ImGui::PushFont(on ? fUiB : fUi, 0);
-      if (ImGui::Button(lbl.c_str())) { if (!on) pick(i, d); else act = i; }
+      if (ImGui::Button(lbl.c_str())) { if (!on) pick(i, d); else if (act != i) { act = i; refresh(); } }
       ImGui::PopFont();
       if (on && P.ed.wantScrollTo) ImGui::SetScrollHereX();
       if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", d->path.empty() ? d->name.c_str() : d->path.c_str());
@@ -217,7 +250,7 @@ void App::editors(float w, float h) {
     P.ed.deco = [&, D, execL, hasCmp, cd0, cd1, i](int l, LineDeco& o) {
       auto it = mk.find(l);
       if (it != mk.end()) { o.mark = it->second.first; o.markN = it->second.second; }
-      o.bp = D->bps.count(l) > 0;
+      o.bp = D->text.stops.count(l) > 0;
       o.bm = D->text.marks.count(l) > 0;
       if (l == execL) o.bg = TH.exe;
       if (hasCmp && l < (int)dk[i].size() && dk[i][l]) o.bg = dk[i][l] == 1 ? TH.dch : dk[i][l] == 2 ? TH.ddel : TH.dadd;
@@ -225,13 +258,13 @@ void App::editors(float w, float h) {
     };
     P.ed.font = fMono; P.ed.fontSize = O.fs; P.ed.id = i;
     P.ed.onFocus = [this, i] { if (act != i) { act = i; refresh(); } };
-    P.ed.onGutter = [this, D](int l) { if (D->bps.count(l)) D->bps.erase(l); else D->bps.insert(l); };
+    P.ed.onGutter = [this, D](int l) { if (D->text.stops.count(l)) D->text.stops.erase(l); else D->text.stops.insert(l); };
     P.ed.onChange = [this, D] { changed(D); };
     P.ed.onCursor = [this, i] { if (i == act) cursorMoved(); };
     P.ed.onCtrlClick = [this](Pos p, bool click) { return goDef(p, click); };
     P.ed.onHover = [this, i, D](Pos p, ImVec2 s) { std::string t = describe(D, p); if (!t.empty()) { hoverText = t; hoverPos = s; hoverAt = ImGui::GetTime(); hoverPane = i; } };
     P.ed.onKey = [this](int k, bool c, bool s, bool a) { return handleKey(k, c, s, a); };
-    P.ed.onContext = [this, i] { act = i; ImGui::OpenPopup("edctx"); };
+    P.ed.onContext = [this, i] { if (act != i) { act = i; refresh(); } ImGui::OpenPopup("edctx"); };
     float eh = h - tabH - ImGui::GetStyle().ItemSpacing.y;
     if (O.split && act == i) {
       ImVec2 a = ImGui::GetCursorScreenPos();
@@ -245,7 +278,7 @@ void App::editors(float w, float h) {
     if (mapW > 0) {
       P.ed.mapMarks.clear();
       for (auto& [l, x] : mk) P.ed.mapMarks.push_back({l, x.first == 2 ? TH.err : TH.warn});
-      for (int l : D->bps) P.ed.mapMarks.push_back({l, TH.bp});
+      for (int l : D->text.stops) P.ed.mapMarks.push_back({l, TH.bp});
       for (int l : D->text.marks) P.ed.mapMarks.push_back({l, TH.acc});
       if (execL >= 0) P.ed.mapMarks.push_back({execL, TH.feed});
       ImGui::SameLine(0, 0);
@@ -275,8 +308,10 @@ void App::editors(float w, float h) {
 }
 
 /* ---------- Sidepanel ---------- */
+static dbg::Values sysVals;  // systemvariablene i variabellisten
 void App::sidePanel(float w, float h) {
   ImGui::BeginChild("side", ImVec2(w, h), ImGuiChildFlags_None);
+  if (O.tab != "var") sysVals.clear();
   const char* T[5][2] = {{"nav", tr("Navigator")}, {"var", tr("Makro")}, {"ref", tr("Oppslag")}, {"prob", tr("Kontroll")}, {"mach", tr("Maskiner")}};
   static std::string shown;
   if (ImGui::BeginTabBar("st", ImGuiTabBarFlags_FittingPolicyShrink)) {
@@ -286,9 +321,9 @@ void App::sidePanel(float w, float h) {
         if (f) shown = O.tab;
         else if (O.tab != t[0] && shown == O.tab) { O.tab = shown = t[0]; saveSettings(); }
         ImGui::BeginChild("sb", ImVec2(0, 0));
-        if (sim || O.tab == "mach") {
+        if (fresh() || O.tab == "mach") {
           if (O.tab == "nav") navTab(); else if (O.tab == "var") varTab(); else if (O.tab == "ref") refTab(); else if (O.tab == "mach") machinesTab(); else probTab();
-        } else ImGui::TextDisabled("%s", tr("Regner …"));
+        } else ImGui::TextWrapped("%s", simStatus.c_str());
         ImGui::EndChild();
         ImGui::EndTabItem();
       }
@@ -299,6 +334,12 @@ void App::sidePanel(float w, float h) {
 }
 
 static const char* KINDS[11][2] = {{"tool", N_("Verktøy")}, {"op", N_("Operasjoner")}, {"prog", N_("Programmer")}, {"call", N_("Kall")}, {"wcs", N_("Nullpunkt")}, {"stop", N_("Stopp")}, {"wait", N_("Ventekoder")}, {"tail", N_("Bakdokke")}, {"n", "N-numre"}, {"jump", N_("Løkker og hopp")}, {"cm", N_("Kommentarer")}};
+
+std::map<int, ToolSum> toolSums(const Machine& m, int doc) {
+  std::map<int, ToolSum> r;
+  for (auto& t : m.tools) if (t.doc == doc) { auto& q = r[t.line]; q.t += t.cut + t.rap + t.other; q.zmin = std::min(q.zmin, t.zmin); }
+  return r;
+}
 
 void App::navTab() {
   auto& A = *sim->ana;
@@ -325,16 +366,22 @@ void App::navTab() {
   }
   std::vector<const Item*> it;
   for (auto& i : A.items) if (O.kinds.count(i.k) && (nq.empty() || containsI(i.title + " " + subText(i), nq))) it.push_back(&i);
-  // verktøytider
-  std::map<int, std::pair<double, double>> tt;  // linje -> (tid, zmin)
-  for (auto& t : m.tools) if (t.doc == d->id) { auto& q = tt[t.line]; q.first += t.cut + t.rap + t.other; q.second = std::min(q.second == 0 ? 1e300 : q.second, t.zmin); }
+  const auto tt = toolSums(m, d->id);
   int curL = ed().cur.line, on = -1;
   for (int k = 0; k < (int)it.size(); k++) if (it[k]->line <= curL) on = k;
   ImGui::Spacing();
-  ImGuiListClipper clip;
-  clip.Begin((int)it.size());
-  while (clip.Step()) for (int k = clip.DisplayStart; k < clip.DisplayEnd; k++) {
-    const Item& i = *it[k];
+  auto subOf = [](const Item& i) { return i.sub.empty() && i.k == "tool" ? std::string(tr("Uten kommentar")) : subText(i); };
+  const float wrap = ImGui::GetContentRegionAvail().x - 8, lh = ImGui::GetTextLineHeightWithSpacing(), sp = ImGui::GetStyle().ItemSpacing.y;
+  static Rows rows;
+  std::string key = json{sim->gen, nq, wrap, lh, i18n::en.load()}.dump();
+  for (auto& k : O.kinds) key += k + ",";
+  rows.measure(key, (int)it.size(), [&](int k) {
+    const Item& i = *it[(size_t)k];
+    const std::string sub = subOf(i);
+    return lh + (sub.empty() ? 0 : ImGui::CalcTextSize(sub.c_str(), nullptr, false, wrap).y + sp) + (i.k == "tool" && (!isNil(i.S) || !isNil(i.F)) ? lh : 0) + 3 + sp;
+  });
+  rows.draw([&](int k) {
+    const Item& i = *it[(size_t)k];
     ImGui::PushID(k);
     ImVec2 p0 = ImGui::GetCursorScreenPos();
     std::string val;
@@ -347,7 +394,7 @@ void App::navTab() {
     if (i.k == "tool" && h != std::string::npos) for (auto& t : m.tools) if (t.doc == d->id && t.line == i.line) { val = " = " + fmt(t.T); break; }
     std::string small = tr("linje ") + std::to_string(i.line + 1);
     auto ti = tt.find(i.line);
-    if (i.k == "tool" && ti != tt.end()) small = dur(ti->second.first) + ", " + small;
+    if (i.k == "tool" && ti != tt.end()) small = dur(ti->second.t) + ", " + small;
     float wrapW = ImGui::GetContentRegionAvail().x;
     ImGui::BeginGroup();
     ImGui::PushFont(fUiB, 0);
@@ -355,16 +402,16 @@ void App::navTab() {
     ImGui::PopFont();
     ImGui::SameLine(wrapW - ImGui::CalcTextSize(small.c_str()).x - 4);
     ImGui::TextDisabled("%s", small.c_str());
-    std::string sub = i.sub.empty() && i.k == "tool" ? tr("Uten kommentar") : subText(i);
+    const std::string sub = subOf(i);
     if (!sub.empty()) { ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrapW - 8); ImGui::TextDisabled("%s", sub.c_str()); ImGui::PopTextWrapPos(); }
     if (i.k == "tool" && (!isNil(i.S) || !isNil(i.F))) {
       std::string sf = (!isNil(i.S) ? "S" + fmt(i.S) + " " : "") + (!isNil(i.F) ? "F" + fmt(i.F) : "");
-      if (ti != tt.end() && ti->second.second < 1e299) sf += tr(", min Z ") + fmt(ti->second.second, 3);
+      if (ti != tt.end() && ti->second.zmin < 1e299) sf += tr(", min Z ") + fmt(ti->second.zmin, 3);
       ImGui::TextDisabled("%s", sf.c_str());
     }
     ImGui::EndGroup();
     ImVec2 p1(p0.x + wrapW, ImGui::GetItemRectMax().y + 3);
-    bool hov = ImGui::IsMouseHoveringRect(p0, p1);
+    bool hov = rowHovered(p0, p1);
     if (k == on) ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(p0.x - 4, p0.y - 2), ImVec2(p0.x - 1, p1.y), TH.acc);
     if (hov) ImGui::GetWindowDrawList()->AddRect(ImVec2(p0.x - 2, p0.y - 2), p1, TH.ln, 4);
     if (hov && ImGui::IsMouseClicked(0)) {
@@ -373,9 +420,10 @@ void App::navTab() {
     }
     ImGui::Dummy(ImVec2(1, 3));
     ImGui::PopID();
-  }
+  });
   if (it.empty()) ImGui::TextDisabled("%s", tr("Ingen treff i dette programmet."));
-  auto bb = m.bounds();
+  static long long bg = -1; static decltype(m.bounds()) bb;  // går gjennom hele banen, så den regnes bare når simuleringen er ny
+  if (bg != sim->gen) { bg = sim->gen; bb = m.bounds(); }
   if (bb) {
     ImGui::SeparatorText(tr("Utstrekning (mating)"));
     for (int k = 0; k < 3; k++) {
@@ -397,6 +445,9 @@ void App::varTab() {
   }
   ImGui::NewLine();
   bool end = tpos >= (int)m.tl.size();
+  std::vector<const Doc*> snap;
+  for (auto& x : sim->snap) snap.push_back(x.get());
+  sysVals.use(sim->gen, sim->m, std::move(snap), sim->docId);
   ImGui::PushTextWrapPos(0);
   ImGui::TextDisabled("%s", end ? tr("Verdier når programmet er ferdig. Bruk avspillingen for å se verdiene underveis.") : (tr("Verdier etter linje ") + std::to_string(tpos ? m.tl[tpos - 1] + 1 : 0) + ".").c_str());
   ImGui::PopTextWrapPos();
@@ -423,7 +474,7 @@ void App::varTab() {
     if (!q.empty()) {
       std::string ns = v.n.str ? lower(v.n.name) : std::to_string(n);
       if (qnum) { if (!startsWith(ns, q)) continue; }
-      else if (!containsI(ns + " " + v.note + " " + varInfo(v.n), q)) continue;
+      else if (!containsI(ns + " " + v.note + " " + varInfo(v.n, m.ctl), q)) continue;
     }
     vs.push_back(&v);
   }
@@ -452,6 +503,8 @@ void App::varTab() {
     ImGui::SameLine(W * 0.30f);
     double val;
     bool f = m.valueAtFound(v->key, tpos, val);
+    // programmet kjøres fram til blokken for å finne dem, så bare for linjer som vises, og ikke i svært lange programmer
+    if (!f && ImGui::IsItemVisible() && m.tl.size() <= 200000) f = sysVals.system(v->n, tpos, val);
     if (!f) ImGui::TextDisabled("%s", tr("ikke satt")); else if (isNil(val)) ImGui::TextDisabled("%s", tr("tom")); else ImGui::TextUnformatted(fmt(val).c_str());
     if (!v->n.str && v->prog.empty() && !(v->n.n >= 4001 && v->n.n < 5100)) {
       ImGui::SameLine(W * 0.58f);
@@ -473,7 +526,7 @@ void App::varTab() {
       }
     }
     ImGui::PushTextWrapPos(0);
-    ImGui::TextDisabled("%s", (v->note.empty() ? varInfo(v->n) : v->note).c_str());
+    ImGui::TextDisabled("%s", (v->note.empty() ? varInfo(v->n, m.ctl) : v->note).c_str());
     std::vector<int> wr, rd;
     for (auto& u : v->uses) (u.w ? wr : rd).push_back(u.line);
     auto links = [&](const char* lbl, std::vector<int>& a) {
@@ -491,8 +544,8 @@ void App::varTab() {
     };
     if (!wr.empty()) links(tr("Settes:"), wr); else ImGui::TextDisabled("%s", tr("Settes ikke i programmet"));
     if (!rd.empty()) links(tr("Leses:"), rd);
-    auto h = m.hist.find(v->key);
-    if (h != m.hist.end() && h->second.w > 1 && h->second.min < h->second.max) ImGui::TextDisabled(tr("Område %s til %s, endret %d ganger"), fmt(h->second.min).c_str(), fmt(h->second.max).c_str(), h->second.w);
+    const Hist* h = m.findHist(v->key);
+    if (h && h->w > 1 && h->min < h->max) ImGui::TextDisabled(tr("Område %s til %s, endret %d ganger"), fmt(h->min).c_str(), fmt(h->max).c_str(), h->w);
     ImGui::PopTextWrapPos();
     ImGui::Separator();
     ImGui::PopID();
@@ -524,7 +577,7 @@ void App::refTab() {
   ImGui::InputTextWithHint("##rq", tr("Søk G-kode, funksjon, variabel"), &rq);
   ImGui::TextDisabled("%s", tr("Klikk for å sette inn i koden ved markøren."));
   std::set<std::string> cyG;
-  for (auto& c : data["cycles"]) cyG.insert(c["g"].get<std::string>());
+  for (auto& c : data["cycles"]) if (cyc::fits(c, cur()->ctl)) cyG.insert(c["g"].get<std::string>());
   std::vector<const json*> groups;
   for (auto& g : data["ref"]) if (lang::fits(g["t"], cur()->ctl)) groups.push_back(&g);
   auto special = [](const std::string& t) { return t.find("NTX") != std::string::npos || t.find("Integrex") != std::string::npos || t.find("QuickTurn") != std::string::npos || t.find("Fanuc dreiebenk") != std::string::npos; };
@@ -576,7 +629,7 @@ void App::refTab() {
         ImGui::EndGroup();
         ImVec2 p1(p0.x + wrapW, ImGui::GetItemRectMax().y);
         bool cy = cyG.count(code) > 0;
-        bool hov = ImGui::IsMouseHoveringRect(p0, p1);
+        bool hov = rowHovered(p0, p1);
         if (cy) {
           ImGui::SetCursorScreenPos(ImVec2(p1.x - 70 * scale, p0.y));
           if (ImGui::SmallButton(tr("Fyll ut"))) { cycleDlg(code); ImGui::PopID(); return; }
@@ -597,10 +650,16 @@ void App::refTab() {
 void App::probTab() {
   auto& p = allProbs();
   if (p.empty()) { ImGui::PushTextWrapPos(0); ImGui::TextDisabled("%s", tr("Ingen feil funnet. Kontrollen dekker syntaks, hopp, løkker, buer og makrokall, men erstatter ikke innkjøring på maskinen.")); ImGui::PopTextWrapPos(); return; }
-  ImGuiListClipper clip;
-  clip.Begin((int)std::min<size_t>(p.size(), 2000));
-  while (clip.Step()) for (int i = clip.DisplayStart; i < clip.DisplayEnd; i++) {
-    auto& x = p[i];
+  const int n = (int)std::min<size_t>(p.size(), 2000);
+  const float wrap = ImGui::GetContentRegionAvail().x - 6, lh = ImGui::GetTextLineHeightWithSpacing(), sp = ImGui::GetStyle().ItemSpacing.y;
+  static Rows rows;
+  // meldinger fra verktøy, kjoks og belastning kommer til uten ny simulering, så alle tekstene er med i nøkkelen
+  size_t h = 0;
+  for (int i = 0; i < n; i++) h = h * 31 + std::hash<std::string>()(p[(size_t)i].msg);
+  rows.measure(json{h, n, wrap, lh}.dump(), n, [&](int i) { return lh + ImGui::CalcTextSize(p[(size_t)i].msg.c_str(), nullptr, false, wrap).y + sp + 3 + sp; });
+  int go = -1;
+  rows.draw([&](int i) {
+    auto& x = p[(size_t)i];
     ImGui::PushID(i);
     ImVec2 p0 = ImGui::GetCursorScreenPos();
     float wrapW = ImGui::GetContentRegionAvail().x;
@@ -618,13 +677,15 @@ void App::probTab() {
     ImGui::PopTextWrapPos();
     ImGui::EndGroup();
     ImVec2 p1(p0.x + wrapW, ImGui::GetItemRectMax().y + 2);
-    if (ImGui::IsMouseHoveringRect(p0, p1)) {
+    if (rowHovered(p0, p1)) {
       ImGui::GetWindowDrawList()->AddRect(ImVec2(p0.x - 2, p0.y - 2), p1, TH.ln, 4);
-      if (ImGui::IsMouseClicked(0)) { Document* d = nullptr; for (auto& q : docs) if (q->id == x.doc) d = q.get(); gotoLine(x.line, d, std::max(0, x.s)); }
+      if (ImGui::IsMouseClicked(0)) go = i;
     }
     ImGui::Dummy(ImVec2(1, 3));
     ImGui::PopID();
-  }
+  });
+  if ((int)p.size() > n) { ImGui::PushTextWrapPos(0); ImGui::TextDisabled(tr("De %d første av %d meldinger vises."), n, (int)p.size()); ImGui::PopTextWrapPos(); }
+  if (go >= 0) { const Prob x = p[(size_t)go]; Document* d = nullptr; for (auto& q : docs) if (q->id == x.doc) d = q.get(); gotoLine(x.line, d, std::max(0, x.s)); }
 }
 
 /* ---------- Plott ---------- */
@@ -658,10 +719,7 @@ void App::plotPanel(float w, float h) {
   if (ib(IC_BOX, tr("Emne"), d->stock.has_value())) openDlg("stock");
   if (ib(IC_LAYERS, tr("Solid emne: ta bort materialet underveis"), O.matSim)) {
     O.matSim = !O.matSim;
-    if (O.matSim && !d->stock && sim && sim->m) {
-      auto g = guessStock(*sim->m, &tdefs);
-      if (g.d > 0) { Stock k; k.d = g.d; k.l = g.l; k.z = g.z; k.sub = g.hasSub; k.subL = g.subL; d->stock = k; plotExtra(); saveSession(); msg(tr("Emnet er foreslått ut fra banen. Kontroller målene under Emne.")); }
-    }
+    if (Stock k; O.matSim && !d->stock && suggestStock(k)) { d->stock = k; plotExtra(); saveSession(); msg(tr("Emnet er foreslått ut fra banen. Kontroller målene under Emne.")); }
     saveSettings(); cutUpdate();
   }
   if (ib(IC_COLUMNS_2, tr("Snitt gjennom emnet"), O.section, O.matSim)) { O.section = !O.section; plot.section = O.section; for (auto& v : plot.vs) v.dirty = true; saveSettings(); }
@@ -715,6 +773,7 @@ void App::plotPanel(float w, float h) {
     plot.onMeasure = [this](const Plot::Click& c) { measPick(c); };
     plot.onHover = [this](const std::string& t) { plotPos = t; };
     plotPos.clear();
+    plotMin = ImGui::GetCursorScreenPos();
     plot.draw(ImVec2(ImGui::GetContentRegionAvail().x, std::max(80.f, ph)));
   } else ImGui::Dummy(ImVec2(10, std::max(80.f, ph)));
   // tegnforklaring
@@ -741,8 +800,10 @@ void App::plotPanel(float w, float h) {
     for (double t : ts) key(toolColor(t), ("T" + fmt(t)).c_str(), false);
   } else { key(TH.feed, tr("G1 mating"), false); key(TH.arc, tr("G2/G3 bue"), false); key(TH.thr, tr("Gjenging"), false); }
   if (O.col == 4) key(TH.mut, tr("Luft"), false);
+  if (!plot.comp.empty()) key(TH.comp, tr("Kompensert bane"), false);
   if (limOn) key(TH.lim, tr("Utenfor grensene"), false);
   ImGui::NewLine();
+  if (sim) { plotMax = ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowWidth(), ImGui::GetCursorScreenPos().y); plotFrame = frame; }
   // posisjon
   if (sim) {
     auto& m = *sim->m;
@@ -809,7 +870,7 @@ void App::plotPanel(float w, float h) {
     int t = tpos;
     const float barW = ImGui::GetContentRegionAvail().x * 0.7f;
     ImGui::SetNextItemWidth(barW);
-    if (ImGui::SliderInt("##pos", &t, 0, (int)m.tl.size(), "")) { stop(); setT(t, true); }
+    if (ImGui::SliderInt("##pos", &t, 0, (int)m.tl.size(), "", ImGuiSliderFlags_AlwaysClamp)) { stop(); setT(t, true); }
     {  // feilmerker på avspillingslinjen
       posMarksUpdate();
       ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
@@ -833,7 +894,7 @@ void App::plotPanel(float w, float h) {
       }
     }
     ImGui::SameLine(); ImGui::SetNextItemWidth(-1);
-    if (ImGui::SliderFloat("##spd", &O.speed, 0, 4.5f, tr("Fart"))) saveSettings();
+    if (ImGui::SliderFloat("##spd", &O.speed, 0, 4.5f, tr("Fart"), ImGuiSliderFlags_AlwaysClamp)) saveSettings();
   }
   ImGui::EndChild();
 }
@@ -845,7 +906,7 @@ bool App::handleKey(int key, bool c, bool s, bool a) {
   if (a && k == ImGuiKey_LeftArrow) { back(); return true; }
   if (c && k == ImGuiKey_Space) { openDlg("hint"); return true; }
   if (k == ImGuiKey_F2) { openDlg("assist", {{"line", ed().cur.line}}); return true; }
-  if (c && k == ImGuiKey_Slash) { toggleSkip(); return true; }
+  if (c && !a && (k == ImGuiKey_Slash || k == ImGuiKey_KeypadDivide || (s && k == ImGuiKey_7))) { toggleSkip(); return true; }  // norsk tastatur: / er Shift+7
   if (k == ImGuiKey_F12) { goDef(ed().cur, false); return true; }
   return false;
 }

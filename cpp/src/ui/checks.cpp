@@ -3,6 +3,7 @@
 #include "../engine/i18n.h"
 
 #include <cmath>
+#include <cstring>
 #include <map>
 #include <set>
 #include <tuple>
@@ -11,9 +12,20 @@ using namespace nc;
 
 bool leftHand(const std::string& text) {
   const std::string t = " " + upper(text) + " ";
-  if (t.find("VENSTRE") != std::string::npos || t.find("LEFT") != std::string::npos || t.find("L.H") != std::string::npos) return true;
   auto brk = [](char c) { return !(isUp(c) || isDig(c)); };
-  for (size_t i = 1; i + 2 < t.size(); i++) if (t[i] == 'L' && t[i + 1] == 'H' && brk(t[i + 2]) && (brk(t[i - 1]) || isDig(t[i - 1]))) return true;  // «LH», «M8LH»
+  auto at = [&](size_t i, const char* w) { return t.compare(i, std::strlen(w), w) == 0; };
+  for (size_t i = 1; i + 2 < t.size(); i++) {
+    const bool L = at(i, "LEFT") && !isUp(t[i - 1]), V = at(i, "VENSTRE");
+    if (L || V) {  // «VENSTRE SIDE» og «LEFT SPINDLE» sier hvor verktøyet brukes
+      size_t k = i + (V ? 7 : 4);
+      while (k < t.size() && brk(t[k])) k++;
+      bool place = false;
+      for (const char* w : {"SIDE", "SPIN", "HOVEDSPIN", "KJOKS", "CHUCK"}) if (at(k, w)) place = true;
+      if (!place) return true;
+    }
+    if (t[i] != 'L' || isUp(t[i - 1])) continue;
+    if ((t[i + 1] == 'H' && brk(t[i + 2])) || (at(i, "L.H") && brk(t[i + 3]))) return true;  // «LH», «M8LH» og «L.H.»
+  }
   return false;
 }
 

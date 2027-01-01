@@ -27,6 +27,7 @@ struct Solid {
   struct Ray { uint32_t off; uint16_t n, cap; };   // antall intervaller og plass i lageret
   struct Tile { int dir = 0, a0 = 0, a1 = 0, nb = 0; std::vector<Ray> ray; std::vector<End> pool; };
   bool ok = false;
+  bool cropped = false;        // utsnitt: bare strålene rundt ett punkt
   double h = 1;                // rutestørrelse
   int n[3] = {0, 0, 0};        // punkter i X, Y, Z
   double o[3] = {0, 0, 0};     // første punkt
@@ -51,6 +52,7 @@ struct Solid {
   // avstand fra punktet til den nærmeste flaten med omtrent samme normal (positiv utenfor)
   bool surfDist(const float p[3], const float n[3], double maxD, float& d, float sn[3]) const;
   double volume() const;
+  Solid crop(const D3& p, int r) const;  // de nærmeste r strålene på hver side av punktet
   size_t bytes() const;
  private:
   void grid(double x0, double x1, double y0, double y1, double z0, double z1, bool fine);
@@ -119,8 +121,9 @@ struct Prim {
 struct ApplyStat { std::vector<double> vol, m0, m1, m2, cut; std::vector<int> hit; std::vector<float> reach; int step0 = 0; };
 // Utfør en liste i rekkefølge, fordelt på kjernene
 void applyPrims(Solid& s, const std::vector<Prim>& p, ApplyStat* st = nullptr, const std::atomic<bool>* cancel = nullptr);
-// Fjern biter som henger løst og er mindre enn maxShare av volumet
-int dropLoose(Solid& s, double maxShare);
+// Fjern biter som henger løst og er mindre enn maxShare av volumet. keep: behold delen som er stukket av fra en lengre stang.
+// bar: fjern stangen den er stukket av fra, også når den er stor
+int dropLoose(Solid& s, double maxShare, bool keep = true, bool bar = false);
 void meshSolid(const Solid& s, SolidMesh& out);
 // Nettet i blokker på 32 ruter, så avspillingen bare lager det som er endret på nytt
 class SolidMesher {

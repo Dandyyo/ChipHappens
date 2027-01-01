@@ -52,7 +52,7 @@ void tokenize(const std::string& s, std::vector<Span>& out) {
         if (matchWordI(s, i, k) && !(i + L < n && isAlpha(s[i + L]))) { push(st, i + L, T_KW); i += L; hit = true; break; }
       }
       if (hit) continue;
-      static const char* FN[] = {"ASIN", "ACOS", "ATAN", "SIN", "COS", "TAN", "SQRT", "SQR", "ABS", "ROUND", "RND", "FIX", "FUP", "LN", "EXP", "POW", "BIN", "BCD", "ADP", "PRM"};
+      static const char* FN[] = {"ASIN", "ACOS", "ATAN", "ATN", "SIN", "COS", "TAN", "SQRT", "SQR", "ABS", "ROUND", "RND", "FIX", "FUP", "LN", "EXP", "POW", "BIN", "BCD", "ADP", "PRM"};
       for (auto k : FN) {
         int L = (int)std::strlen(k);
         if (!matchWordI(s, i, k)) continue;

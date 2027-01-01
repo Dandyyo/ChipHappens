@@ -18,6 +18,6 @@ The correction is used for all programs for that machine.
 
 ## How accurate is the time?
 
-The time model is tuned to one real program on Integrex: calculated 1:18:02, on the machine 1 h 18 min. For the other machines the time is an estimate until you have calibrated.
+The time model is tuned to one real program on Integrex: calculated 1:18:41, on the machine 1 h 18 min. For the other machines the time is an estimate until you have calibrated.
 
 You can also set rapid, acceleration, tool change time and more yourself under **View → Settings → Time calculation**.

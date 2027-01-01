@@ -2,6 +2,7 @@
 #include "plot.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <condition_variable>
 #include <cstring>
@@ -20,7 +21,7 @@ static const char* VS = R"(#version 330 core
 layout(location=0) in vec3 aP0; layout(location=1) in vec3 aP1; layout(location=2) in vec4 aC; layout(location=3) in vec4 aI;
 uniform vec3 uM0; uniform vec3 uM1; uniform float uS; uniform vec2 uO; uniform vec2 uWH; uniform float uW;
 uniform float uPos; uniform int uFm; uniform float uFv; uniform vec2 uFr;
-uniform vec3 uM2; uniform float uDk; uniform int uSp; uniform vec2 uOp;
+uniform vec3 uM2; uniform float uDk; uniform int uSp; uniform vec2 uOp; uniform int uHid;
 out vec4 vC; out float vD; flat out float vK; out float vF;
 void main(){
   int id = gl_VertexID; float t = float(id & 1); float sd = (id >> 1) == 1 ? 1.0 : -1.0;
@@ -37,7 +38,7 @@ void main(){
   if (!hit) alpha *= 0.12;
   if (uSp > 0 && abs(aI.w - float(uSp)) > 0.5) alpha *= 0.18;
   vC = vec4(aC.rgb, aC.a * alpha); vF = 1.0;
-  if (uOp.y > 0.0 && (aI.y < uOp.x || aI.y >= uOp.y)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+  if ((uOp.y > 0.0 && (aI.y < uOp.x || aI.y >= uOp.y)) || (uHid == 1 && !hit)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 })";
 static const char* FS = R"(#version 330 core
 in vec4 vC; in float vD; flat in float vK; in float vF; out vec4 o;
@@ -141,8 +142,8 @@ void Plot::init() {
   glGetProgramiv(prog, GL_LINK_STATUS, &ok);
   if (!ok) { char b[2048]; glGetProgramInfoLog(prog, 2048, nullptr, b); log += b; }
   glDeleteShader(v); glDeleteShader(f);
-  glGenVertexArrays(1, &vao);
-  glGenBuffers(1, &vbo);
+  glGenVertexArrays(1, &vao); glGenVertexArrays(1, &cVao);
+  glGenBuffers(1, &vbo); glGenBuffers(1, &cVbo);
   glOk = ok && log.empty();
   if (glOk) {
     std::string sl;
@@ -213,8 +214,8 @@ ImU32 Plot::ramp(double t) {
   return ImGui::ColorConvertFloat4ToU32(ImVec4(C[i][0] + (C[i + 1][0] - C[i][0]) * f, C[i][1] + (C[i + 1][1] - C[i][1]) * f, C[i][2] + (C[i + 1][2] - C[i][2]) * f, 1));
 }
 
-void Plot::setMachine(std::shared_ptr<Machine> mm, bool la) {
-  if (solid && mm != m) setSolid(nullptr);
+void Plot::setMachine(std::shared_ptr<Machine> mm, bool la, bool keepSolid) {
+  if (solid && mm != m && !keepSolid) setSolid(nullptr);
   bool first = !m || la != lathe;
   m = std::move(mm);
   lathe = la;
@@ -233,11 +234,43 @@ void Plot::setFilter(int fm, double fv, int a, int b) {
   for (auto& v : vs) { v.fit = true; v.dirty = true; }
 }
 
+// ett linjestykke: endene, fargen, og 0 for ilgang, steget, verktøyet og spindelen
+struct Seg { float p0[3], p1[3]; uint8_t c[4]; float i[4]; };
+static void uploadSegs(unsigned vao, unsigned vbo, const std::vector<Seg>& buf) {
+  glBindVertexArray(vao);
+  glBindBuffer(GL_ARRAY_BUFFER, vbo);
+  glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(buf.size() * sizeof(Seg)), buf.data(), GL_STATIC_DRAW);
+  glEnableVertexAttribArray(0); glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(Seg), (void*)offsetof(Seg, p0)); glVertexAttribDivisor(0, 1);
+  glEnableVertexAttribArray(1); glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(Seg), (void*)offsetof(Seg, p1)); glVertexAttribDivisor(1, 1);
+  glEnableVertexAttribArray(2); glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(Seg), (void*)offsetof(Seg, c)); glVertexAttribDivisor(2, 1);
+  glEnableVertexAttribArray(3); glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(Seg), (void*)offsetof(Seg, i)); glVertexAttribDivisor(3, 1);
+  glBindVertexArray(0);
+}
+void Plot::setComp(std::vector<CompPath> c) { comp = std::move(c); compDirty = true; for (auto& v : vs) v.dirty = true; }
+// kompensert bane (senter av skjærradien)
+void Plot::buildComp() {
+  nComp = 0;
+  if (!m || !glOk) return;
+  std::vector<Seg> buf;
+  for (auto& cp : comp) for (size_t k = 1; k < cp.st.size(); k++) {
+    const size_t st = (size_t)cp.st[k];
+    if (st >= m->steps.size()) continue;
+    const Step& s = m->steps[st];
+    Seg x;
+    std::memcpy(x.p0, &cp.p[k * 3 - 3], 12); std::memcpy(x.p1, &cp.p[k * 3], 12);
+    for (int c = 0; c < 3; c++) x.c[c] = uint8_t(TH.comp >> (8 * c) & 255);
+    x.c[3] = 0xF0;
+    x.i[0] = 1; x.i[1] = (float)st; x.i[2] = (float)s.k; x.i[3] = (float)s.sp;
+    buf.push_back(x);
+  }
+  nComp = (int)buf.size();
+  uploadSegs(cVao, cVbo, buf);
+  compDirty = false;
+}
 void Plot::build() {
   nSeg = 0;
   if (!m || !glOk) return;
-  struct I { float p0[3], p1[3]; uint8_t c[4]; float i[4]; };
-  std::vector<I> buf;
+  std::vector<Seg> buf;
   buf.reserve(m->pts.size() / 3);
   const auto& P = m->pts;
   // skala for mating og faktisk fart: 2. til 98. persentil
@@ -261,7 +294,7 @@ void Plot::build() {
     float kind = s.t == 0 ? 0.f : 1.f;
     if (s.t == 0 && !rap) continue;
     for (int j = s.a; j < s.b; j++) {
-      I x;
+      Seg x;
       for (int k = 0; k < 3; k++) { x.p0[k] = (float)P[j * 3 + k]; x.p1[k] = (float)P[(j + 1) * 3 + k]; }
       std::memcpy(x.c, cc, 4);
       x.i[0] = kind; x.i[1] = (float)si; x.i[2] = (float)s.k; x.i[3] = (float)s.sp;
@@ -269,14 +302,7 @@ void Plot::build() {
     }
   }
   nSeg = (int)buf.size();
-  glBindVertexArray(vao);
-  glBindBuffer(GL_ARRAY_BUFFER, vbo);
-  glBufferData(GL_ARRAY_BUFFER, buf.size() * sizeof(I), buf.data(), GL_STATIC_DRAW);
-  glEnableVertexAttribArray(0); glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(I), (void*)offsetof(I, p0)); glVertexAttribDivisor(0, 1);
-  glEnableVertexAttribArray(1); glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(I), (void*)offsetof(I, p1)); glVertexAttribDivisor(1, 1);
-  glEnableVertexAttribArray(2); glVertexAttribPointer(2, 4, GL_UNSIGNED_BYTE, GL_TRUE, sizeof(I), (void*)offsetof(I, c)); glVertexAttribDivisor(2, 1);
-  glEnableVertexAttribArray(3); glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(I), (void*)offsetof(I, i)); glVertexAttribDivisor(3, 1);
-  glBindVertexArray(0);
+  uploadSegs(vao, vbo, buf);
   colorsDirty = false;
 }
 
@@ -411,7 +437,10 @@ void Plot::render(View& v) {
   drawSolid(v);
   drawFixture(v);
   drawTool3D(v, false);
-  if (nSeg && m) {
+  // cp: den kompenserte banen. Den ligger øverst, og bare det som er utført, vises
+  auto path = [&](bool cp) {
+    if (!m || !(cp ? nComp : nSeg)) return;
+    const bool sol = showSolid && solid && sCount > 0 && sProg, dep = !cp && (sol || tCount);
     glEnable(GL_BLEND);
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     glUseProgram(prog);
@@ -423,27 +452,30 @@ void Plot::render(View& v) {
     glUniform1f(glGetUniformLocation(prog, "uS"), v.s * sc);
     glUniform2f(glGetUniformLocation(prog, "uO"), v.x * sc, v.y * sc);
     glUniform2f(glGetUniformLocation(prog, "uWH"), (float)v.w, (float)v.h);
-    glUniform1f(glGetUniformLocation(prog, "uW"), 1.7f * sc);
-    glUniform1f(glGetUniformLocation(prog, "uPos"), (float)pos);
-    glUniform1i(glGetUniformLocation(prog, "uFm"), fltMode);
+    glUniform1f(glGetUniformLocation(prog, "uW"), (cp ? 1.6f : 1.7f) * sc);
+    glUniform1f(glGetUniformLocation(prog, "uPos"), cp ? 1e9f : (float)pos);
+    glUniform1i(glGetUniformLocation(prog, "uFm"), cp && fltMode == 3 ? 0 : fltMode);
     glUniform1f(glGetUniformLocation(prog, "uFv"), (float)fltV);
     glUniform2f(glGetUniformLocation(prog, "uFr"), (float)selA, (float)selB);
-    bool sol = showSolid && solid && sCount > 0 && sProg;
+    glUniform1i(glGetUniformLocation(prog, "uHid"), cp ? 1 : 0);
     float M2[3] = {M[0][1] * M[1][2] - M[0][2] * M[1][1], M[0][2] * M[1][0] - M[0][0] * M[1][2], M[0][0] * M[1][1] - M[0][1] * M[1][0]};
     glUniform3fv(glGetUniformLocation(prog, "uM2"), 1, M2);
-    glUniform1f(glGetUniformLocation(prog, "uDk"), sol || tCount ? (float)(1.0 / depthExt()) : 0.f);
-    glUniform1i(glGetUniformLocation(prog, "uSp"), sol && solid->xf.on ? solidSp() : 0);
+    glUniform1f(glGetUniformLocation(prog, "uDk"), dep ? (float)(1.0 / depthExt()) : 0.f);
+    glUniform1i(glGetUniformLocation(prog, "uSp"), !cp && sol && solid->xf.on ? solidSp() : 0);
     int oa = 0, ob = 0;
     opRange(oa, ob);
+    if (cp) { const int N = (int)m->steps.size(); ob = std::min(ob > 0 ? ob : N, pos > 0 ? pos : N); }
     glUniform2f(glGetUniformLocation(prog, "uOp"), (float)oa, (float)ob);
-    if (sol || tCount) { glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDepthMask(GL_FALSE); }
-    glBindVertexArray(vao);
-    glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, nSeg);
+    if (dep) { glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glDepthMask(GL_FALSE); }
+    glBindVertexArray(cp ? cVao : vao);
+    glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, cp ? nComp : nSeg);
     glBindVertexArray(0);
     glUseProgram(0);
-    if (sol || tCount) { glDisable(GL_DEPTH_TEST); glDepthMask(GL_TRUE); }
-  }
+    if (dep) { glDisable(GL_DEPTH_TEST); glDepthMask(GL_TRUE); }
+  };
+  path(false);
   if (holdMode < 2) drawTool3D(v, true);
+  path(true);
   glBindFramebuffer(GL_READ_FRAMEBUFFER, v.msFbo);
   glBindFramebuffer(GL_DRAW_FRAMEBUFFER, v.fbo);
   glBlitFramebuffer(0, 0, v.w, v.h, 0, 0, v.w, v.h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
@@ -529,7 +561,8 @@ void Plot::pushJob() {
 }
 void Plot::setSolidCol(int c) { if (c == solidCol) return; solidCol = c; pushJob(); }
 void Plot::setModel(std::shared_ptr<const StlModel> s, const ModelRef& r) { model = std::move(s); modelRef = r; if (solidCol == 2) pushJob(); }
-bool Plot::devBusy() const { return job && !meshErr && (job->busy || meshCol != solidCol); }
+// uten modell vises emnet uten avvik, og da er det ingenting å vente på
+bool Plot::devBusy() const { return job && !meshErr && (job->busy || meshCol != (solidCol == 2 && !model ? 0 : solidCol)); }
 bool Plot::busy() const {
   if (!job || !m) return false;
   std::lock_guard<std::mutex> g(job->mu);
@@ -548,8 +581,8 @@ void Plot::setSolid(std::shared_ptr<SolidRun> r) {
   if (job) { { std::lock_guard<std::mutex> g(job->mu); job->quit = true; job->stop = true; } job->cv.notify_all(); job.reset(); }
   solid = std::move(r); meshErr = nullptr;
   if (col == 4) colorsDirty = true;
-  fKey = (const void*)1; toolKeyGl.clear();
-  if (!solid) { sCount = 0; for (auto& b : sBlk) b.n = 0; solidPos = -1; dev = DevStats{}; }  // ellers vises det gamle nettet til det nye er klart
+  fKey = (const void*)1; toolKeyGl.clear(); dev = DevStats{};
+  if (!solid) { sCount = 0; for (auto& b : sBlk) b.n = 0; solidPos = -1; }  // ellers vises det gamle nettet til det nye er klart
   for (auto& v : vs) v.dirty = true;
   if (!solid || !m || !sProg) return;
   auto j = std::make_shared<MeshJob>();
@@ -558,14 +591,18 @@ void Plot::setSolid(std::shared_ptr<SolidRun> r) {
   bg::start("nett", [j] {
     SolidMesher ms; bool whole = true;  // whole: neste nett må lages helt på nytt
     Solid cur; int at = -1;  // fortsett fra forrige stilling når avspillingen går framover
+    // Avviket tar lengre tid enn et bilde. Kom en ny stilling før det var målt (late), vises emnet med en gang uten avvik,
+    // og avviket måles når stillingen har stått i ro litt (due). on: stillingen som er levert til visningen
+    int on = -1; bool late = false, due = false;
     StlModel placed; std::shared_ptr<const StlModel> pm; std::string pk;
     for (;;) {
       int want, gen, col;
       std::shared_ptr<const StlModel> mo; ModelRef ref;
       {
         std::unique_lock<std::mutex> g(j->mu);
-        j->busy = false;
-        j->cv.wait(g, [&] { return j->quit || (j->want >= 0 && (j->want != j->have || j->gen != j->haveGen || (j->snapReq && at >= 0))); });
+        j->busy = due;
+        auto news = [&] { return j->quit || (j->want >= 0 && (j->want != j->have || j->gen != j->haveGen || (j->snapReq && at >= 0))); };
+        if (due) j->cv.wait_for(g, std::chrono::milliseconds(300), news); else j->cv.wait(g, news);
         if (j->quit) return;
         if (j->snapReq && at >= 0 && j->want == j->have && j->gen == j->haveGen) {
           j->snapReq = false;
@@ -586,17 +623,15 @@ void Plot::setSolid(std::shared_ptr<SolidRun> r) {
       if (at >= 0 && at <= want && at >= ck) solidAdvance(*j->run, *j->m, cur, at, want);
       else cur = solidAt(*j->run, *j->m, want);
       at = want;
+      const bool cmp = col == 2 && mo, end = want >= (int)j->m->steps.size();
+      const bool grey = !cmp || (late && on != want);  // uten avvik
+      const auto t0 = std::chrono::steady_clock::now();
       std::map<int, SolidMesh> parts;
-      SolidMesh mesh;
       DevStats dv;
-      bool cmp = col == 2 && mo;
-      const bool end = want >= (int)j->m->steps.size();
-      bool reset = whole;
-      if (cmp) {
-        if (end) { Solid e = cur; dropLoose(e, 0.1); meshSolid(e, mesh); } else meshSolid(cur, mesh);
-        reset = whole = true;
-      } else {
+      bool reset = true;
+      if (grey) {
         std::vector<int> ch;
+        reset = whole;
         if (whole) cur.dirtyAll = true;
         if (cur.dirtyAll) reset = true;
         if (end) {  // løse biter vises ikke i den ferdige delen
@@ -606,28 +641,32 @@ void Plot::setSolid(std::shared_ptr<SolidRun> r) {
           whole = true;  // neste stilling starter fra emnet med bitene
         } else { ms.update(cur, ch); whole = false; }
         for (int b : ch) if (!reset || !ms.blocks[b].idx.empty()) parts[b] = ms.blocks[b];
-      }
-      if (cmp) {
+      } else {
+        SolidMesh& mesh = parts[0];
+        if (end) { Solid e = cur; dropLoose(e, 0.1); meshSolid(e, mesh); } else meshSolid(cur, mesh);
         std::string k = std::to_string(ref.axis) + (ref.inch ? "i" : "m") + std::to_string(ref.c) + "/" + std::to_string(ref.x) + "/" + std::to_string(ref.y) + "/" + std::to_string(ref.z);
         if (pm != mo || pk != k) { placed = mo->placed(ref); placed.build(); pm = mo; pk = k; }
         deviation(mesh, placed, ref.tol, dv, &j->stop);
         if (dv.ok && dv.maxLess < 0 && !j->stop) {
-          int st = stepThatCut(*j->run, *j->m, dv.pLess, want);
-          if (st >= 0) { dv.lineLess = j->m->steps[st].line; dv.docLess = j->m->steps[st].doc; }
+          dv.stepLess = stepThatCut(*j->run, *j->m, dv.pLess, want, &cur);
         }
       }
       std::lock_guard<std::mutex> g(j->mu);
       if (j->quit) return;
-      if (cmp && (j->stop || gen != j->gen)) continue;  // whole er satt, så neste nett blir helt
-      if (cmp) parts[0] = std::move(mesh);
+      if (!grey) {
+        if (j->stop) { late = due = true; continue; }  // ny stilling eller farge før avviket var målt
+        late = std::chrono::steady_clock::now() - t0 > std::chrono::milliseconds(500);
+        whole = true;  // blokkene på skjermen er byttet ut
+      }
+      due = grey && cmp; on = want;
       if (reset) { j->out.clear(); j->reset = true; }
       for (auto& p : parts) j->out[p.first] = std::move(p.second);
       j->r = (float)cur.rmax; j->z0 = (float)cur.zlo; j->z1 = (float)cur.zhi;
-      j->outPos = want; j->outCol = col == 2 && !cmp ? 0 : col; j->dev = dv; j->ready = true; j->fail = nullptr;
+      j->outPos = want; j->outCol = grey && col == 2 ? 0 : col; j->dev = dv; j->ready = true; j->fail = nullptr;
       bg::wake();
       } catch (...) {  // begynn på nytt ved neste stilling; det som var halvferdig, brukes ikke
         const char* why = bg::reason("visning");
-        cur = Solid{}; at = -1; ms = SolidMesher{}; whole = true; placed = StlModel{}; pm.reset();
+        cur = Solid{}; at = on = -1; due = false; ms = SolidMesher{}; whole = true; placed = StlModel{}; pm.reset();
         std::lock_guard<std::mutex> g(j->mu);
         j->out.clear(); j->ready = false; j->fail = why;
         bg::wake();
@@ -816,24 +855,6 @@ void Plot::overlay(View& v, ImDrawList* dl, ImVec2 o) {
     for (int j = s.a; j <= s.b; j++) pl.push_back(S(j));
     if (pl.size() >= 2) dl->AddPolyline(pl.data(), (int)pl.size(), TH.acc, ImDrawFlags_None, 3.2f);
   }
-  // kompensert bane (senter av skjærradien)
-  if (showComp && !comp.empty()) {
-    ImU32 cc = (TH.m & 0x00ffffff) | 0xF0000000;
-    int oa = 0, ob = 0;
-    opRange(oa, ob);
-    for (auto& cp : comp) {
-      pl.clear();
-      for (size_t k = 0; k < cp.st.size(); k++) {
-        int st = cp.st[k];
-        if (pos > 0 && st >= pos) break;
-        if (ob > 0 && (st < oa || st >= ob)) continue;
-        if (st < (int)m->steps.size() && !pass(m->steps[st])) { if (pl.size() >= 2) dl->AddPolyline(pl.data(), (int)pl.size(), cc, ImDrawFlags_None, 1.6f); pl.clear(); continue; }
-        const float* q = &cp.p[k * 3];
-        pl.push_back(ImVec2(o.x + v.x + (float)((M[0][0] * q[0] + M[0][1] * q[1] + M[0][2] * q[2]) * v.s), o.y + v.y - (float)((M[1][0] * q[0] + M[1][1] * q[1] + M[1][2] * q[2]) * v.s)));
-      }
-      if (pl.size() >= 2) dl->AddPolyline(pl.data(), (int)pl.size(), cc, ImDrawFlags_None, 1.6f);
-    }
-  }
   // verktøyposisjon
   if (pos > 0 && pos <= (int)m->steps.size()) {
     const Step& s = m->steps[pos - 1];
@@ -869,7 +890,7 @@ bool Plot::toolAt(int si, float A[4][3], bool& hit) const {
   const ToolDef& d = tools[s.ti];
   hit = false;
   if (!s.mill && !d.round()) {
-    if (!solid || si >= (int)solid->shapeOf.size() || solid->shapeOf[si] < 0) return false;
+    if (!solid || si >= (int)solid->shapeOf.size() || solid->shapeOf[si] < 0 || solid->shapes[(size_t)solid->shapeOf[si]].idle) return false;
     double r = std::hypot(P[0], P[1]), ux = r > 1e-6 ? P[0] / r : 1, uy = r > 1e-6 ? P[1] / r : 0;
     if (std::fabs(P[1]) < 1e-6) { ux = P[0] < 0 ? -1 : 1; uy = 0; }
     double q[3][3] = {{0, 0, 1}, {ux, uy, 0}, {-uy, ux, 0}};
@@ -879,6 +900,11 @@ bool Plot::toolAt(int si, float A[4][3], bool& hit) const {
     double v[3] = {0, 0, 1};
     if (!s.mill) { if (solid && si < (int)solid->shapeOf.size() && solid->shapeOf[si] >= 0 && std::cos(solid->shapes[solid->shapeOf[si]].beta) < 0) v[2] = -1; }
     else if (s.hasV) { double l = std::sqrt(s.v[0] * s.v[0] + s.v[1] * s.v[1] + s.v[2] * s.v[2]); if (l > 1e-9) for (int k = 0; k < 3; k++) v[k] = s.v[k] / l; }
+    if (s.cyl > 0 && solid) {  // G41/G42 i G7.1: fresen peker mot senter i det korrigerte punktet
+      auto c = solid->compOf.find(si);
+      const double l = c != solid->compOf.end() && !c->second.empty() ? std::hypot(c->second.back()[0], c->second.back()[1]) : 0;
+      if (l > 1e-9 && std::fabs(v[2]) < 1e-3) { v[0] = c->second.back()[0] / l; v[1] = c->second.back()[1] / l; }
+    }
     double e[3] = {0, 0, 0};
     e[std::fabs(v[1]) < 0.9 ? 1 : 0] = 1;
     double u[3] = {e[1] * v[2] - e[2] * v[1], e[2] * v[0] - e[0] * v[2], e[0] * v[1] - e[1] * v[0]}, l = std::sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]);
@@ -909,7 +935,7 @@ void Plot::prepTool() {
   const ToolDef& d = tools[s.ti];
   const bool turn = !s.mill && !d.round();
   const TurnShape* sh = turn ? &solid->shapes[solid->shapeOf[si]] : nullptr;
-  std::string key = turn ? "t" + std::to_string(solid->shapeOf[si]) + "/" + std::to_string((size_t)solid.get()) : "m" + toolToJson(d).dump();
+  std::string key = turn ? "t" + std::to_string(solid->shapeOf[si]) : "m" + toolToJson(d).dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
   tHit = hit ? solid->mark[si] : 0;
   if (key != toolKeyGl) {
     ToolMesh tm = turn ? turnMesh(d, *sh) : millMesh(d);
@@ -1099,8 +1125,8 @@ void Plot::hoverMeas(int i, ImVec2 mp, bool on) {
   auto s = showSolid && solidReady() ? snapshot() : nullptr;
   const View& v = vs[(size_t)i];
   const float k[6] = {v.x, v.y, v.s, yaw, pitch, (float)(meas * 10 + measN)};
-  if (hovView == i && mp.x == hovMp.x && mp.y == hovMp.y && s.get() == hovSnap && !std::memcmp(k, hovKey, sizeof k)) return;
-  hovView = i; hovMp = mp; hovSnap = s.get(); std::memcpy(hovKey, k, sizeof k);
+  if (hovView == i && mp.x == hovMp.x && mp.y == hovMp.y && !hovSnap.owner_before(s) && !s.owner_before(hovSnap) && !std::memcmp(k, hovKey, sizeof k)) return;
+  hovView = i; hovMp = mp; hovSnap = s; std::memcpy(hovKey, k, sizeof k);
   hov = pickAt(v, mp, s, snapFor(v), measPath && meas != 4 ? 6 : 0);
   hov.s.reset();
 }
@@ -1137,6 +1163,7 @@ void Plot::drawMeas(View& v, ImDrawList* dl, ImVec2 o, int i) {
 
 void Plot::draw(ImVec2 size) {
   ImGuiIO& io = ImGui::GetIO();
+  if ((colorsDirty || compDirty) && m) buildComp();
   if (colorsDirty && m) build();
   pollMesh();
   ImVec2 o0 = ImGui::GetCursorScreenPos();

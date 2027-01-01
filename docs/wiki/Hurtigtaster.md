@@ -22,7 +22,7 @@ Listen ligger også i programmet, under **Vis → Hurtigtaster**.
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | Søk i alle åpne programmer |
 | <kbd>Ctrl</kbd>+<kbd>G</kbd> | Gå til linje, N, T, O eller tekst |
 | <kbd>Alt</kbd>+<kbd>↓</kbd> / <kbd>Alt</kbd>+<kbd>↑</kbd> | Neste / forrige verktøyskifte |
-| <kbd>F12</kbd> eller <kbd>Ctrl</kbd>+klikk | Gå til GOTO-mål, makro eller der variabelen settes |
+| <kbd>F12</kbd> eller <kbd>Ctrl</kbd>+klikk | Gå til GOTO-mål, underprogram, konturen til en dreiesyklus, eller der variabelen settes |
 | <kbd>Alt</kbd>+<kbd>←</kbd> | Tilbake |
 | <kbd>Ctrl</kbd>+<kbd>B</kbd> | Bokmerke av/på |
 | <kbd>F8</kbd> / <kbd>Shift</kbd>+<kbd>F8</kbd> | Neste / forrige bokmerke |
@@ -34,7 +34,8 @@ Listen ligger også i programmet, under **Vis → Hurtigtaster**.
 |---|---|
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Angre / gjenta |
 | <kbd>Ctrl</kbd>+<kbd>D</kbd> | Dupliser linjen |
-| <kbd>Ctrl</kbd>+<kbd>/</kbd> | Blokkhopp av/på |
+| <kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd> | Rykk merkede linjer inn / ut |
+| <kbd>Ctrl</kbd>+<kbd>/</kbd> | Blokkhopp av/på. På norsk tastatur: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>7</kbd>, eller skråstreken på talltastaturet |
 | <kbd>Ctrl</kbd>+<kbd>mellomrom</kbd> | Forslag |
 | <kbd>Ctrl</kbd>+<kbd>J</kbd> | Sett inn kodesnutt |
 | <kbd>F2</kbd> | NC-assistent |

@@ -15,6 +15,7 @@
 ## Tilpasse vinduet
 
 - **Skjul båndet:** klikk på fanen som er åpen, eller på pilen øverst til høyre.
+- **Smalt vindu:** får ikke alle knappene plass, kan båndet rulles med pilene i kantene eller med musehjulet.
 - **Vis eller skjul deler:** **Vis → Sidepanel**, **Delt vindu** og **Plott**.
 - **Endre bredden:** dra i strekene mellom sidepanelet, editoren og plottet.
 - **To programmer ved siden av hverandre:** <kbd>Ctrl</kbd>+<kbd>\</kbd>. Klikk på en fane i ruten der du vil ha programmet.

@@ -14,8 +14,8 @@ void add(std::string_view n, std::string_view e) {
 }
 const char* find(std::string_view n) noexcept { auto& t = table(); auto it = t.find(n); return it == t.end() ? nullptr : it->second; }
 
-std::string comments(const std::string& s) {
-  if (!en) return s;
+std::string comments(const std::string& s, bool always) {
+  if (!en && !always) return s;
   std::string o;
   for (size_t i = 0; i < s.size();) {
     size_t a = s.find('(', i), b = a == std::string::npos ? a : s.find(')', a);

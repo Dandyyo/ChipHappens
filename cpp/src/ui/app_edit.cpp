@@ -33,14 +33,17 @@ void App::searchAll() {
   allHits.clear(); allInfo.clear();
   if (allQ.empty()) return;
   int files = 0;
+  std::string note;
   for (auto& d : docs) {
     std::vector<std::array<int, 3>> h;
     std::string err;
     if (!findAll(d->text.lines, allQ, allCase, allRe, h, err)) { allInfo = err; return; }
+    if (!err.empty()) note = ". " + err;
     if (!h.empty()) files++;
     for (auto& x : h) if (allHits.size() < 5000) allHits.push_back({d->id, x[0], x[1], x[2]});
   }
   allInfo = allHits.empty() ? tr("Ingen treff") : std::to_string(allHits.size()) + (allHits.size() >= 5000 ? tr(" treff (viser de første)") : tr(" treff")) + tr(" i ") + std::to_string(files) + (files == 1 ? tr(" program") : tr(" programmer"));
+  allInfo += note;
 }
 void App::searchWindow() {
   if (!allFind) return;
@@ -85,7 +88,7 @@ void App::posMarksUpdate() {
   if (!sim || !sim->m) { posMarks.clear(); posKey.clear(); return; }
   auto& m = *sim->m;
   auto& P = allProbs();
-  std::string key = std::to_string(sim->gen) + ":" + std::to_string(P.size()) + ":" + std::to_string(matHits.size()) + ":" + std::to_string(bodyHits.size()) + ":" + std::to_string(toolProbs.size()) + ":" + std::to_string((uintptr_t)solidRun.get());
+  std::string key = std::to_string(sim->gen) + ":" + std::to_string(P.size()) + ":" + std::to_string(matHits.size()) + ":" + std::to_string(bodyHits.size()) + ":" + std::to_string(toolProbs.size()) + ":" + std::to_string(solidRun ? solidRun->gen : 0);
   if (key == posKey) return;
   posKey = key;
   posMarks.clear();
@@ -113,10 +116,8 @@ void App::xformDlg() {
   dlgState["_o"] = false;
   bool has;
   auto sr = selRange(has);
-  if (open) { ImGui::OpenPopup(tr("Flytt, speil og roter kode")); rng = has ? 1 : 0; pkey.clear(); }
-  ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-  ImGui::SetNextWindowSize(ImVec2(760 * scale, std::min(660 * scale, ImGui::GetIO().DisplaySize.y * 0.92f)), ImGuiCond_Appearing);
-  if (!ImGui::BeginPopupModal(tr("Flytt, speil og roter kode"), nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
+  if (open) { rng = has ? 1 : 0; pkey.clear(); }
+  if (!beginModal(tr("Flytt, speil og roter kode"), open, 760 * scale, 660 * scale)) return;
   auto close = [&] { ImGui::CloseCurrentPopup(); dlg.clear(); };
   const char* KN[10] = {tr("Flytt"), tr("Speil"), tr("Roter"), tr("Skaler"), tr("Bytt adresse"), tr("Fjern adresse"), "R → I/J/K", "I/J/K → R", tr("Absolutt → inkrementelt"), tr("Inkrementelt → absolutt")};
   for (int i = 0; i < 10; i++) {
@@ -153,14 +154,14 @@ void App::xformDlg() {
       ImGui::TextDisabled("%s", tr("Mating og turtall endres ikke."));
       break;
     case Xform::SWAP: case Xform::REMOVE: {
-      static const char* AD = "XYZABCUVWIJKRQFSTHDPLMN";
+      static const char* AD = "XYZABCUVWIJKRQFSTHDPLM";  // ikke N: «Fjern N» og «Omnummerer» passer på henvisningene
       auto combo = [&](const char* id, int& v) { ImGui::SetNextItemWidth(70 * scale); char s[2] = {AD[v], 0}; if (ImGui::BeginCombo(id, s)) { for (int i = 0; AD[i]; i++) { char q[2] = {AD[i], 0}; if (ImGui::Selectable(q, i == v)) v = i; } ImGui::EndCombo(); } };
       if (kind == Xform::SWAP) { combo(tr("byttes til"), from); ImGui::SameLine(); combo("##to", to); X.to = AD[to]; }
       else {
         combo(tr("fjernes"), from); ImGui::SameLine(0, 16); ImGui::SetNextItemWidth(100 * scale); ImGui::InputText(tr("bare med denne verdien (tomt = alle)"), &only);
         X.val = trim(only).empty() ? NIL : parseNum(only);
       }
-      X.from = AD[from];
+      X.from = kind == Xform::REMOVE && !trim(only).empty() && isNil(X.val) ? 0 : AD[from];  // en verdi som ikke er et tall, skal ikke bety alle
       ImGui::TextDisabled("%s", tr("Adresser i kommentarer og makrouttrykk røres ikke."));
       break;
     }
@@ -185,18 +186,24 @@ void App::xformDlg() {
     ImGui::PushFont(fMono, 0);
     for (auto& s : prev.skipped) { if (++shown > 40) break; ImGui::PushStyleColor(ImGuiCol_Text, TH.warn); ImGui::Text("%5d  %s", s.first + 1, s.second.c_str()); ImGui::PopStyleColor(); }
     shown = 0;
-    for (int i = a; i < b && i < (int)L.size() && shown < 200; i++) if (prev.lines[(size_t)i] != L[(size_t)i]) {
+    for (int i = a; i < b && i < (int)L.size() && shown < 200; i++) {
+      if (i == prev.ins) ImGui::Text("       %s", prev.lines[(size_t)i].c_str());
+      const std::string& q = prev.lines[(size_t)(prev.ins >= 0 && i >= prev.ins ? i + 1 : i)];
+      if (q == L[(size_t)i]) continue;
       shown++;
       ImGui::TextDisabled("%5d  %s", i + 1, L[(size_t)i].c_str());
-      ImGui::Text("       %s", prev.lines[(size_t)i].c_str());
+      ImGui::Text("       %s", q.c_str());
     }
+    if (prev.ins >= 0 && prev.ins == std::min(b, (int)L.size())) ImGui::Text("       %s", prev.lines[(size_t)prev.ins].c_str());
     ImGui::PopFont();
     if (!shown && prev.skipped.empty()) ImGui::TextDisabled("%s", tr("Ingen linjer endres."));
   }
   ImGui::EndChild();
   if (!prev.ok && !prev.skipped.empty()) { ImGui::PushStyleColor(ImGuiCol_Text, TH.err); ImGui::Text(tr("Ingenting endres, fordi %d linjer ikke kan regnes om."), (int)prev.skipped.size()); ImGui::PopStyleColor(); }
   else ImGui::Text(tr("%d ord endres. %d linjer hoppes over."), prev.n, (int)prev.skipped.size());
-  ImGui::TextDisabled("%s", prev.notes.empty() ? tr("Kontroller resultatet i plottet før du kjører det. Ctrl+Z angrer.") : prev.notes[0].c_str());
+  ImGui::PushStyleColor(ImGuiCol_Text, prev.warn ? TH.warn : ImGui::GetColorU32(ImGuiCol_TextDisabled));
+  ImGui::TextUnformatted(prev.notes.empty() ? tr("Kontroller resultatet i plottet før du kjører det. Ctrl+Z angrer.") : prev.notes[0].c_str());
+  ImGui::PopStyleColor();
   if (ImGui::Button(tr("Avbryt")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) close();
   ImGui::SameLine();
   ImGui::BeginDisabled(prev.n == 0 || key != pkey);

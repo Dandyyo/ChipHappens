@@ -25,12 +25,15 @@ struct StlModel {
   bool load(const std::string& data, std::string& err);
   StlModel placed(const ModelRef& r) const;  // flyttet til hovedspindelens koordinater, med søketre
   void build();
-  // avstand med fortegn til overflaten (+ utenfor, - inne i modellen); maxd hvis den er lengre unna
-  float dist(const V& q, float maxd) const;
+  // avstand med fortegn til overflaten (+ utenfor, - inne i modellen); ±maxd hvis den er lengre unna
+  // at: forrige spørsmål. Ligger punktene tett, slipper søket å lete lenger unna enn nødvendig
+  struct Near { V p{}; double d = 0; int tri = -1; bool ok = false; };
+  float dist(const V& q, float maxd, Near* at = nullptr) const;
  private:
   struct Node { V lo, hi; int a, b; int l; };  // l < 0: blad med trekantene [a, b)
   std::vector<Node> nodes;
-  int split(std::vector<int>& id, int a, int b, int depth);
+  struct Box { V lo, hi, c; int i; };          // utstrekning, midtpunkt og nummer for én trekant
+  int split(std::vector<Box>& id, int a, int b, int depth);
   std::vector<V> t;      // trekanter i trerekkefølge
 };
 
@@ -40,12 +43,13 @@ struct DevStats {
   double maxMore = 0, maxLess = 0;              // verdien som overskrides på minst 1 mm2
   std::array<float, 3> pLess{}, pMore{};        // hvor
   int tagLess = 0;                              // verktøyfargen som skar der det er tatt for mye
-  int lineLess = -1, docLess = -1;
+  int stepLess = -1;  // steget som skar der. Ikke linjen: den flytter seg når emnet beholdes etter en endring over den
 };
 // Legg avviket i den fjerde normalkomponenten: ±127 = 5 x toleransen
 void deviation(SolidMesh& m, const StlModel& s, double tol, DevStats& st, const std::atomic<bool>* quit = nullptr);
 // Steget som skar bort punktet p (hovedspindelens koordinater), -1 hvis det ikke er skåret
-int stepThatCut(const SolidRun& run, const nc::Machine& m, const std::array<float, 3>& p, int pos);
+// now: emnet ved pos når det finnes fra før
+int stepThatCut(const SolidRun& run, const nc::Machine& m, const std::array<float, 3>& p, int pos, const Solid* now = nullptr);
 // Finn plasseringen som passer best med emnet. score: andel av modellflaten som treffer (0–1)
 ModelRef fitModel(const StlModel& s, const Solid& e, ModelRef r, double& score, std::atomic<float>* prog = nullptr);
 std::string stlFromMesh(const SolidMesh& m);

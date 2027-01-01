@@ -11,7 +11,7 @@
 5. **Kopier til venstre** eller **Kopier til høyre** flytter forskjellen du står på.
 6. Trykk **Avslutt** når du er ferdig.
 
-Under **Ignorer** kan du se bort fra N-numre, mellomrom og kommentarer.
+Under **Ignorer** kan du se bort fra N-numre, mellomrom og kommentarer. N mellom G10 L50 og G11 er parameternumre, og sammenlignes alltid.
 
 På en liten skjerm skjules plottet mens du sammenligner. Det kommer tilbake når du avslutter.
 

@@ -33,13 +33,14 @@ class Plot {
   int selA = 0, selB = 0;       // filter 3: steg [selA, selB)
   static ImU32 ramp(double t);  // fargeskala 0..1
   std::optional<Stock> stock;
-  std::vector<CompPath> comp;           // kompensert bane (G41/G42)
-  bool showComp = true;
+  std::vector<CompPath> comp;           // kompensert bane (G41/G42). Endres med setComp
+  void setComp(std::vector<CompPath> c);
   // solid emne (3D-modell av restmaterialet)
   std::shared_ptr<SolidRun> solid;
   bool showSolid = true, section = true;
   void setSolid(std::shared_ptr<SolidRun> r);
   bool solidReady() const { return solid && sCount > 0; }
+  int meshSize() const { return sCount; }  // hjørner i nettet av emnet på skjermen (prøver)
   std::vector<ToolDef> tools;           // geometrien til verktøyene (tegnes i gjeldende posisjon)
   bool showTool = true;
   int holdMode = 0;             // holder: 0 gjennomsiktig, 1 hel, 2 skjult
@@ -51,8 +52,11 @@ class Plot {
   void setSolidCol(int c);
   const char* meshErr = nullptr;        // hvorfor nettet av emnet ikke kunne lages
   DevStats dev;                         // avviket for nettet som vises
+  // Steget som skar dypest. Linjen hentes fra simuleringen som vises: emnet beholdes når linjene over flyttes
+  const nc::Step* devStep() const { return dev.stepLess >= 0 && m && dev.stepLess < (int)m->steps.size() ? &m->steps[(size_t)dev.stepLess] : nullptr; }
   bool devBusy() const;
   bool busy() const;
+  void pollMesh();                      // be om emnet i stillingen som vises, og hent nettet når det er klart
   bool waiting() const { return pend.on; }  // et klikk som venter på emnet  // regnes det på visningen av emnet?
   bool copyMesh(SolidMesh& o) const;    // emnet slik det vises nå
   int solidPos = -1;                    // posisjonen nettet gjelder for
@@ -75,22 +79,22 @@ class Plot {
   std::string glInfo;
 
   void init();                  // etter at GL er klar
-  void setMachine(std::shared_ptr<nc::Machine> mm, bool la);
+  void setMachine(std::shared_ptr<nc::Machine> mm, bool la, bool keepSolid = false);
   void layout(const std::string& md);
   void draw(ImVec2 size);
   void fit();                   // neste trykk veksler mellom emnet og hele banen
   void refresh() { for (auto& v : vs) v.dirty = true; colorsDirty = true; }
   void setPos(int p) { if (p != pos) { pos = p; for (auto& v : vs) v.dirty = true; } }
   void setFilter(int fm, double fv, int a = 0, int b = 0);
-  bool savePng(const std::string& path);  // bilde av første visning
+  void savePng(const std::string& path, std::function<void(bool)> done);  // bilde av plottet, tatt når vinduet er tegnet. done får svaret
 
  private:
-  unsigned prog = 0, vao = 0, vbo = 0;
-  int nSeg = 0;
-  bool colorsDirty = true;
+  unsigned prog = 0, vao = 0, vbo = 0, cVao = 0, cVbo = 0;
+  int nSeg = 0, nComp = 0;
+  bool colorsDirty = true, compDirty = true;
   std::optional<nc::Machine::BB> bb;
   int dragView = -1; ImVec2 dragStart; bool dragMoved = false; int dragBtn = 0;
-  void build();
+  void build(); void buildComp();
   void fitV(View& v);
   void mat(const View& v, float M[2][3]) const;
   void render(View& v);
@@ -106,7 +110,6 @@ class Plot {
   void upload(GlBlock& b, const SolidMesh& m);
   int meshCol = 0;  // fargen nettet på skjermen er laget med
   int sCount = 0; double sR = 0, sZ0 = 0, sZ1 = 0;
-  void pollMesh();
   std::shared_ptr<const StlModel> model; ModelRef modelRef;
   void pushJob();
   void drawSolid(View& v);
@@ -114,7 +117,7 @@ class Plot {
   Click pickAt(const View& v, ImVec2 mp, const std::shared_ptr<const Solid>& s, double snapPx, double pathPx) const;
   int pathAt(const View& v, ImVec2 mp, double px, D3& p, D3& dir, bool verts) const;
   struct Pend { bool on = false; int view = 0; ImVec2 mp; double at = 0; } pend;
-  Click hov; int hovView = -1; ImVec2 hovMp{-1, -1}; float hovKey[6] = {}; const void* hovSnap = nullptr;
+  Click hov; int hovView = -1; ImVec2 hovMp{-1, -1}; float hovKey[6] = {}; std::weak_ptr<const Solid> hovSnap;
   void drawMeas(View& v, ImDrawList* dl, ImVec2 o, int i);
   void click(int i, ImVec2 mp); void runClick(); void hoverMeas(int i, ImVec2 mp, bool on); double snapFor(const View& v) const;
   // verktøyet i 3D

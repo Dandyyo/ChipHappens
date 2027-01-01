@@ -10,7 +10,7 @@ The **Navigator** tab in the side panel lists what is in the program.
 2. Type in **Filter the list** to narrow it down.
 3. Click a row to go to the line.
 
-Tools also show time, S, F and lowest Z. At the bottom you see the extent of the feed moves.
+Tools also show time, S, F and lowest Z. At the bottom you see the extent of the feed moves. Calls and jumps after ELSE are also in the list.
 
 ## Go to
 
@@ -21,10 +21,10 @@ Tools also show time, S, F and lowest Z. At the bottom you see the extent of the
 | Key | Goes to |
 |---|---|
 | <kbd>Alt</kbd>+<kbd>↓</kbd> / <kbd>Alt</kbd>+<kbd>↑</kbd> | Next / previous tool change |
-| <kbd>F12</kbd> or <kbd>Ctrl</kbd>+click | GOTO target, subprogram or where the variable is set |
-| <kbd>Alt</kbd>+<kbd>←</kbd> | Back to where you were |
+| <kbd>F12</kbd> or <kbd>Ctrl</kbd>+click | GOTO target, subprogram, the contour of a turning cycle, or where the variable is set |
+| <kbd>Alt</kbd>+<kbd>←</kbd> | Back to where you were, also in another file |
 
-A subprogram in another file is only found when that file is open.
+<kbd>F12</kbd> also works on subprograms with a name (`M98 <NAME>`), on N numbers in M98 H, M97 and M99 P, and on P and Q in G70–G73 and G270–G273. A subprogram in another file is only found when that file is open. Each tab remembers where you were in the program.
 
 ## Bookmarks
 
@@ -36,7 +36,7 @@ A subprogram in another file is only found when that file is open.
 2. <kbd>F3</kbd> goes to the next match, and <kbd>Shift</kbd>+<kbd>F3</kbd> to the previous one.
 3. **Replace** changes one match, **Replace all** changes them all.
 
-**Match case** tells upper and lower case apart. **Regex** turns on regular expressions.
+**Match case** tells upper and lower case apart. **Regex** turns on regular expressions. They are not used on lines with more than 500 characters, and the search field tells you when that happens.
 
 ## Search in all open programs
 

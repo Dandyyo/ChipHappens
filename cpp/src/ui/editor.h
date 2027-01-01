@@ -1,6 +1,7 @@
 // Kodeeditor for NC-programmer: tekstdokument med angre/gjenta og visning med syntaksfarger
 #pragma once
 #include <functional>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -46,6 +47,8 @@ class EditorView {
   bool readOnly = false;
   float scrollLock = -1;  // synkron rulling i sammenligning (y i rader)
 
+  // Vis et annet dokument. Plassen i det forrige huskes, og kommer tilbake når det vises igjen. key: nummeret til dokumentet
+  void setDoc(TextDoc* d, int key);
   void draw(const char* label, ImVec2 size);
   // minikart ved siden av teksten: hele programmet i smått, med merker (linje, farge)
   std::vector<std::pair<int, ImU32>> mapMarks;
@@ -58,14 +61,17 @@ class EditorView {
   Pos selB() const { return cur < anchor ? anchor : cur; }
   std::string selText() const;
   void insert(const std::string& t, bool merge = false);
+  void indent(bool back);  // rykk de merkede linjene inn eller ut
   void undo(); void redo();
   void selectAll();
   int rowOf(int line) const;      // visuell rad (med utfylling)
   int lineOfRow(int row) const;
+  void buildRows();               // kalles av draw, og før rowOf når teksten eller utfyllingen nettopp er endret
   bool hidden(int line) const { return line >= 0 && line < (int)hid.size() && hid[line]; }
   float lineH() const { return fontSize * 1.45f; }
   bool wantScrollTo = false; int scrollToLine = -1; float scrollFrac = 0.33f;
   int visibleRows = 30;
+  int top() const { return topLine; }  // øverste synlige linje
   ImVec2 caretScreen{0, 0};  // skjermposisjon under markøren (for menyer)
   float lastW = 0;
 
@@ -77,16 +83,22 @@ class EditorView {
   std::vector<int> rows;  // radstart per linje (med utfylling)
   std::vector<char> hid;  // skjult av bretting
   long long rowsVer = -1, rowsPadVer = -1, rowsFoldVer = -1;
-  long long wVer = -1; float wCache = 0;
+  long long wVer = -1; int wCells = 0;  // lengste linje
+  struct Place { Pos cur, anchor; int top = 0; float x = 0; };
+  std::map<int, Place> places;  // markør og utsnitt i dokumentene som har vært vist
+  int docKey = -1, topLine = 0; float wantX = -1;
+  long long foldSeen = 0;
   int prefCell = -1;
   bool dragging = false;
   double hoverT = 0; ImVec2 hoverM; bool hoverSent = false;
-  void buildRows();
   Pos hit(ImVec2 local) const;
-  void handleKeys();
+  void handleKeys(); bool commandKeys(ImGuiKey key);  // false: tasten flyttet tastene et annet sted
+  void leaveFold();
   void moveV(int d, bool sel);
   void ensureVisible();
 };
 
+void clipSet(std::string t);  // utklippstavlen, med linjeslutten systemet bruker
+std::string clipGet();        // bare med \n. Tom når det ikke er tekst der
 int cellOf(const std::string& s, int byteCol);
 int byteOf(const std::string& s, int cell);

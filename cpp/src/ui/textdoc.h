@@ -20,14 +20,18 @@ class TextDoc {
   struct Fold { int a, b; std::string label; };
   std::vector<Fold> folds;
   std::set<int> folded;       // overskriftslinjer som er brettet sammen
-  std::set<int> marks;        // bokmerker, følger linjene når teksten endres
+  std::set<int> marks, stops;  // bokmerker og stoppunkter. Følger linjene når teksten endres
   long long foldVer = 0;
+  long long foldReq = 0;      // øker når noe brettes sammen med vilje: da flyttes markøren ut av det som skjules
   void setFolds(std::vector<Fold> f);
   bool toggleFold(int line);  // false hvis linjen ikke er en overskrift
   void foldAll(bool on);
   void unfoldAt(int line);    // åpne alle områder som skjuler linjen
   const Fold* foldAt(int line) const;
-  struct Edit { Pos a; std::string removed, inserted; Pos beforeCur, afterCur; long long id; bool merge; };
+  struct Edit {
+    Pos a; std::string removed, inserted; Pos beforeCur, afterCur; long long id; bool merge;
+    std::set<int> was[2], is[2];  // bokmerker og stoppunkter i linjene som ble byttet ut, før og etter, regnet fra linjen til a
+  };
   void setText(const std::string& t);       // nullstiller historikk
   std::string text(const char* eol = "\n") const;
   std::string get(Pos a, Pos b) const;
@@ -43,11 +47,12 @@ class TextDoc {
   void breakMerge() { if (!undoS.empty()) undoS.back().merge = false; }
   Pos clamp(Pos p) const;
   Pos endPos() const { return {(int)lines.size() - 1, (int)lines.back().size()}; }
-  void replaceAll(const std::vector<std::string>& ls, Pos cur);  // som én angrebar endring
+  void replaceAll(const std::vector<std::string>& ls, Pos cur);  // som én angrebar endring. Er alt likt, skjer ingenting
 
  private:
   std::vector<Edit> undoS, redoS;
   long long nextId = 1, cleanId = 0, baseId = 0;  // baseId: tilstanden før den eldste endringen som huskes
   bool forcedDirty = false;
-  Pos rawReplace(Pos a, Pos b, const std::string& t, std::string* removed);
+  Pos rawReplace(Pos a, Pos b, const std::string& t);
+  void apply(Edit& e);  // gjør endringen, og husk merkene i den
 };

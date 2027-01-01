@@ -11,7 +11,7 @@
 5. **Copy to left** or **Copy to right** moves the difference you are at.
 6. Press **Exit** when you are done.
 
-Under **Ignore** you can disregard N numbers, spaces and comments.
+Under **Ignore** you can disregard N numbers, spaces and comments. N between G10 L50 and G11 is a parameter number, and is always compared.
 
 On a small screen the plot is hidden while you compare. It comes back when you exit.
 

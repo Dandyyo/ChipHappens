@@ -1,7 +1,23 @@
 open @EKS@/eksempel-integrex.eia
 ro
+; en linje til øverst, tatt bort igjen: «undo» lenger nede setter den inn mens verktøyvinduet har tastaturet
+goto 1
+key end
+wait 2
+key enter
+wait 3
+goto 1
+key end
+wait 2
+key del
+wait 3
+lines 96
+ro
 guess
 matsim 1
+scol 2
+ro
+devwait
 scol 1
 pos 20
 ro
@@ -13,6 +29,8 @@ pos 60
 wait 5
 pos 200
 devwait
+spill 60 120
+devwait
 modelmove 0.3
 modelmove -0.3
 scol 1
@@ -22,6 +40,15 @@ toolwin T3
 toolset PINNEFRES D16 R1
 ro
 devwait
+; emnet beholdes når en linje kommer til over, men «Skåret på linje» skal følge med
+devlineis 46
+emneis husk
+undo
+ro
+lines 97
+emneis likt
+devwait
+devlineis 47
 col 4
 open @EKS@/eksempel-aksel.nc
 ro

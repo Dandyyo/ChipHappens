@@ -1,0 +1,196 @@
+; To programmer. F12 til et kortere underprogram, og tilbake til der hoppet startet
+writefile @UT@/under.nc %\nO9000 (UNDER)\nG0 X1.\nM99\n%
+writefile @UT@/hoved.nc %\nO1 (HOVED)\nG1 X0. F100.\nG1 X1. F100.\nG1 X2. F100.\nG1 X3. F100.\nG1 X4. F100.\nG1 X5. F100.\nG1 X6. F100.\nG1 X7. F100.\nG1 X8. F100.\nG1 X9. F100.\nG1 X10. F100.\nG1 X11. F100.\nG1 X12. F100.\nG1 X13. F100.\nG1 X14. F100.\nG1 X15. F100.\nG1 X16. F100.\nG1 X17. F100.\nG1 X18. F100.\nG1 X19. F100.\nG1 X20. F100.\nG1 X21. F100.\nG1 X22. F100.\nG1 X23. F100.\nG1 X24. F100.\nG1 X25. F100.\nG1 X26. F100.\nG1 X27. F100.\nG1 X28. F100.\nG1 X29. F100.\nG1 X30. F100.\nG1 X31. F100.\nG1 X32. F100.\nG1 X33. F100.\nG1 X34. F100.\nG1 X35. F100.\nG1 X36. F100.\nG1 X37. F100.\nG1 X38. F100.\nG1 X39. F100.\nG1 X40. F100.\nG1 X41. F100.\nG1 X42. F100.\nG1 X43. F100.\nG1 X44. F100.\nG1 X45. F100.\nG1 X46. F100.\nG1 X47. F100.\nG1 X48. F100.\nG1 X49. F100.\nG1 X50. F100.\nG1 X51. F100.\nG1 X52. F100.\nG1 X53. F100.\nG1 X54. F100.\nG1 X55. F100.\nG1 X56. F100.\nG1 X57. F100.\nG1 X58. F100.\nG1 X59. F100.\nM98 P9000\nG1 X0. F100.\nG1 X1. F100.\nG1 X2. F100.\nG1 X3. F100.\nG1 X4. F100.\nG1 X5. F100.\nG1 X6. F100.\nG1 X7. F100.\nG1 X8. F100.\nG1 X9. F100.\nG1 X10. F100.\nG1 X11. F100.\nG1 X12. F100.\nG1 X13. F100.\nG1 X14. F100.\nG1 X15. F100.\nG1 X16. F100.\nG1 X17. F100.\nG1 X18. F100.\nG1 X19. F100.\nM30\n%\n
+open @UT@/under.nc
+open @UT@/hoved.nc
+ro
+lines 86
+goto 63
+keys end
+keys leftarrow
+keys f12
+docis under.nc
+curis 2 0
+keys alt+leftarrow
+docis hoved.nc
+curis 63
+simis hoved.nc
+; Tilbake går aldri til et annet program enn det hoppet startet i, heller ikke når det er lukket
+writefile @UT@/lukkes.nc %\nG0 X1.\nG0 X2.\nM30\n%
+writefile @UT@/ny.nc %\nG0 X3.\nG0 X4.\nM30\n%
+open @UT@/lukkes.nc
+goto 3
+goto 4
+closedoc
+open @UT@/ny.nc
+keys alt+leftarrow
+docis hoved.nc
+; F12 rett etter at et annet program er vist: det forrige er fortsatt det som er simulert, men N10 er den i dette
+putfile @UT@/forst.nc %\nO1\nN10 G0 X1.\nGOTO10\nM30\n%
+putfile @UT@/tung.nc %\nO2\n#1=0\nWHILE[#1LT100000]DO1\nG1 X#1 F100\n#1=#1+1\nEND1\nGOTO10\nG0 X1.\nN10 G0 X2.\nM30\n%
+open @UT@/forst.nc
+ro
+open @UT@/tung.nc
+goto 8
+keys f12
+curis 10
+closedoc
+pick forst.nc
+closedoc
+pick hoved.nc
+; Plassen i programmet huskes når en annen fil vises
+goto 50
+wait 5
+topis 39
+pick under.nc
+wait 5
+curis 2
+topis 1
+goto 4
+pick hoved.nc
+wait 5
+docis hoved.nc
+curis 50
+topis 39
+pick under.nc
+curis 4
+; Lang linje i et program som vises etter et med korte linjer: End skal rulle sidelengs
+writefile @UT@/lang.nc %\nO3\n(ABCDEFGHI ABCDEFGHI ABCDEFGHI ABCDEFGHI ABCDEFGHI ABCDEFGHI ABCDEFGHI ABCDEFGHI ABCDEFGHI ABCDEFGHI ABCDEFGHI ABCDEFGHI ABCDEFGHI ABCDEFGHI ABCDEFGHI ABCDEFGHI ABCDEFGHI ABCDEFGHI ABCDEFGHI ABCDEFGHI ABCDEFGHI ABCDEFGHI ABCDEFGHI ABCDEFGHI ABCDEFGHI SLUTT)\nG0 X1.\nM30\n%
+open @UT@/lang.nc
+pick under.nc
+pick lang.nc
+goto 3
+keys end
+wait 3
+caretvis
+pick hoved.nc
+; Delt vindu: F12 til programmet i den andre ruten. Det som skrives etterpå, skal bare inn der, og Tilbake går ett hopp
+split 1
+mouse 700 700
+pick under.nc
+ro
+simis under.nc
+mouse 440 300
+ro
+docis hoved.nc
+simis hoved.nc
+goto 5
+goto 63
+keys end
+keys leftarrow
+keys f12
+docis under.nc
+keys end
+write (X)
+line 2 O9000 (UNDER)(X)
+lines 6
+keys alt+leftarrow
+docis hoved.nc
+curis 63
+line 63 M98 P9000
+lines 86
+dirtyis 0
+; Delt vindu slås av med høyre rute aktiv: plott og tid skal gjelde programmet som blir igjen
+mouse 700 700
+ro
+simis under.nc
+split 0
+ro
+docis hoved.nc
+simis hoved.nc
+split 1
+cmp 1
+mouse 700 700
+ro
+simis under.nc
+split 0
+ro
+docis hoved.nc
+simis hoved.nc
+; Sammenligning, og så et hopp til en tredje, kortere fil
+writefile @UT@/a.nc %\nO10 (A)\nG1 X3. F100.\nG1 X4. F100.\nG1 X5. F100.\nG1 X6. F100.\nG1 X7. F100.\nG1 X8. F100.\nG1 X9. F100.\nG1 X10. F100.\nG1 X11. F100.\nG1 X12. F100.\nG1 X13. F100.\nG1 X14. F100.\nG1 X15. F100.\nG1 X16. F100.\nG1 X17. F100.\nG1 X18. F100.\nG1 X19. F100.\nG1 X20. F100.\nG1 X21. F100.\nG1 X22. F100.\nG1 X23. F100.\nG1 X24. F100.\nG1 X25. F100.\nG1 X26. F100.\nG1 X27. F100.\nG1 X28. F100.\nG1 X29. F100.\nG1 X30. F100.\nG1 X31. F100.\nG1 X32. F100.\nG1 X33. F100.\nG1 X34. F100.\nG1 X35. F100.\nG1 X36. F100.\nG1 X37. F100.\nG1 X38. F100.\nG1 X39. F100.\nG1 X40. F100.\nG1 X41. F100.\nG1 X42. F100.\nG1 X43. F100.\nG1 X44. F100.\nG1 X45. F100.\nG1 X46. F100.\nG1 X47. F100.\nG1 X48. F100.\nG1 X49. F100.\nG1 X50. F100.\nG1 X51. F100.\nG1 X52. F100.\nG1 X53. F100.\nG1 X54. F100.\nG1 X55. F100.\nG1 X56. F100.\nG1 X57. F100.\nG1 X58. F100.\nG1 X59. F100.\nG1 X60. F100.\nG1 X61. F100.\nG1 X62. F100.\nG1 X63. F100.\nG1 X64. F100.\nG1 X65. F100.\nG1 X66. F100.\nG1 X67. F100.\nG1 X68. F100.\nG1 X69. F100.\nG1 X70. F100.\nG1 X71. F100.\nG1 X72. F100.\nG1 X73. F100.\nG1 X74. F100.\nG1 X75. F100.\nG1 X76. F100.\nG1 X77. F100.\nG1 X78. F100.\nG1 X79. F100.\nM30\n%
+writefile @UT@/b.nc %\nO10 (A)\nG1 X3. F100.\nG1 X4. F100.\nG1 X5. F50.\nG1 X6. F100.\nG1 X7. F100.\nG1 X8. F100.\nG1 X9. F100.\nG1 X10. F100.\nG1 X11. F100.\nG1 X12. F100.\nG1 X13. F100.\nG1 X14. F100.\nG1 X15. F100.\nG1 X16. F100.\nG1 X17. F100.\nG1 X18. F100.\nG1 X19. F100.\nG1 X20. F50.\nG1 X21. F100.\nG1 X22. F100.\nG1 X23. F100.\nG1 X24. F100.\nG1 X25. F100.\nG1 X26. F100.\nG1 X27. F100.\nG1 X28. F100.\nG1 X29. F100.\nG1 X30. F100.\nG1 X31. F100.\nG1 X32. F100.\nG1 X33. F100.\nG1 X34. F100.\nG1 X35. F100.\nG1 X36. F100.\nG1 X37. F100.\nG1 X38. F100.\nG1 X39. F100.\nG1 X40. F100.\n(NY 1)\n(NY 2)\nG1 X41. F100.\nG1 X42. F100.\nG1 X43. F100.\nG1 X44. F100.\nG1 X45. F100.\nG1 X46. F100.\nG1 X47. F100.\nG1 X48. F100.\nG1 X49. F100.\nG1 X50. F100.\nG1 X51. F100.\nG1 X52. F100.\nG1 X53. F100.\nG1 X54. F100.\nG1 X56. F100.\nG1 X57. F100.\nG1 X58. F100.\nG1 X59. F100.\nG1 X60. F100.\nG1 X61. F100.\nG1 X62. F100.\nG1 X63. F100.\nG1 X64. F100.\nG1 X65. F100.\nG1 X66. F100.\nG1 X67. F100.\nG1 X68. F100.\nG1 X69. F100.\nG1 X70. F50.\nG1 X71. F100.\nG1 X72. F100.\nG1 X73. F100.\nG1 X74. F100.\nG1 X75. F100.\nG1 X76. F100.\nG1 X77. F100.\nG1 X78. F100.\nG1 X79. F100.\nM30\n%
+writefile @UT@/c.nc %\nO3 (C)\nG0 X1.\nM99\n%
+open @UT@/a.nc
+open @UT@/b.nc
+open @UT@/c.nc
+goto 3
+goto 4
+pick a.nc
+split 1
+mouse 700 700
+pick b.nc
+mouse 440 300
+cmp 1
+diffis 1 av 5
+diff 5
+back
+docis c.nc
+diffis 0 av 1
+copydiff 0
+lines 82
+line 2 O10 (A)
+undo
+lines 5
+; Den valgte forskjellen er den samme etter at teksten over er endret, også rett etter at det ble skrevet
+pick a.nc
+diff 3
+diffis 3 av 5
+goto 2
+write (NY LINJE)
+copydiff 0
+line 42 (NY 1)
+line 43 (NY 2)
+line 41 G1 X40. F100.
+line 44 G1 X41. F100.
+undo
+undo
+undo
+ro
+dirtyis 0
+diff 3
+sel 5 5
+write G1 X5. F50.
+ro
+diffis 2 av 4
+copydiff 0
+line 41 (NY 1)
+lines 83
+cmp 0
+split 0
+; Filen er lagret på nytt av et annet program: åpnes den igjen, leses den på nytt
+writefile @UT@/p.nc %\nG0 X10.\nM30\n%
+open @UT@/p.nc
+ro
+line 2 G0 X10.
+writefile @UT@/p.nc %\nG0 X99.\nM30\n%
+open @UT@/p.nc
+line 2 G0 X99.
+msgis endret på disken
+dirtyis 0
+undo
+line 2 G0 X10.
+dirtyis 1
+undo
+line 2 G0 X10.
+keys ctrl+y
+dirtyis 0
+goto 2
+type (MIN)
+writefile @UT@/p.nc %\nG0 X50.\nM30\n%
+open @UT@/p.nc
+dlgis conflict
+line 2 (MIN)G0 X99.
+close
+; «Lagre som» skal la filvalgvinduet spørre før en annen fil erstattes
+writefile @UT@/svar.txt @UT@/q.nc
+savedlg
+filehas @UT@/zenity.txt --confirm-overwrite
+filehas @UT@/q.nc (MIN)G0 X99.
+docis q.nc
+; Uendret på disken: bare vis fanen
+pick a.nc
+open @UT@/b.nc
+docis b.nc
+dlgis 
+quit

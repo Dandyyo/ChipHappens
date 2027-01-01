@@ -30,8 +30,8 @@ struct Document {
   bool autoCtl = true;
   std::optional<Stock> stock;
   std::optional<ModelRef> model;  // CAD-modell å sammenligne med
-  std::set<int> bps;
-  int prog = -1;
+  int prog = -1;      // linjen der programmet som simuleres, starter. -1: det første i filen
+  std::string progO;  // O-nummeret til det, så det finnes igjen når linjene over endres
   int64_t mtime = -1;
   std::string vk() const { return nc::isMT(ctl) ? "m" : "d"; }
 };
@@ -45,8 +45,13 @@ struct SimResult {
   std::map<std::pair<int, int>, std::vector<int>> lineMap;  // (dok, linje) -> steg
   std::string key;
   std::string error;
+  uint64_t path = 0;  // solidPath: like tall gir likt emne
   double ms = 0;
 };
+
+struct ToolSum { double t = 0, zmin = 1e300; };
+std::map<int, ToolSum> toolSums(const nc::Machine& m, int doc);  // per verktøylinje: tiden og laveste Z for alle gangene den er kjørt
+bool beginModal(const char* title, bool open, float w, float h = 0);  // dialog midt i vinduet, aldri større enn vinduet. h = 0: så høy som innholdet
 
 struct Pane { EditorView ed; Document* d = nullptr; };
 
@@ -69,11 +74,12 @@ struct App {
 
   // simulering
   std::shared_ptr<SimResult> sim;      // gjeldende
-  std::shared_ptr<SimResult> pending;
+  std::shared_ptr<SimResult> pending;  // skrives av arbeideren: bare med mu låst så lenge den går
   std::mutex mu;
+  bool simPending() { std::lock_guard<std::mutex> l(mu); return pending != nullptr; }
   std::thread worker;
   std::atomic<long long> gen{0};
-  long long wantGen = 0;
+  std::string simKey;  // nøkkelen til simuleringen som gjelder nå
   double changedAt = -1;
   std::string simStatus;
   std::map<std::string, std::shared_ptr<SimResult>> simCache;
@@ -85,14 +91,14 @@ struct App {
 
   // sammenligning
   std::vector<uint8_t> dk[2];   // differanse per linje: 1 endret, 2 slettet, 3 lagt til
-  struct Cmp { std::vector<nc::DiffBlock> b; int i = -1; bool on = false, n = false, ws = false, cm = false, plotWas = true; } cmp;
+  struct Cmp { std::vector<nc::DiffBlock> b; long long ver[2] = {0, 0}; int i = -1; bool on = false, n = false, ws = false, cm = false, plotWas = true; } cmp;
   // søk
   bool findOn = false; std::string findQ, findR; bool findCase = false, findRe = false; std::string findInfo; bool findFocus = false;
   // meldinger
   std::string msgText; double msgUntil = 0;
   std::string hoverText; ImVec2 hoverPos; double hoverAt = -1; int hoverPane = -1;
   std::string plotPos;
-  std::vector<std::pair<Document*, int>> hist;
+  std::vector<std::pair<int, int>> hist;  // (dokument, linje) for «Tilbake». Nummeret, ikke pekeren: et nytt dokument kan få plassen til et som er lukket
   // sidepanel
   std::string nq, vq, vf = "alle", rq;
   std::set<std::string> refOpen;
@@ -101,8 +107,11 @@ struct App {
   json dlgState;
   std::vector<Document*> closeQueue;  // dokumenter som skal lukkes etter spørsmål
   bool closingApp = false;
-  void stopClose(); void nextClose();
+  void stopClose(); void nextClose(); void requestQuit();
+  std::vector<Document*> dropped;  // «Ikke lagre» ved avslutning. Gjelder først når programmet virkelig lukkes
   std::string startMsg;  // vises når programmet har startet
+  void note(const std::string& s) { startMsg += (startMsg.empty() ? "" : " ") + s; }
+  std::vector<Document*> unsaved(bool kept) const;  // det må spørres om ved lukking. kept: økten er lagret, og da ligger nye programmer der
 
   void init(const std::vector<std::string>& args);
   void frameUI();
@@ -117,7 +126,9 @@ struct App {
   void removeDoc(Document* d);
   void openFiles(const std::vector<std::string>& paths);
   void openDialog();
-  bool save(Document* d, bool as = false);
+  bool reload(Document* d);
+  bool save(Document* d, bool as = false); void saveAll();
+  void askDisk(Document* d);  // filen er endret på disken: spør hva som skal gjelde
   void newDoc();
   void setCtl(Document* d, const std::string& c);
   nc::Doc engineDoc(const Document& d) const;
@@ -127,6 +138,11 @@ struct App {
   void refresh(bool force = false);
   void pollSim();
   void ready();
+  bool fresh() { return sim && cur() && sim->docId == cur()->id; }  // simuleringen er av programmet som vises, ikke av det forrige
+  void simText();
+  bool suggestStock(Stock& k);  // emnet ut fra banen. false når simuleringen ikke er klar eller ingenting kan foreslås
+  std::string startTitle();     // kommentaren på O-linjen i programmet som startes
+  void findStart(Document& d);
   nc::Opt simOpt(const Document& d) const;
   std::optional<nc::Limits> limOpt(const std::string& ctl) const;
   void plotExtra();
@@ -165,7 +181,12 @@ struct App {
   void waitCheck();
   void syncWait(const std::string& m, int line);
   // innstillinger og økt
-  void loadSettings(); void setLang(const std::string& l); void saveSettings(); void loadSession(); void saveSession();
+  // sync: vent til disken har skrevet (ved avslutning). saveSession gir true når økten ligger trygt på disken
+  void loadSettings(); void setLang(const std::string& l); void saveSettings(bool sync = false); void loadSession(); bool saveSession(bool sync = false);
+  json savedO;             // innstillingene slik de sist ble lest eller skrevet her (se mergeSettings)
+  double keptAt = 0;       // da session.forrige.json sist ble skrevet
+  bool ownSession = true;  // false: et annet vindu eier økten, eller den var låst ved start. Da skrives den aldri
+  std::vector<json> gone;  // filer i økten som ikke kunne leses ved start: emne, modell og merker tas vare på til filen åpnes igjen
   void msg(const std::string& t, double sec = 5);
   void applyTheme();
   void setSplit(bool on);
@@ -176,7 +197,8 @@ struct App {
   void reportDlg(); void assistDlg(); void sheetDlg(); void timelineDlg(); void destDlg();
   void fetchFrom(int dest);
   bool writeSheet(const std::string& path, const std::string& png);
-  std::string sheetPath, sheetPng; int sheetStage = 0;
+  void writeTools(const std::string& path); void saveSheet(const std::string& path); void savePlot(const std::string& path);
+  ImVec2 plotMin, plotMax; int plotFrame = -1;  // plottet med tegnforklaring, og bildet det sist ble tegnet i
   void openExternal(const std::string& path);
   // dreiemodell, kompensering og verktøyradius
   std::vector<ToolInfo> tinfo; std::string cutKey; std::set<int> matHits; double matMs = 0;
@@ -189,7 +211,7 @@ struct App {
   // sammenligning med CAD-modell
   bool modelWin = false; std::shared_ptr<const StlModel> modelRaw; int modelRev = 0; std::string modelPath, modelErr, modelKey;
   struct FitJob { const char* fail = nullptr; std::atomic<float> prog{0}; std::atomic<bool> done{false}; ModelRef r; double score = 0; int doc = 0; };
-  struct GrvJob { const char* fail = nullptr; std::atomic<bool> done{false}; const void* sim = nullptr; std::map<std::string, ToolDef> res; std::string txt; int bad = 0; };
+  struct GrvJob { const char* fail = nullptr; std::atomic<bool> done{false}; long long sim = -1; std::map<std::string, ToolDef> res; std::string txt; int bad = 0; };
   struct LoadJob { const char* fail = nullptr;  /* satt når arbeidet stoppet */ std::atomic<bool> done{false}; std::string path, err; std::shared_ptr<StlModel> m; };
   bool idle();  // ingenting regnes i bakgrunnen (testene venter på dette)
   std::shared_ptr<LoadJob> loadJob; int loadFit = 0;  // modellen leses i bakgrunnen. loadFit: dokumentet som skal tilpasses etterpå
@@ -211,10 +233,10 @@ struct App {
   bool snipReq = false; void snipMenu(); void snipDlg(); void insertSnippet(const std::string& text);
   // historikk og jobbinfo
   std::string histDir(const Document* d) const;
-  void histSave(Document* d, const std::string& content, bool before);
-  void histDlg();
-  json jobs; bool jobsLoaded = false;
-  void loadJobs(); void saveJobs(); std::string jobKey(const Document* d) const; void jobDlg();
+  bool histSave(Document* d, const std::string& content, bool before, std::string* err = nullptr);
+  void histDlg(); bool histWait = false;  // versjonene leses i bakgrunnen
+  json jobs;
+  bool loadJobs(); bool saveJob(const Document* d, const json& info); std::string jobKey(const Document* d) const; void jobDlg();
   void sidePanel(float w, float h); void plotPanel(float w, float h); void editors(float w, float h);
   void navTab(); void varTab(); void refTab(); void probTab();
   void dialogs();
@@ -222,14 +244,14 @@ struct App {
   void cycleDlg(const std::string& g = "");
   void xformDlg();
   // måling og klikk på flate
-  bool measWin = false; std::vector<Plot::Click> measP; std::vector<std::string> measOut;
-  void measClear(); void measMode(int k); void measPick(const Plot::Click& c); void measWindow();
-  struct SurfJob { const char* fail = nullptr; std::atomic<bool> done{false}; const void* sim = nullptr; int step = -2, sp = 1; D3 at{}; };
+  bool measWin = false; std::vector<Plot::Click> measP; std::vector<std::string> measOut; int measDoc = 0;  // measDoc: programmet målingen gjelder
+  void measClear(); void measCheck(); void measMode(int k); void measPick(const Plot::Click& c); void measWindow();
+  struct SurfJob { const char* fail = nullptr; std::atomic<bool> done{false}; long long sim = 0; int step = -2, sp = 1; D3 at{}; };
   std::shared_ptr<SurfJob> surfJob; int surfLast = -2; void surfClick(const Plot::Click& c); void surfPoll();
   bool chuckWin = false; void chuckWindow(); void chuckToggle(); std::vector<nc::Prob> fixProbs; void fixUpdate();
   bool loadWin = false; std::string loadTool; std::vector<CutLoad> cutL; std::vector<LoadPeak> loadPk; std::vector<double> loadUsual; std::vector<nc::Prob> loadProbs;
   void loadUpdate(); void loadPeaksUpdate(); void loadWindow();
-  bool calcWin = false; void calcWindow(); void calcFetch(); void calcTab(int i);
+  bool calcWin = false; void calcWindow(); void calcFetch(); void calcTab(int i); std::string calcText();
   void timeReport();
   bool handleKey(int key, bool ctrl, bool shift, bool alt);
   void runTest();

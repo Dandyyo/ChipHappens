@@ -24,8 +24,13 @@ STATUS=$K/status; FRAMDRIFT=$K/framdrift; PID=$K/pid
 si() { echo "[$(date +%H:%M)] $*" >> "$FRAMDRIFT"; }
 stopp() { echo "STOPPET: $*" > "$STATUS"; si "STOPPET: $*"; trap - ERR EXIT; exit 1; }
 sha_av() { git -C "$KODE" rev-parse "$1"; }
+# kjøringen lever. Etter en omstart av maskinen kan nummeret tilhøre et helt annet program
+i_gang() { grep -qa 'gi-ut\.sh' "/proc/$(cat "$PID" 2>/dev/null)/cmdline" 2>/dev/null; }
 
 # ---------- Stegene ----------
+# av linjer med «sum sti»: stiene som ikke skal ligge i et offentlig repo
+privat_navn() { cut -d' ' -f2- <<< "$1" | grep -iE '^testdata/|\.(eia|nc|stl|step|stp|sldprt|docx|pdf)$' | grep -vE '^testdata/privat/LES-MEG\.md$|^(cpp/tests|app|test)/' || true; }
+
 kontroll() {
   si "Kontrollerer grenen og teksten"
   for x in git gh docker python3 sha256sum; do command -v $x >/dev/null || stopp "programmet $x mangler på maskinen"; done
@@ -50,21 +55,30 @@ kontroll() {
     [ "$PRSHA" = "$SHA" ] || stopp "pull request $PR gjelder en annen commit enn den nyeste på $GREN"
     [ "$PRSTATUS" != CLOSED ] || stopp "pull request $PR er lukket uten å være flettet"
   fi
-  if [ "$PRSTATUS" = MERGED ]; then   # en tidligere kjøring kom så langt
+  # GRUNN er main slik den var før grenen: det som skiller GRUNN fra SHA, er det pull requesten endrer
+  if [ "$PRSTATUS" = MERGED ]; then   # en tidligere kjøring kom så langt, eller noen har flettet for hånd
     [ "$(sha_av "$MAIN^{tree}")" = "$(sha_av "$SHA^{tree}")" ] || stopp "main er endret etter at pull request $PR ble flettet"
+    GRUNN=$(sha_av "$MAIN^1")
   else
+    GRUNN=$MAIN
     git -C "$KODE" merge-base --is-ancestor "$MAIN" "$SHA" || stopp "grenen $GREN mangler det nyeste fra main. Den må oppdateres der den ble laget"
   fi
 
-  # repoet er offentlig: ingenting privat skal med
-  local utenom; utenom=$(git -C "$KODE" ls-tree -r --name-only "$SHA" testdata | grep -vx 'testdata/privat/LES-MEG.md' || true)
-  [ -z "$utenom" ] || stopp "private filer ligger i git: $utenom"
-  utenom=$(git -C "$KODE" ls-tree -r --name-only "$SHA" | grep -iE '\.(eia|nc|stl|step|stp|sldprt|docx|pdf)$' | grep -vE '^(cpp/tests|app|test)/' || true)
-  [ -z "$utenom" ] || stopp "NC-program, modell eller dokument utenfor testmappene: $utenom"
-  local f h; for f in "$LOKAL"/testdata/privat/*; do
+  # Repoet er offentlig: ingenting privat skal med. Alle commitene på grenen flettes inn i main, så en fil som er
+  # lagt inn og tatt bort igjen, blir også offentlig. Derfor både det ferdige treet og alt som er innom på veien
+  local tre vei utenom f h
+  tre=$(git -C "$KODE" -c core.quotePath=false ls-tree -r "$SHA" | sed -E 's/^[0-9]+ [a-z]+ ([0-9a-f]+)\t/\1 /')
+  vei=$(git -C "$KODE" rev-list --objects "$SHA" "^$GRUNN" | git -C "$KODE" cat-file --batch-check='%(objecttype) %(objectname) %(rest)' | sed -n 's/^blob //p')
+  utenom=$(privat_navn "$tre"); [ -z "$utenom" ] || stopp "private filer, NC-program, modell eller dokument utenfor testmappene: $utenom"
+  local nygren="Lag en ny gren uten den, og slett $GREN på GitHub"
+  [ "$PRSTATUS" != MERGED ] || nygren="Pull request $PR er alt flettet, så filen er offentlig. Det må avklares med Daniel"
+  utenom=$(privat_navn "$vei"); [ -z "$utenom" ] || stopp "en tidligere commit på grenen har en fil som ikke skal være offentlig: $utenom. $nygren"
+  for f in "$LOKAL"/testdata/privat/*; do
     [ "$(basename "$f")" = LES-MEG.md ] && continue
-    h=$(git -C "$KODE" hash-object --no-filters "$f")
-    ! git -C "$KODE" ls-tree -r "$SHA" | grep -q "$h" || stopp "en av de private filene er lagt i git under et annet navn"
+    # også med de linjeskiftene git lagrer tekst med (.gitattributes)
+    h="$(git -C "$KODE" hash-object --no-filters "$f")|$(tr -d '\r' < "$f" | git -C "$KODE" hash-object --stdin)"
+    ! grep -qE "^($h)" <<< "$tre" || stopp "en av de private filene er lagt i git under et annet navn"
+    ! grep -qE "^($h)" <<< "$vei" || stopp "en av de private filene ligger i en tidligere commit på grenen, under et annet navn. $nygren"
   done
 
   GAMMEL=$(git -C "$KODE" show "$MAIN:cpp/VERSJON"); NY=$(cat "$KODE/cpp/VERSJON")
@@ -96,11 +110,16 @@ i_beholder() {
     -e HOME=/cache/hjem -e CCACHE_DIR=/cache/ccache -e APPIMAGETOOL=/usr/local/bin/appimagetool -e JOBB="${JOBB:-6}" "$BILDE" "$@"
 }
 
+bare_tekst() {
+  # flettet på en annen måte enn med «Create a merge commit»: GRUNN er usikker, så testene må kjøres
+  [ "$PRSTATUS" != MERGED ] || [ "$(git -C "$KODE" rev-parse -q --verify "$MAIN^2")" = "$SHA" ] || return 1
+  local filer; filer=$(git -C "$KODE" -c core.quotePath=false diff --name-only --no-renames "$GRUNN" "$SHA")  # med navnet kode ble flyttet fra
+  [ -n "$filer" ] && ! grep -qvE '^(docs|runner)/|\.md$' <<< "$filer"
+}
+
 test_alt() {
-  if [ "$HVA" = endring ] && ! git -C "$KODE" diff --name-only "$MAIN" "$SHA" | grep -qvE '^(docs|runner)/|\.md$'; then
-    TESTER='ikke kjørt (bare tekst er endret)'; si "Bare tekst er endret: testene kjøres ikke"; return
-  fi
   if [ -f "$ARB/testet" ]; then TESTER=$(cat "$ARB/testet"); si "Testene er bestått fra før: $TESTER"; return; fi
+  if [ "$HVA" = endring ] && bare_tekst; then TESTER='ikke kjørt (bare tekst er endret)'; si "Bare tekst er endret: testene kjøres ikke"; return; fi
   lag_beholder
   si "Kjører hele testsettet (rundt 5 minutter)"
   cp "$LOKAL"/testdata/privat/* "$KODE/testdata/privat/"
@@ -140,6 +159,8 @@ sha_kontroll() {
 flett() {
   if [ "$PRSTATUS" = MERGED ]; then si "Pull request $PR er flettet fra før"
   else
+    git -C "$LOKAL" fetch -q origin main
+    [ "$(git -C "$LOKAL" rev-parse refs/remotes/origin/main)" = "$MAIN" ] || stopp "main er endret mens testene gikk. Ingenting er flettet. Grenen må oppdateres der den ble laget"
     si "Fletter pull request $PR inn i main"
     gh pr merge "$PR" -R "$REPO" --merge --match-head-commit "$SHA" > "$LOGG/flett.log" 2>&1 || stopp "pull request $PR ble ikke flettet: $(tail -1 "$LOGG/flett.log")"
   fi
@@ -212,8 +233,8 @@ vent() {
   [ -f "$STATUS" ] || { echo "STOPPET: ingen kjøring er startet"; exit 1; }
   local slutt=$((SECONDS + ${VENT:-540})) s
   while s=$(cat "$STATUS"); [ "$s" = KJØRER ] && [ $SECONDS -lt $slutt ]; do
-    if ! kill -0 "$(cat "$PID")" 2>/dev/null; then
-      sleep 1; [ "$(cat "$STATUS")" != KJØRER ] || echo "STOPPET: kjøringen ble avbrutt utenfra" > "$STATUS"
+    if ! i_gang; then
+      sleep 1; i_gang || [ "$(cat "$STATUS")" != KJØRER ] || echo "STOPPET: kjøringen ble avbrutt utenfra" > "$STATUS"
     else sleep 1; fi
   done
   cat "$FRAMDRIFT"; echo "$s"
@@ -230,9 +251,10 @@ main() {
   [ -n "$HVA" ] && [ -n "$GREN" ] && git check-ref-format "refs/heads/$GREN" || { sed -n '4,7s/^# *//p' "${BASH_SOURCE[0]}"; echo "STOPPET: feil kommando"; exit 1; }
   mkdir -p "$K"
   if [ "${4:-}" = --i-bakgrunnen ]; then arbeid; exit; fi
-  if [ -f "$STATUS" ] && [ "$(cat "$STATUS")" = KJØRER ] && kill -0 "$(cat "$PID")" 2>/dev/null; then echo "En kjøring er allerede i gang:"; vent; fi
+  if [ -f "$STATUS" ] && [ "$(cat "$STATUS")" = KJØRER ] && i_gang; then echo "En kjøring er allerede i gang:"; vent; fi
   # bruk alltid det nyeste skriptet fra main
   if [ "$HVA" != prov ] && [ -z "${OPPDATERT:-}" ]; then
+    [ "$(git -C "$LOKAL" branch --show-current)" = main ] || { echo "STOPPET: $LOKAL står ikke på main"; exit 1; }
     git -C "$LOKAL" pull -q --ff-only origin main || { echo "STOPPET: $LOKAL kunne ikke oppdateres fra main. Se feilen over"; exit 1; }
     OPPDATERT=1 exec "$SELV/gi-ut.sh" "$@"
   fi
