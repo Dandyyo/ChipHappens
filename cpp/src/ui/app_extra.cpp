@@ -96,7 +96,7 @@ void App::cutUpdate() {
   json k = {sim->gen, O.matSim, O.showComp, toolsRev, O.solidFine};
   if (d->stock) { auto& s = *d->stock; k.push_back({s.on, s.cyl, s.d, s.id, s.l, s.z, s.x0, s.x1, s.y0, s.y1, s.z0, s.z1, s.sub, s.subL, s.subC, s.subMir});
     for (auto& c : s.ch) k.push_back(c.on ? chuckJson(c) : json(0)); }  // alle feltene, så ingen kan glemmes
-  std::string key = k.dump();
+  std::string key = dumpSafe(k);
   if (key == cutKey) return;
   cutKey = key;
   solidErr.clear();

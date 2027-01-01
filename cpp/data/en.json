@@ -2546,5 +2546,7 @@
 "Banefresing stopp": "Orbit machining stop",
 "Før G149.": "Before G149.",
 "G140 mangler ] etter teksten": "G140 is missing ] after the text",
-"Standardsnuttene er på plass. Egne snutter er beholdt.": "The default snippets are in place. Your own snippets are kept."
+"Standardsnuttene er på plass. Egne snutter er beholdt.": "The default snippets are in place. Your own snippets are kept.",
+"Dreid flate rundt spindelen": "Turned surface around the spindle",
+"Flaten er en kjegle. Diameteren kan bare måles når den går rundt spindelen.": "The surface is a cone. Its diameter can only be measured when it goes around the spindle."
 }

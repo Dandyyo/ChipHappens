@@ -43,8 +43,13 @@ int main() {
   { ToolDef d = D("DCKNR 12 4B"); ok("DCKNR", d.shape == 'C' && d.ang == 100 && d.kr == 75 && d.face); near("DCKNR 3/4 tomme skaft", d.hd, 19.05, 1e-9); }
   { ToolDef d = D("DCKNR-124B"); near("uten mellomrom", d.hd, 19.05, 1e-9); }
   { ToolDef d = D("DCRNR 2525M12 CNMG 120408"); ok("med plate", d.ang == 100 && d.kr == 75 && d.R == 0.8 && d.ic == 12.7 && d.hd == 25 && d.name == "CNMG 120408"); }
-  for (const char* t : {"A25R-PCKNR 12", "S25R PCKNR 12"}) { ToolDef d = D(t); ok(std::string("borestang ") + t, d.ang == 100 && d.kr == 75 && !d.face && d.hd == 25); }
+  for (const char* t : {"A25R-PCKNR 12", "S25R PCKNR 12"}) { ToolDef d = D(t); ok(std::string("borestang ") + t, d.ang == 100 && d.kr == 75 && !d.face && d.hd == 25 && d.R == 0.8 && !d.known); }
   { ToolDef d = D("PCLNR 2525M12"); ok("PCLNR som før", d.ang == 80 && d.kr == 95 && !d.face && d.hd == 25); d = D("DSKNR 2525M12"); ok("DSKNR", d.ang == 90 && d.kr == 75 && d.face); d = D("PCBNR 2525M12"); ok("PCBNR", d.ang == 100 && d.kr == 75 && !d.face); d = D("CNMG 120408"); ok("bare plate", d.ang == 80 && d.kr == 0); }
+  // stilene i ISO 5608, tabell 3. «End cutting» (C, F, K, U, W) planer på rett skaft og dreier langs på borestang. P: 117,5°. Form F og G (90°) regnes som 91°, så de går klar av en skulder på 90°
+  { struct H { const char* t; double ang, kr; bool face; double dir; };  // dir: midtlinjen fra Z når kappen er 180 - κ (90 - det ved planing)
+    for (const H& h : std::initializer_list<H>{{"SVPBR 2525M16", 35, 117.5, false, 45}, {"DCMNN 2525M12", 80, 50, false, 90}, {"PTFNR 2525M16", 60, 91, true, 31}, {"STFCR 1616H11", 60, 91, true, 31}, {"A16R-STFCR 11", 60, 91, false, 59}, {"S20S-STUCR 11", 60, 93, false, 57}, {"PTGNR 2525M16", 60, 91, false, 59}, {"SCLCR 1212F09", 80, 95, false, 45}}) {
+      const ToolDef d = D(h.t); ok(std::string(h.t) + " form", d.ang == h.ang && d.kr == h.kr && d.face == h.face, std::to_string(d.ang) + " " + std::to_string(d.kr) + " " + std::to_string(d.face));
+      const double l = 180 - d.kr - d.ang / 2; near(std::string(h.t) + " midtlinje", d.face ? 90 - l : l, h.dir, 1e-9); } }
   // vinklene mot holderaksen
   auto H = [](const char* c) { for (auto& h : turnHolders()) if (std::string(h.code).find(c) != std::string::npos) return h; std::printf("mangler %s\n", c); bad++; return turnHolders()[0]; };
   near("PCLNR 45", holderAngle(H("PCLNR")), 45, 1e-9); near("DCRNR 35", holderAngle(H("DCRNR")), 35, 1e-9); near("DCKNR 55", holderAngle(H("DCKNR")), 55, 1e-9); near("PCKNR innvendig 55", holderAngle(H("A..-PCKNR")), 55, 1e-9); near("SVVBN nøytral", holderAngle(H("SVVBN")), 0, 1e-9);
@@ -86,6 +91,8 @@ int main() {
   near("75° mot 90° skulder meldes", go(A + "G0 X110. Z2.\nX90.\nG1 Z-40. F0.2\nX99.\nX104. Z-42.\nG0 Z2.\nM30\n%", use("DCRNR", false))->run.shapes[0].gouge, 4.5, 0.1);
   // Fanuc uten B-akse, holderkoden rett fra kommentaren
   { auto r = go("%\nO1\nG21 G40 G97 G99 S500 M3\nT0101 (DCKNR 2525M12)\n" + FACE, {}, 0, "fl"); near("Fanuc DCKNR", deg(r->run.shapes[0].dir), 35, 1e-6); }
+  // SVPBR: kantene står 62,5° (foran) og 27,5° (bak) fra Z. Den går klar av en skulder på 90° og 18° nedover, men ikke 45° nedover. Med 62,5° som vinkel sto platen speilvendt
+  for (double dz : {15., 5.}) { auto r = go("%\nO1\nG21 G40 G97 G99 S500 M3\nT0101 (SVPBR 2525M16)\nG0 X70. Z-10.\nG1 X60. F0.2\nX50. Z-" + nc::fmt(10 + dz) + ".\nZ-40.\nX70.\nG0 Z5.\nM30\n%", {}, 0, "fl"); near("SVPBR midtlinje", deg(r->run.shapes[0].dir), 45, 1e-6); if (dz > 10) near("SVPBR 18° nedover og skulder", r->run.shapes[0].gouge, 0, 1e-6); else ok("SVPBR 45° nedover meldes", r->run.shapes[0].gouge > 1, std::to_string(r->run.shapes[0].gouge)); }
   // samme flate med G41: banen er konturen, og X måles til nesen på begge punktene
   { const std::string G = "G0 X110. Z2.\nG42 X90.\nG1 Z-40. F0.2\nG40 G0 X110.\nZ2.\nM30\n%"; double z = -20; for (int ref : {0, (int)ToolDef::CROSS}) near("G42 radius", rad(*go(A + G, use("DCRNR", false, ref)), z), 45, 0.02); }
   // κ over 90°: nesen er ytterst begge veier, så krysningspunktet er tuppen

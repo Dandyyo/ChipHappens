@@ -77,7 +77,7 @@ double FixGeo::turned(const std::vector<P2>& poly) const {
   return d;
 }
 
-FixGeo placeChuck(const Chuck& c, const nc::Machine& m, const Solid& cur, int sp, double shift) {
+FixGeo placeChuck(const Chuck& c, const nc::Machine& m, const Solid& cur, int sp, double shift, const std::function<bool(int)>& inner) {
   FixGeo g;
   if (!c.on) return g;
   g.on = true; g.dir = sp == 2 ? 1 : -1; g.seg = c.jaw == Chuck::SEG; g.gap = c.gap;
@@ -95,8 +95,9 @@ FixGeo placeChuck(const Chuck& c, const nc::Machine& m, const Solid& cur, int sp
   else {  // så langt inn som oppgitt, men fri av det programmet dreier utvendig
     g.zf = end - g.dir * g.grip;
     double deep = -1e30;
-    for (auto& s : m.steps) {
-      if (s.t == 0 || s.ref || s.mill || (s.sp == 2 ? 2 : 1) != sp) continue;
+    for (size_t i = 0; i < m.steps.size(); i++) {
+      const nc::Step& s = m.steps[i];
+      if (s.t == 0 || s.ref || s.mill || (s.sp == 2 ? 2 : 1) != sp || (inner && inner((int)i))) continue;
       for (int k = s.a; k <= s.b; k++) if (std::hypot(m.pts[(size_t)k * 3], m.pts[(size_t)k * 3 + 1]) > 0.35 * cur.rmax) deep = std::max(deep, (m.pts[(size_t)k * 3 + 2] + shift) * g.dir);
     }
     if (deep > -1e29 && g.zf * g.dir < deep + 5 && deep + 5 < end * g.dir - 1) g.zf = (deep + 5) * g.dir;

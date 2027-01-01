@@ -68,7 +68,9 @@ void App::loadWindow() {
   if (ImGui::Checkbox(tr("Varsle i Kontroll"), &O.ckLoad)) ch = true;
   if (ch) { loadPeaksUpdate(); saveSettings(); }
   // stegene som vises, i tid
-  auto mine = [&](int i) { const int k = S[(size_t)i].ti; return loadTool.empty() || (k >= 0 && k < (int)tnames.size() && toolKey(tnames[(size_t)k], ttexts[(size_t)k]) == loadTool); };
+  std::vector<uint8_t> shown(tnames.size());  // per verktøy, så nøkkelen ikke lages på nytt for hvert steg
+  for (size_t k = 0; k < shown.size(); k++) shown[k] = toolKey(tnames[k], ttexts[k]) == loadTool;
+  auto mine = [&](int i) { const int k = S[(size_t)i].ti; return loadTool.empty() || (k >= 0 && k < (int)shown.size() && shown[(size_t)k]); };
   double T = 0, mx = 0;
   for (int i = 0; i < (int)S.size(); i++) if (mine(i)) { T += S[(size_t)i].dt; if (cutL[(size_t)i].in) mx = std::max(mx, (double)loadVal(cutL[(size_t)i], O.loadVal)); }
   const float H = std::max(120.f * scale, ImGui::GetContentRegionAvail().y * 0.45f), W = ImGui::GetContentRegionAvail().x, lx = 54 * scale;
