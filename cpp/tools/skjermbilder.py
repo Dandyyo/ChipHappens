@@ -93,7 +93,7 @@ SKRIPT = {  # navn: (mappe, skript). @ er filen
     'avvik': ('b', integ + f"stl {T}/a.stl\nro\nopen {F['dypt']}\nro\nguess\nmatsim 1\nro\nview 3D\nmodel {T}/a.stl\nro\nfit\nro\nscol 2\ndevwait\nro\nshot @"),
     'feilsoker': ('b', f"open {F['makro']}\nro\nview 3D\ndbg\nwatch #100\nwatch #100*10\nwatch #3\n" + 'pos 24\nwait 6\nshot @'),
     'sammenlign': ('b', f"pick {os.path.basename(F['eksempel-integrex'])}\nro\nribbon cmp\ncmp 1\npane 1\npick {os.path.basename(F['eksempel-integrex-rev-b'])}\npane 0\nro\nshot @"),
-    'plottband': ('w', integ + 'view 3D\nribbon plot\npos 49\nzoom 1.4\nro\nshot @'),
+    'plottband': ('w', integ + 'view 3D\nribbon plot\npos 50\nzoom 1.4\nro\nshot @'),
     'emne': ('w', integ + 'dlg stock\nwait 6\nwinshot @'),
     'etterverktoy': ('w', integ + 'view 3D\nscol 1\nro\ncropshot 834 135 666 735 @'),
     'verktoy': ('w', integ + 'toolwin\nro\nwinshot @'),
