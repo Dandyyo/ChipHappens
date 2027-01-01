@@ -38,17 +38,23 @@ ChipHappens 2.14.0 er en gjennomgang av hele programmet: rundt 300 feil er rette
 ### Bane og tid
 
 - **Nytt i simuleringen:** linjer gitt med vinkel (A og ,A), figurrotasjon (M98 med I, J og L), speiling med M91/M92, IF med ELSE uten THEN, underprogram med navn (`M98 <DEL>`), G10 uten P, stigning med E, G93, og G16 og G91 i G12.1. Speiling sammen med G68 dreier riktig vei.
-- **Gjenging og gjengetapping** får riktig tid også når matingen er per minutt.
+- **Kommentar eller tom linje** mellom G71 og konturen gjorde at konturen ble kjørt en gang til. Det er rettet.
+- **Gjenging og gjengetapping** får riktig tid også når matingen er per minutt. R uten desimalpunkt i den første G76-blokken er tusendeler, så R50 er 0,05 mm.
+- **QuickTurn:** Q uten desimalpunkt i G74, G75 og G76 er tusendeler.
+- **Mating på C-aksen alene** regnes i grader per minutt.
 - **G70 og G270** bruker mating, turtall og G41/G42 fra konturen.
-- **Integrex:** G53 går i ilgang også etter G1. R i G283–G289 gir riktig R-punkt, og syklusene følger G91. G87 (bakboring) går tilbake til startpunktet i G99. G112 leses som koder til den andre kanalen.
+- **Integrex:** G53 går i ilgang også etter G1. R i G283–G289 gir riktig R-punkt. G274–G276 og G283–G289 følger G91. G87 (bakboring) går tilbake til startpunktet i G99. G112 leses som koder til den andre kanalen.
 - **Varsel i stedet for feil bane:** hullmønster og G130 tegnes ikke, og spiral og spline tegnes som rette linjer. Programmet sier fra om det.
 - **Fanuc dreiebenk:** #5002, #5042 og #5222 er Z.
 - **Makro-feilsøkeren og variabellisten** viser stilling, modalkoder og nullpunkter (#5001, #4001, #5221 …).
-- **Falske advarsler** om spindel som står, H1 til T1.01, måleprober og bueblokker med både R og I/J/K er borte.
+- **Falske advarsler** om spindel som står, H1 til T1.01, H5 til T1005 på NTX, måleprober, retningen i G68 og bueblokker med både R og I/J/K er borte.
 
 ### Solid emne
 
+- **Avspillingen:** emnet, verktøyet, tallene og tiden hører nå til linjen som er merket. Før lå de én blokk foran.
 - **Dreieplaten** snus ikke lenger feil vei etter en liten retrett på skrå, som i G71. Borestål som går rett ut av hullet, tar ikke lenger av godset. Dreiestål uten holder i kommentaren lager rette vegger.
+- **Planing litt forbi senter** etterlater ikke lenger en tapp midt på flaten.
+- **Bor med usikkert mål** i kommentaren gir ikke lenger treff på vei ut av hullet.
 - **G41/G42** blir riktig når Z går ned rett etter innkjøringen eller midt i et hjørne, i innerhjørner mellom linje og bue, og sammen med G7.1.
 - **Avstikking:** delen blir stående når den stikkes av fra en lang stang, og stangen bak den er borte når andre spindel tar over. Forslaget til emne tar også hensyn til avstikkingen.
 - **Gjengetapper** lager gjenge i hullet også på dreiebenk.
