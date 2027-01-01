@@ -1,0 +1,105 @@
+; Oppsettark, verktøyliste, bilde av plottet, rapport, tidslinje, grenser og filer på maskinene
+open tests/gui/vinduer.nc
+ro
+; kommentar med semikolon og anførselstegn, og Min Z fra alle rundene i løkken
+csv @UT@/verktoy.csv
+filehas @UT@/verktoy.csv T0101;"FRES D10; L50 <HM> & ""X""";500;0.25;-25;
+filehas @UT@/verktoy.csv T0202;BOR D8;500;0.25;0;
+; bildet skal vise bare plottet, også når en dialog eller et verktøyvindu ligger over
+dlg settings
+wait 5
+close
+png @UT@/plott.png
+wait 3
+msgis Bildet er lagret
+dlg settings
+wait 5
+png @UT@/plott-dialog.png
+wait 3
+close
+samefile @UT@/plott.png @UT@/plott-dialog.png
+png @UT@/finnes-ikke/plott.png
+wait 3
+msgis kunne ikke lagres
+sheet @UT@/ark.html
+wait 3
+filehas @UT@/ark.html data:image/png
+filehas @UT@/ark.html <td class=n>-25</td>
+; uten plott skal arket ikke få et gammelt bilde
+plot 0
+wait 3
+png @UT@/skjult.png
+msgis Plottet er skjult
+sheet @UT@/ark2.html
+wait 3
+msgis uten bilde
+filehas @UT@/ark2.html T0202
+filenot @UT@/ark2.html data:image
+plot 1
+; grensene for to maskiner i samme omgang
+dlg lim
+tap 760 448
+chars -11
+tap 760 282
+tap 560 312
+tap 760 448
+chars -22
+winshot @UT@/grenser.png
+wtap 92 -22
+filehas @UT@/cfg/chiphappens/settings.json "x0": "-11"
+filehas @UT@/cfg/chiphappens/settings.json "x0": "-22"
+; de nyeste filene i en stor mappe
+mkfiles 6000 @UT@/mappe
+dest Maskin @UT@/mappe
+tab mach
+wait 90
+shot @UT@/mappe.png
+tap 60 262
+ro
+nameis nyest.nc
+tab nav
+; å dra i tidslinjen er ikke et klikk
+open @EKS@/eksempel-ntx.nc
+ro
+split 1
+ro
+dlg timeline
+move 700 440
+wheel 3
+down
+move 640 440
+move 600 440
+up
+wait 3
+dlgis timeline
+tap 700 440
+wait 3
+dlgis
+nameis eksempel-integrex.eia
+split 0
+; rapporten åpnet mens emnet regnes ut, skal få treffene når det er ferdig: den øverste er på linje 58
+open @EKS@/eksempel-integrex.eia
+ro
+matsim 1
+stock 140 120 2
+dlg report
+wait 2
+ro
+winshot @UT@/rapport.png
+wtap 60 158
+close
+type (A)
+line 58 (A)Z-10.
+undo
+; Ctrl-klikk i en skyver tar ikke verdier utenfor grensene
+dlg settings
+wtap 112 47
+ctrl 1
+wtap 270 201
+ctrl 0
+chars 9
+key enter
+winshot @UT@/skyver.png
+wtap 92 -22
+filenot @UT@/cfg/chiphappens/settings.json "ui": 9
+quit

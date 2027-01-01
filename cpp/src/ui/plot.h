@@ -82,7 +82,7 @@ class Plot {
   void refresh() { for (auto& v : vs) v.dirty = true; colorsDirty = true; }
   void setPos(int p) { if (p != pos) { pos = p; for (auto& v : vs) v.dirty = true; } }
   void setFilter(int fm, double fv, int a = 0, int b = 0);
-  bool savePng(const std::string& path);  // bilde av første visning
+  void savePng(const std::string& path, std::function<void(bool)> done);  // bilde av plottet, tatt når vinduet er tegnet. done får svaret
 
  private:
   unsigned prog = 0, vao = 0, vbo = 0;

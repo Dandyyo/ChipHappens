@@ -30,7 +30,8 @@ struct Document {
   bool autoCtl = true;
   std::optional<Stock> stock;
   std::optional<ModelRef> model;  // CAD-modell å sammenligne med
-  int prog = -1;
+  int prog = -1;      // linjen der programmet som simuleres, starter. -1: det første i filen
+  std::string progO;  // O-nummeret til det, så det finnes igjen når linjene over endres
   int64_t mtime = -1;
   std::string vk() const { return nc::isMT(ctl) ? "m" : "d"; }
 };
@@ -46,6 +47,9 @@ struct SimResult {
   std::string error;
   double ms = 0;
 };
+
+struct ToolSum { double t = 0, zmin = 1e300; };
+std::map<int, ToolSum> toolSums(const nc::Machine& m, int doc);  // per verktøylinje: tiden og laveste Z for alle gangene den er kjørt
 
 struct Pane { EditorView ed; Document* d = nullptr; };
 
@@ -100,7 +104,7 @@ struct App {
   json dlgState;
   std::vector<Document*> closeQueue;  // dokumenter som skal lukkes etter spørsmål
   bool closingApp = false;
-  void stopClose(); void nextClose();
+  void stopClose(); void nextClose(); void requestQuit();
   std::string startMsg;  // vises når programmet har startet
 
   void init(const std::vector<std::string>& args);
@@ -116,7 +120,7 @@ struct App {
   void removeDoc(Document* d);
   void openFiles(const std::vector<std::string>& paths);
   void openDialog();
-  bool save(Document* d, bool as = false);
+  bool save(Document* d, bool as = false); void saveAll();
   void newDoc();
   void setCtl(Document* d, const std::string& c);
   nc::Doc engineDoc(const Document& d) const;
@@ -126,6 +130,8 @@ struct App {
   void refresh(bool force = false);
   void pollSim();
   void ready();
+  bool fresh() { return sim && cur() && sim->docId == cur()->id; }  // simuleringen er av programmet som vises, ikke av det forrige
+  void findStart(Document& d);
   nc::Opt simOpt(const Document& d) const;
   std::optional<nc::Limits> limOpt(const std::string& ctl) const;
   void plotExtra();
@@ -175,7 +181,8 @@ struct App {
   void reportDlg(); void assistDlg(); void sheetDlg(); void timelineDlg(); void destDlg();
   void fetchFrom(int dest);
   bool writeSheet(const std::string& path, const std::string& png);
-  std::string sheetPath, sheetPng; int sheetStage = 0;
+  void writeTools(const std::string& path); void saveSheet(const std::string& path); void savePlot(const std::string& path);
+  ImVec2 plotMin, plotMax; int plotFrame = -1;  // plottet med tegnforklaring, og bildet det sist ble tegnet i
   void openExternal(const std::string& path);
   // dreiemodell, kompensering og verktøyradius
   std::vector<ToolInfo> tinfo; std::string cutKey; std::set<int> matHits; double matMs = 0;

@@ -70,6 +70,7 @@ void App::saveSession() {
     // uendrede filer på disk lastes på nytt; bare endrede og nye lagres med tekst
     if (d->path.empty() || d->text.dirty()) x["text"] = d->text.text("\n");
     if (d->text.dirty()) x["mtime"] = d->mtime;
+    if (d->prog >= 0) { x["prog"] = d->prog; x["progO"] = d->progO; }
     if (d->stock) x["stock"] = stockJson(*d->stock);
     if (d->model) x["model"] = modelJson(*d->model);
     ds.push_back(x);
@@ -104,6 +105,7 @@ void App::loadSession() {
       if (!fromDisk && !path.empty() && x.contains("mtime") && x["mtime"].is_number_integer()) d->mtime = x["mtime"].get<int64_t>();
       if (x.contains("bps") && x["bps"].is_array()) for (auto& b : x["bps"]) if (b.is_number_integer()) d->text.stops.insert(b.get<int>());
       if (x.contains("marks") && x["marks"].is_array()) for (auto& b : x["marks"]) if (b.is_number_integer() && b.get<int>() >= 0 && b.get<int>() < (int)d->text.lines.size()) d->text.marks.insert(b.get<int>());
+      if (x.contains("prog") && x["prog"].is_number_integer()) { d->prog = x["prog"].get<int>(); d->progO = x.value("progO", ""); }
       if (x.contains("stock") && x["stock"].is_object()) d->stock = stockFrom(x["stock"]);
       if (x.contains("model") && x["model"].is_object()) { ModelRef r = modelFrom(x["model"]); if (!r.path.empty()) d->model = r; }
     } catch (...) { continue; }  // ødelagt oppføring i øktfilen
@@ -182,6 +184,14 @@ void App::removeDoc(Document* d) {
 void App::closeDoc(Document* d, bool force) {
   if (!force && d->text.dirty()) { closingApp = false; closeQueue = {d}; openDlg("save"); return; }
   removeDoc(d);
+}
+// Avslutt fra menyen eller krysset i vinduet. Ulagrede filer: spør først (nye filer ligger i økten)
+void App::requestQuit() {
+  std::vector<Document*> dirty;
+  for (auto& d : docs) if (d->text.dirty() && !d->path.empty()) dirty.push_back(d.get());
+  if (dirty.empty()) { quit = true; return; }
+  closingApp = true; closeQueue = dirty;
+  openDlg("save");
 }
 void App::stopClose() { closeQueue.clear(); closingApp = false; }
 // Fortsett lukkingen etter at en konflikt med filen på disken er løst
@@ -317,6 +327,7 @@ nc::Opt App::simOpt(const Document& d) const {
 void App::refresh(bool force) {
   Document* d = cur();
   if (!d) return;
+  findStart(*d);
   nc::Opt o = simOpt(*d);
   json k = {o.calc, o.skip, o.home, o.links, o.tail, o.tcpT, o.prog, O.start, d->ctl, timeJson(o.tm), o.arcTol, o.spinCheck, o.ck.css, o.ck.comp, o.ck.smax[0], o.ck.smax[1], o.ck.smax[2]};
   if (o.lim) { auto& l = *o.lim; k.push_back({l.x0, l.x1, l.y0, l.y1, l.m, l.x, l.y, l.z, l.z0, l.z1, l.b, l.b0, l.b1, l.c, l.c0, l.c1}); }

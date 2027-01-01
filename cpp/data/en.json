@@ -2509,5 +2509,22 @@
 "M-koder": "M codes",
 "Roterende verktøy": "Rotating tools",
 "»": "”",
-"«": "“"
+"«": "“",
+"ikke på linjen": "not on the line",
+"Ingenting er endret": "Nothing has changed",
+"%s på linjen betyr noe annet på denne maskinen enn i veiviseren. Endre den i NC-assistenten (F2).": "%s on this line means something else on this machine than in the wizard. Edit it in the NC assistant (F2).",
+"Denne syklusen gjelder Mazak Integrex. Koden betyr noe annet på maskinen programmet er laget for.": "This cycle is for Mazak Integrex. The code means something else on the machine the program is made for.",
+"Startprogrammet ": "The start program ",
+" finnes ikke lenger. Det første programmet simuleres.": " no longer exists. The first program is simulated.",
+"Startprogrammet er nå ": "The start program is now ",
+"Lagret 1 program.": "Saved 1 program.",
+" programmer.": " programs.",
+"Ingen programmer har ulagrede endringer.": "No programs have unsaved changes.",
+"Ikke lagret: ": "Not saved: ",
+"Har ikke fått filnavn ennå (bruk Lagre som): ": "No file name yet (use Save as): ",
+"Oppsettarket ble ikke lagret: simuleringen er ikke ferdig ennå.": "The setup sheet was not saved: the simulation is not finished yet.",
+", uten bilde av plottet. Slå på Plott under Vis for å få det med.": ", without a picture of the plot. Turn on Plot under View to include it.",
+"Plottet er skjult. Slå det på under Vis først.": "The plot is hidden. Turn it on under View first.",
+"De %d nyeste av %d filer vises. Bruk filteret for å finne resten.": "Showing the %d newest of %d files. Use the filter to find the rest.",
+"Mappen har flere enn %d filer, og bare så mange er lest.": "The folder has more than %d files, and only that many have been read."
 }

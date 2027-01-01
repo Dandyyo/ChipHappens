@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <thread>
 #include <cstring>
+#include <filesystem>
 #include <cstdlib>
 
 #include "../../gen/embedded.h"
@@ -94,8 +95,6 @@ void App::frameUI() {
   ImGuiIO& io = ImGui::GetIO();
   frame++;
   pollSim();
-  if (sheetStage == 1) sheetStage = 2;
-  else if (sheetStage == 2) { sheetStage = 0; if (sim && writeSheet(sheetPath, sheetPng)) { if (testScript.empty()) openExternal(sheetPath); msg(tr("Oppsettarket er lagret: ") + files::baseName(sheetPath)); } }
   if (!gDropped.empty()) { auto d = gDropped; gDropped.clear(); openFiles(d); }
   // avspilling
   if (playing && sim) {
@@ -213,8 +212,14 @@ bool App::idle() {
 }
 
 /* ---------- Testmodus: skriptede steg med skjermbilder ---------- */
-static std::vector<std::pair<std::string, ImVec4>> gPending;  // skjermbilder som skal tas etter tegning
+struct Shot { std::string path; ImVec4 r; std::function<void(bool)> done = nullptr; };  // done: bilde av bare plottet, til brukeren
+static std::vector<Shot> gPending;  // skjermbilder som skal tas etter tegning
 static ImGuiKey pendingUp = ImGuiKey_None;
+static const ImGuiWindow* topWin() {
+  const ImGuiWindow* t = nullptr;
+  for (const ImGuiWindow* w : ImGui::GetCurrentContext()->Windows) if (w->WasActive && !w->Hidden && w->RootWindow == w && !(w->Flags & (ImGuiWindowFlags_Tooltip | ImGuiWindowFlags_NoTitleBar))) t = w;
+  return t;
+}
 void App::runTest() {
   // skript: én handling per linje, utført med noen bilders mellomrom
   static std::vector<std::string> steps;
@@ -240,8 +245,7 @@ void App::runTest() {
     // cropshot x y b h fil: et utsnitt av vinduet. winshot fil: bare dialogen eller verktøyvinduet som ligger øverst
     else if (cmd == "cropshot") { float x = 0, y = 0, w = 0, h = 0; char f[512] = ""; if (std::sscanf(arg.c_str(), "%f %f %f %f %511s", &x, &y, &w, &h, f) == 5) gPending.push_back({f, ImVec4(x, y, x + w, y + h)}); wait = 1; return; }
     else if (cmd == "winshot") {
-      const ImGuiWindow* t = nullptr;
-      for (const ImGuiWindow* w : ImGui::GetCurrentContext()->Windows) if (w->WasActive && !w->Hidden && w->RootWindow == w && !(w->Flags & (ImGuiWindowFlags_Tooltip | ImGuiWindowFlags_NoTitleBar))) t = w;
+      const ImGuiWindow* t = topWin();
       if (t) gPending.push_back({arg, ImVec4(t->Pos.x, t->Pos.y, t->Pos.x + t->Size.x, t->Pos.y + t->Size.y)}); else std::fprintf(stderr, "AVVIK ingen vindu\n");
       wait = 1; return;
     }
@@ -316,13 +320,39 @@ void App::runTest() {
     }
     else if (cmd == "msgis") std::fprintf(stderr, "%s melding: %s\n", msgText.find(arg) != std::string::npos ? "OK" : "AVVIK", msgText.c_str());
     else if (cmd == "rmfile") std::remove(arg.c_str());
-    else if (cmd == "key") { ed().focused = true; ImGuiKey k = arg == "enter" ? ImGuiKey_Enter : arg == "bs" ? ImGuiKey_Backspace : arg == "del" ? ImGuiKey_Delete : arg == "home" ? ImGuiKey_Home : arg == "end" ? ImGuiKey_End : ImGuiKey_None; ImGui::GetIO().AddKeyEvent(k, true); pendingUp = k; }
+    else if (cmd == "mkfiles") {  // N MAPPE: N små programmer, der bare det siste er nytt
+      int n = 0, k = 0; std::sscanf(arg.c_str(), "%d %n", &n, &k);
+      const auto dir = std::filesystem::u8path(arg.substr((size_t)k)); std::filesystem::create_directories(dir);
+      for (int i = 0; i < n; i++) { const auto f = dir / (i + 1 < n ? "p" + std::to_string(i) + ".nc" : std::string("nyest.nc")); files::writeAtomic(f.u8string(), "%\n%\n"); if (i + 1 < n) std::filesystem::last_write_time(f, std::filesystem::file_time_type::clock::now() - std::chrono::hours(48)); }
+    }
+    // ekte mus: move X Y, down og up [knapp], wheel N, tap X Y [knapp] (flytt, trykk og slipp), wtap X Y: i dialogen eller
+    // verktøyvinduet som ligger øverst, negative tall fra høyre og nedre kant. chars TEKST: tegn til feltet som har fokus
+    else if (cmd == "move") { float x = 0, y = 0; std::sscanf(arg.c_str(), "%f %f", &x, &y); ImGui::GetIO().AddMousePosEvent(x, y); wait = 2; return; }
+    else if (cmd == "down" || cmd == "up") { ImGui::GetIO().AddMouseButtonEvent(std::atoi(arg.c_str()), cmd == "down"); wait = 2; return; }
+    else if (cmd == "tap") { int x = 0, y = 0, b = 0; std::sscanf(arg.c_str(), "%d %d %d", &x, &y, &b); const std::string k = " " + std::to_string(b); steps.insert(steps.begin() + si, {"move " + std::to_string(x) + " " + std::to_string(y), "down" + k, "up" + k}); continue; }
+    else if (cmd == "wtap") { int x = 0, y = 0; std::sscanf(arg.c_str(), "%d %d", &x, &y); if (const ImGuiWindow* t = topWin()) steps.insert(steps.begin() + si, "tap " + std::to_string((int)t->Pos.x + x + (x < 0 ? (int)t->Size.x : 0)) + " " + std::to_string((int)t->Pos.y + y + (y < 0 ? (int)t->Size.y : 0))); else std::fprintf(stderr, "AVVIK ingen vindu\n"); continue; }
+    else if (cmd == "ctrl") { ImGui::GetIO().AddKeyEvent(ImGuiMod_Ctrl, arg == "1"); wait = 2; return; }
+    else if (cmd == "wheel") { ImGui::GetIO().AddMouseWheelEvent(0, (float)std::atof(arg.c_str())); wait = 2; return; }
+    else if (cmd == "chars") { ImGui::GetIO().AddInputCharactersUTF8(arg.c_str()); wait = 2; return; }
+    // timeis MIN: tiden for programmet som vises. nameis NAVN. filehas FIL TEKST, filenot FIL TEKST. samefile FIL FIL
+    else if (cmd == "timeis") { const double t = sim && sim->docId == cur()->id ? sim->m->time : -1; std::fprintf(stderr, "%s tiden for %s er %.4f\n", std::fabs(t - std::atof(arg.c_str())) < 1e-4 ? "OK" : "AVVIK", cur()->name.c_str(), t); }
+    else if (cmd == "nameis") std::fprintf(stderr, "%s programmet er %s\n", cur()->name == arg ? "OK" : "AVVIK", cur()->name.c_str());
+    else if (cmd == "dlgis") std::fprintf(stderr, "%s dialogen er «%s»\n", dlg == arg ? "OK" : "AVVIK", dlg.c_str());
+    else if (cmd == "filehas" || cmd == "filenot" || cmd == "samefile") {
+      const auto k = arg.find(' '); std::string a, b; const std::string f = arg.substr(0, k), q = k == std::string::npos ? "" : arg.substr(k + 1);
+      bool ok = files::read(f, a);
+      if (cmd == "samefile") ok = ok && files::read(q, b) && a == b; else ok = ok && (a.find(q) != std::string::npos) == (cmd == "filehas");
+      std::fprintf(stderr, "%s %s\n", ok ? "OK" : "AVVIK", s.c_str());
+    }
+    else if (cmd == "key") { ed().focused = true; ImGuiKey k = arg == "enter" ? ImGuiKey_Enter : arg == "bs" ? ImGuiKey_Backspace : arg == "del" ? ImGuiKey_Delete : arg == "home" ? ImGuiKey_Home : arg == "end" ? ImGuiKey_End : arg == "down" ? ImGuiKey_DownArrow : arg == "up" ? ImGuiKey_UpArrow : ImGuiKey_None; ImGui::GetIO().AddKeyEvent(k, true); pendingUp = k; }
     else if (cmd == "ribbon") { O.ribbon = arg; O.ribbonMin = false; }
     else if (cmd == "dest") { auto k = arg.find(' '); Dest d; d.name = arg.substr(0, k); d.dir = arg.substr(k + 1); d.nameMode = 1; d.ext = ".EIA"; O.dests.push_back(d); }
     else if (cmd == "sel") { int a = 0, b = 0; std::sscanf(arg.c_str(), "%d %d", &a, &b); ed().selectRange({a - 1, 0}, {b, 0}); }
     else if (cmd == "selsim") { selSim = true; applySel(); }
     else if (cmd == "col") { O.col = std::atoi(arg.c_str()); plot.col = O.col; plot.refresh(); }
-    else if (cmd == "sheet") { sheetPath = arg; sheetPng = cfgDir + "/oppsett-plott.png"; plot.savePng(sheetPng); sheetStage = 1; }
+    else if (cmd == "sheet") saveSheet(arg);
+    else if (cmd == "png") savePlot(arg);
+    else if (cmd == "csv") writeTools(arg);
     else if (cmd == "dbg") { dbgOn = true; }
     else if (cmd == "dbgstep") { dbgStep(std::atoi(arg.c_str())); std::fprintf(stderr, "dbg: tpos %d linje %d: %s\n", tpos, tpos > 0 && sim ? sim->m->tl[tpos - 1] + 1 : 0, dbgMsg.c_str()); }
     else if (cmd == "watch") { O.watches.push_back(arg); }
@@ -402,8 +432,17 @@ void App::runTest() {
   quit = true;
 }
 
-static void takeShots(int fbw, int fbh) {
-  for (auto& [path, r] : gPending) {
+// user: bildene brukeren har bedt om (av plottet), ellers testskriptets
+static void takeShots(int fbw, int fbh, bool user) {
+  std::vector<Shot> L, rest;
+  for (auto& q : gPending) (user == (q.done != nullptr) ? L : rest).push_back(q);
+  gPending = rest;
+  for (auto& [path, r, done] : L) {
+    if (done) {
+      const ImVec2 a = gApp->plotMin, b = gApp->plotMax;
+      if (gApp->plotFrame != gApp->frame || b.x - a.x < 2 || b.y - a.y < 2) { done(false); continue; }  // plottet er ikke tegnet
+      r = ImVec4(a.x, a.y, b.x, b.y);
+    }
     std::vector<unsigned char> px((size_t)fbw * fbh * 4);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glReadPixels(0, 0, fbw, fbh, GL_RGBA, GL_UNSIGNED_BYTE, px.data());
@@ -415,15 +454,22 @@ static void takeShots(int fbw, int fbh) {
     std::vector<unsigned char> out((size_t)w * h * 4);
     for (int y = 0; y < h; y++) std::memcpy(&out[(size_t)y * w * 4], &px[((size_t)(fbh - 1 - (y0 + y)) * fbw + x0) * 4], (size_t)w * 4);
     for (size_t i = 3; i < out.size(); i += 4) out[i] = 255;
-    bool ok = writePng(path, w, h, out.data());
-    std::fprintf(stderr, "skjermbilde %s %s\n", path.c_str(), ok ? "ok" : "feilet");
+    bool ok = w > 0 && h > 0 && writePng(path, w, h, out.data());
+    if (done) done(ok);
+    else std::fprintf(stderr, "skjermbilde %s %s\n", path.c_str(), ok ? "ok" : "feilet");
   }
-  gPending.clear();
 }
 
-bool Plot::savePng(const std::string& path) {
-  gPending.push_back({path, ImVec4(gPlotMin.x, gPlotMin.y, gPlotMax.x, gPlotMax.y)});
-  return true;
+void Plot::savePng(const std::string& path, std::function<void(bool)> done) { gPending.push_back({path, ImVec4(), std::move(done)}); }
+
+// Tegner bare hovedvinduet, uten dialoger, verktøyvinduer og hjelpetekster, så de ikke blir med på bildet av plottet
+static void renderMain() {
+  ImDrawData d = *ImGui::GetDrawData();
+  d.CmdLists.clear();
+  d.TotalVtxCount = d.TotalIdxCount = 0;
+  for (ImDrawList* l : ImGui::GetDrawData()->CmdLists) if (l->_OwnerName && !std::strncmp(l->_OwnerName, "##main", 6)) { d.CmdLists.push_back(l); d.TotalVtxCount += l->VtxBuffer.Size; d.TotalIdxCount += l->IdxBuffer.Size; }
+  d.CmdListsCount = d.CmdLists.Size;
+  ImGui_ImplOpenGL3_RenderDrawData(&d);
 }
 
 // Er det nok av tittellinjen på en skjerm som er koblet til, til at vinduet kan flyttes?
@@ -512,17 +558,7 @@ int main(int argc, char** argv) {
   ImGui_ImplOpenGL3_Init("#version 330 core");
   app.init(args);
   glfwSetDropCallback(win, [](GLFWwindow*, int n, const char** p) { for (int i = 0; i < n; i++) gDropped.push_back(p[i]); });
-  glfwSetWindowCloseCallback(win, [](GLFWwindow* w) {
-    App& a = *gApp;
-    std::vector<Document*> dirty;
-    for (auto& d : a.docs) if (d->text.dirty() && !d->path.empty()) dirty.push_back(d.get());
-    if (!dirty.empty() && a.testScript.empty()) {  // ulagrede filer: spør først (nye filer ligger i økten)
-      glfwSetWindowShouldClose(w, GLFW_FALSE);
-      a.closingApp = true;
-      a.closeQueue = dirty;
-      a.openDlg("save");
-    }
-  });
+  glfwSetWindowCloseCallback(win, [](GLFWwindow* w) { glfwSetWindowShouldClose(w, GLFW_FALSE); gApp->requestQuit(); });
   float lastScale = app.O.ui;
   while (!glfwWindowShouldClose(win) && !app.quit) {
     if (app.playing || app.pending || app.changedAt >= 0 || !app.testScript.empty() || app.worker.joinable()) glfwPollEvents();
@@ -543,8 +579,13 @@ int main(int argc, char** argv) {
     ImVec4 bg = col4(TH.bg);
     glClearColor(bg.x, bg.y, bg.z, 1);
     glClear(GL_COLOR_BUFFER_BIT);
+    if (std::any_of(gPending.begin(), gPending.end(), [](const Shot& q) { return q.done != nullptr; })) {
+      renderMain();
+      takeShots(fw, fh, true);
+      glClear(GL_COLOR_BUFFER_BIT);
+    }
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-    if (!gPending.empty()) takeShots(fw, fh);
+    if (!gPending.empty()) takeShots(fw, fh, false);
     glfwSwapBuffers(win);
     if (!gShotPath.empty() && app.frame == 40) { gPending.push_back({gShotPath, ImVec4(0, 0, 0, 0)}); }
     if (!gShotPath.empty() && app.frame > 42) app.quit = true;

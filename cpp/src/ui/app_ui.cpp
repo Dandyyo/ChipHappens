@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "app.h"
+#include "cycles.h"
 #include "files.h"
 #include "imgui_internal.h"
 #include "imgui_stdlib.h"
@@ -68,6 +69,26 @@ void fitNext(float w) {
   float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
   if (ImGui::GetCursorScreenPos().x + w > right) ImGui::NewLine();
 }
+// Musen er over raden, og ingen meny, dialog eller flytende vindu ligger foran
+bool rowHovered(ImVec2 a, ImVec2 b) { return ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) && ImGui::IsMouseHoveringRect(a, b); }
+// Liste med rader av ulik høyde, der bare de synlige tegnes. ImGuiListClipper regner med at alle er like høye, og da
+// havner det som kommer etter listen, oppå de siste radene. Høydene regnes på nytt når key endres.
+struct Rows {
+  std::string key;
+  std::vector<float> y{0};  // der hver rad starter, og til slutt hele høyden
+  template <class H> void measure(const std::string& k, int n, H height) {
+    if (k == key) return;
+    key = k; y.assign(1, 0);
+    for (int i = 0; i < n; i++) y.push_back(y.back() + height(i));
+  }
+  template <class D> void draw(D row) {
+    const float y0 = ImGui::GetCursorPosY(), a = ImGui::GetScrollY() - y0, b = a + ImGui::GetWindowHeight();
+    const int n = (int)y.size() - 1;
+    for (int i = std::max(0, (int)(std::upper_bound(y.begin(), y.end(), a) - y.begin()) - 1); i < n && y[(size_t)i] < b; i++) { ImGui::SetCursorPosY(y0 + y[(size_t)i]); row(i); }
+    ImGui::SetCursorPosY(y0 + y.back());
+    ImGui::Dummy(ImVec2(0, 0));  // ImGui krever noe etter flyttingen for å utvide listen
+  }
+};
 float bw(const char* t) { return ImGui::CalcTextSize(t, nullptr, true).x + ImGui::GetStyle().FramePadding.x * 2; }
 float cw(const char* t) { return ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(t, nullptr, true).x; }
 }  // namespace
@@ -189,7 +210,7 @@ void App::editors(float w, float h) {
       ImGui::PushStyleColor(ImGuiCol_Button, on ? TH.bg : TH.pn);
       ImGui::PushStyleColor(ImGuiCol_Border, on ? TH.ln : 0);
       ImGui::PushFont(on ? fUiB : fUi, 0);
-      if (ImGui::Button(lbl.c_str())) { if (!on) pick(i, d); else act = i; }
+      if (ImGui::Button(lbl.c_str())) { if (!on) pick(i, d); else if (act != i) { act = i; refresh(); } }
       ImGui::PopFont();
       if (on && P.ed.wantScrollTo) ImGui::SetScrollHereX();
       if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%s", d->path.empty() ? d->name.c_str() : d->path.c_str());
@@ -231,7 +252,7 @@ void App::editors(float w, float h) {
     P.ed.onCtrlClick = [this](Pos p, bool click) { return goDef(p, click); };
     P.ed.onHover = [this, i, D](Pos p, ImVec2 s) { std::string t = describe(D, p); if (!t.empty()) { hoverText = t; hoverPos = s; hoverAt = ImGui::GetTime(); hoverPane = i; } };
     P.ed.onKey = [this](int k, bool c, bool s, bool a) { return handleKey(k, c, s, a); };
-    P.ed.onContext = [this, i] { act = i; ImGui::OpenPopup("edctx"); };
+    P.ed.onContext = [this, i] { if (act != i) { act = i; refresh(); } ImGui::OpenPopup("edctx"); };
     float eh = h - tabH - ImGui::GetStyle().ItemSpacing.y;
     if (O.split && act == i) {
       ImVec2 a = ImGui::GetCursorScreenPos();
@@ -286,9 +307,9 @@ void App::sidePanel(float w, float h) {
         if (f) shown = O.tab;
         else if (O.tab != t[0] && shown == O.tab) { O.tab = shown = t[0]; saveSettings(); }
         ImGui::BeginChild("sb", ImVec2(0, 0));
-        if (sim || O.tab == "mach") {
+        if (fresh() || O.tab == "mach") {
           if (O.tab == "nav") navTab(); else if (O.tab == "var") varTab(); else if (O.tab == "ref") refTab(); else if (O.tab == "mach") machinesTab(); else probTab();
-        } else ImGui::TextDisabled("%s", tr("Regner …"));
+        } else ImGui::TextWrapped("%s", simStatus.c_str());
         ImGui::EndChild();
         ImGui::EndTabItem();
       }
@@ -299,6 +320,12 @@ void App::sidePanel(float w, float h) {
 }
 
 static const char* KINDS[11][2] = {{"tool", N_("Verktøy")}, {"op", N_("Operasjoner")}, {"prog", N_("Programmer")}, {"call", N_("Kall")}, {"wcs", N_("Nullpunkt")}, {"stop", N_("Stopp")}, {"wait", N_("Ventekoder")}, {"tail", N_("Bakdokke")}, {"n", "N-numre"}, {"jump", N_("Løkker og hopp")}, {"cm", N_("Kommentarer")}};
+
+std::map<int, ToolSum> toolSums(const Machine& m, int doc) {
+  std::map<int, ToolSum> r;
+  for (auto& t : m.tools) if (t.doc == doc) { auto& q = r[t.line]; q.t += t.cut + t.rap + t.other; q.zmin = std::min(q.zmin, t.zmin); }
+  return r;
+}
 
 void App::navTab() {
   auto& A = *sim->ana;
@@ -325,16 +352,22 @@ void App::navTab() {
   }
   std::vector<const Item*> it;
   for (auto& i : A.items) if (O.kinds.count(i.k) && (nq.empty() || containsI(i.title + " " + subText(i), nq))) it.push_back(&i);
-  // verktøytider
-  std::map<int, std::pair<double, double>> tt;  // linje -> (tid, zmin)
-  for (auto& t : m.tools) if (t.doc == d->id) { auto& q = tt[t.line]; q.first += t.cut + t.rap + t.other; q.second = std::min(q.second == 0 ? 1e300 : q.second, t.zmin); }
+  const auto tt = toolSums(m, d->id);
   int curL = ed().cur.line, on = -1;
   for (int k = 0; k < (int)it.size(); k++) if (it[k]->line <= curL) on = k;
   ImGui::Spacing();
-  ImGuiListClipper clip;
-  clip.Begin((int)it.size());
-  while (clip.Step()) for (int k = clip.DisplayStart; k < clip.DisplayEnd; k++) {
-    const Item& i = *it[k];
+  auto subOf = [](const Item& i) { return i.sub.empty() && i.k == "tool" ? std::string(tr("Uten kommentar")) : subText(i); };
+  const float wrap = ImGui::GetContentRegionAvail().x - 8, lh = ImGui::GetTextLineHeightWithSpacing(), sp = ImGui::GetStyle().ItemSpacing.y;
+  static Rows rows;
+  std::string key = json{sim->gen, nq, wrap, lh, i18n::en.load()}.dump();
+  for (auto& k : O.kinds) key += k + ",";
+  rows.measure(key, (int)it.size(), [&](int k) {
+    const Item& i = *it[(size_t)k];
+    const std::string sub = subOf(i);
+    return lh + (sub.empty() ? 0 : ImGui::CalcTextSize(sub.c_str(), nullptr, false, wrap).y + sp) + (i.k == "tool" && (!isNil(i.S) || !isNil(i.F)) ? lh : 0) + 3 + sp;
+  });
+  rows.draw([&](int k) {
+    const Item& i = *it[(size_t)k];
     ImGui::PushID(k);
     ImVec2 p0 = ImGui::GetCursorScreenPos();
     std::string val;
@@ -347,7 +380,7 @@ void App::navTab() {
     if (i.k == "tool" && h != std::string::npos) for (auto& t : m.tools) if (t.doc == d->id && t.line == i.line) { val = " = " + fmt(t.T); break; }
     std::string small = tr("linje ") + std::to_string(i.line + 1);
     auto ti = tt.find(i.line);
-    if (i.k == "tool" && ti != tt.end()) small = dur(ti->second.first) + ", " + small;
+    if (i.k == "tool" && ti != tt.end()) small = dur(ti->second.t) + ", " + small;
     float wrapW = ImGui::GetContentRegionAvail().x;
     ImGui::BeginGroup();
     ImGui::PushFont(fUiB, 0);
@@ -355,16 +388,16 @@ void App::navTab() {
     ImGui::PopFont();
     ImGui::SameLine(wrapW - ImGui::CalcTextSize(small.c_str()).x - 4);
     ImGui::TextDisabled("%s", small.c_str());
-    std::string sub = i.sub.empty() && i.k == "tool" ? tr("Uten kommentar") : subText(i);
+    const std::string sub = subOf(i);
     if (!sub.empty()) { ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + wrapW - 8); ImGui::TextDisabled("%s", sub.c_str()); ImGui::PopTextWrapPos(); }
     if (i.k == "tool" && (!isNil(i.S) || !isNil(i.F))) {
       std::string sf = (!isNil(i.S) ? "S" + fmt(i.S) + " " : "") + (!isNil(i.F) ? "F" + fmt(i.F) : "");
-      if (ti != tt.end() && ti->second.second < 1e299) sf += tr(", min Z ") + fmt(ti->second.second, 3);
+      if (ti != tt.end() && ti->second.zmin < 1e299) sf += tr(", min Z ") + fmt(ti->second.zmin, 3);
       ImGui::TextDisabled("%s", sf.c_str());
     }
     ImGui::EndGroup();
     ImVec2 p1(p0.x + wrapW, ImGui::GetItemRectMax().y + 3);
-    bool hov = ImGui::IsMouseHoveringRect(p0, p1);
+    bool hov = rowHovered(p0, p1);
     if (k == on) ImGui::GetWindowDrawList()->AddRectFilled(ImVec2(p0.x - 4, p0.y - 2), ImVec2(p0.x - 1, p1.y), TH.acc);
     if (hov) ImGui::GetWindowDrawList()->AddRect(ImVec2(p0.x - 2, p0.y - 2), p1, TH.ln, 4);
     if (hov && ImGui::IsMouseClicked(0)) {
@@ -373,9 +406,10 @@ void App::navTab() {
     }
     ImGui::Dummy(ImVec2(1, 3));
     ImGui::PopID();
-  }
+  });
   if (it.empty()) ImGui::TextDisabled("%s", tr("Ingen treff i dette programmet."));
-  auto bb = m.bounds();
+  static long long bg = -1; static decltype(m.bounds()) bb;  // går gjennom hele banen, så den regnes bare når simuleringen er ny
+  if (bg != sim->gen) { bg = sim->gen; bb = m.bounds(); }
   if (bb) {
     ImGui::SeparatorText(tr("Utstrekning (mating)"));
     for (int k = 0; k < 3; k++) {
@@ -524,7 +558,7 @@ void App::refTab() {
   ImGui::InputTextWithHint("##rq", tr("Søk G-kode, funksjon, variabel"), &rq);
   ImGui::TextDisabled("%s", tr("Klikk for å sette inn i koden ved markøren."));
   std::set<std::string> cyG;
-  for (auto& c : data["cycles"]) cyG.insert(c["g"].get<std::string>());
+  for (auto& c : data["cycles"]) if (cyc::fits(c, cur()->ctl)) cyG.insert(c["g"].get<std::string>());
   std::vector<const json*> groups;
   for (auto& g : data["ref"]) if (lang::fits(g["t"], cur()->ctl)) groups.push_back(&g);
   auto special = [](const std::string& t) { return t.find("NTX") != std::string::npos || t.find("Integrex") != std::string::npos || t.find("QuickTurn") != std::string::npos || t.find("Fanuc dreiebenk") != std::string::npos; };
@@ -576,7 +610,7 @@ void App::refTab() {
         ImGui::EndGroup();
         ImVec2 p1(p0.x + wrapW, ImGui::GetItemRectMax().y);
         bool cy = cyG.count(code) > 0;
-        bool hov = ImGui::IsMouseHoveringRect(p0, p1);
+        bool hov = rowHovered(p0, p1);
         if (cy) {
           ImGui::SetCursorScreenPos(ImVec2(p1.x - 70 * scale, p0.y));
           if (ImGui::SmallButton(tr("Fyll ut"))) { cycleDlg(code); ImGui::PopID(); return; }
@@ -597,10 +631,16 @@ void App::refTab() {
 void App::probTab() {
   auto& p = allProbs();
   if (p.empty()) { ImGui::PushTextWrapPos(0); ImGui::TextDisabled("%s", tr("Ingen feil funnet. Kontrollen dekker syntaks, hopp, løkker, buer og makrokall, men erstatter ikke innkjøring på maskinen.")); ImGui::PopTextWrapPos(); return; }
-  ImGuiListClipper clip;
-  clip.Begin((int)std::min<size_t>(p.size(), 2000));
-  while (clip.Step()) for (int i = clip.DisplayStart; i < clip.DisplayEnd; i++) {
-    auto& x = p[i];
+  const int n = (int)std::min<size_t>(p.size(), 2000);
+  const float wrap = ImGui::GetContentRegionAvail().x - 6, lh = ImGui::GetTextLineHeightWithSpacing(), sp = ImGui::GetStyle().ItemSpacing.y;
+  static Rows rows;
+  // meldinger fra verktøy, kjoks og belastning kommer til uten ny simulering, så alle tekstene er med i nøkkelen
+  size_t h = 0;
+  for (int i = 0; i < n; i++) h = h * 31 + std::hash<std::string>()(p[(size_t)i].msg);
+  rows.measure(json{h, n, wrap, lh}.dump(), n, [&](int i) { return lh + ImGui::CalcTextSize(p[(size_t)i].msg.c_str(), nullptr, false, wrap).y + sp + 3 + sp; });
+  int go = -1;
+  rows.draw([&](int i) {
+    auto& x = p[(size_t)i];
     ImGui::PushID(i);
     ImVec2 p0 = ImGui::GetCursorScreenPos();
     float wrapW = ImGui::GetContentRegionAvail().x;
@@ -618,13 +658,14 @@ void App::probTab() {
     ImGui::PopTextWrapPos();
     ImGui::EndGroup();
     ImVec2 p1(p0.x + wrapW, ImGui::GetItemRectMax().y + 2);
-    if (ImGui::IsMouseHoveringRect(p0, p1)) {
+    if (rowHovered(p0, p1)) {
       ImGui::GetWindowDrawList()->AddRect(ImVec2(p0.x - 2, p0.y - 2), p1, TH.ln, 4);
-      if (ImGui::IsMouseClicked(0)) { Document* d = nullptr; for (auto& q : docs) if (q->id == x.doc) d = q.get(); gotoLine(x.line, d, std::max(0, x.s)); }
+      if (ImGui::IsMouseClicked(0)) go = i;
     }
     ImGui::Dummy(ImVec2(1, 3));
     ImGui::PopID();
-  }
+  });
+  if (go >= 0) { const Prob x = p[(size_t)go]; Document* d = nullptr; for (auto& q : docs) if (q->id == x.doc) d = q.get(); gotoLine(x.line, d, std::max(0, x.s)); }
 }
 
 /* ---------- Plott ---------- */
@@ -715,6 +756,7 @@ void App::plotPanel(float w, float h) {
     plot.onMeasure = [this](const Plot::Click& c) { measPick(c); };
     plot.onHover = [this](const std::string& t) { plotPos = t; };
     plotPos.clear();
+    plotMin = ImGui::GetCursorScreenPos();
     plot.draw(ImVec2(ImGui::GetContentRegionAvail().x, std::max(80.f, ph)));
   } else ImGui::Dummy(ImVec2(10, std::max(80.f, ph)));
   // tegnforklaring
@@ -743,6 +785,7 @@ void App::plotPanel(float w, float h) {
   if (O.col == 4) key(TH.mut, tr("Luft"), false);
   if (limOn) key(TH.lim, tr("Utenfor grensene"), false);
   ImGui::NewLine();
+  if (sim) { plotMax = ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowWidth(), ImGui::GetCursorScreenPos().y); plotFrame = frame; }
   // posisjon
   if (sim) {
     auto& m = *sim->m;
@@ -809,7 +852,7 @@ void App::plotPanel(float w, float h) {
     int t = tpos;
     const float barW = ImGui::GetContentRegionAvail().x * 0.7f;
     ImGui::SetNextItemWidth(barW);
-    if (ImGui::SliderInt("##pos", &t, 0, (int)m.tl.size(), "")) { stop(); setT(t, true); }
+    if (ImGui::SliderInt("##pos", &t, 0, (int)m.tl.size(), "", ImGuiSliderFlags_AlwaysClamp)) { stop(); setT(t, true); }
     {  // feilmerker på avspillingslinjen
       posMarksUpdate();
       ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
@@ -833,7 +876,7 @@ void App::plotPanel(float w, float h) {
       }
     }
     ImGui::SameLine(); ImGui::SetNextItemWidth(-1);
-    if (ImGui::SliderFloat("##spd", &O.speed, 0, 4.5f, tr("Fart"))) saveSettings();
+    if (ImGui::SliderFloat("##spd", &O.speed, 0, 4.5f, tr("Fart"), ImGuiSliderFlags_AlwaysClamp)) saveSettings();
   }
   ImGui::EndChild();
 }

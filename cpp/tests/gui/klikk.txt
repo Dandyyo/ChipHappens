@@ -1,0 +1,85 @@
+; Ekte museklikk i menyer, faner og bånd
+; Et klikk i en meny skal ikke også treffe listen som ligger bak den
+open @EKS@/eksempel-aksel.nc
+ro
+saveas @UT@/aksel.nc
+tab ref
+refq G4
+goto 7
+tap 30 26
+tap 50 261
+dlgis hist
+line 7 G50 S2500
+dirtyis 0
+close
+; det samme med et flytende vindu over listen
+toolwin
+wait 5
+tap 150 262
+tap 150 340
+line 7 G50 S2500
+dirtyis 0
+wtap -16 12
+refq
+tab nav
+; Klikk på fanen som alt vises i den andre ruten: simuleringen skal være av det programmet
+open @EKS@/eksempel-integrex.eia
+ro
+split 1
+pick aksel.nc
+ro
+timeis 1.5138
+tap 700 155
+ro
+nameis eksempel-integrex.eia
+timeis 3.4530
+; og «Send til maskin» foreslår O-nummeret til det
+dest Maskin @UT@
+dlg send
+wtap 300 68
+tap 600 458
+wait 10
+wtap 92 -22
+filehas @UT@/O3000.EIA O3000 (EKSEMPEL - INTEGREX
+split 0
+; «Lukk», «Åpne» og «Nylig åpnet» i båndet sletter programmet som vises (ASan)
+ribbon home
+tap 208 111
+ro
+open @UT@/aksel.nc
+ro
+nameis aksel.nc
+; Lagre alle: program med filnavn blir lagret, og nye blir nevnt
+goto 2
+type (ENDRET A)
+open @EKS@/eksempel-ntx.nc
+saveas @UT@/ntx.nc
+goto 2
+type (ENDRET B)
+tap 38 70
+ro
+type (NY)
+tap 30 26
+tap 50 170
+msgis Lagret 2 programmer.
+msgis ny1.nc
+filehas @UT@/aksel.nc (ENDRET A)
+filehas @UT@/ntx.nc (ENDRET B)
+pick aksel.nc
+dirtyis 0
+; Avslutt spør når en fil har endringer
+type (ULAGRET)
+ro
+tap 30 26
+tap 50 310
+dlgis save
+filenot @UT@/aksel.nc ULAGRET
+close
+; og avslutter uten spørsmål når bare nye programmer er endret: de ligger i økten
+undo
+ro
+dirtyis 0
+tap 30 26
+tap 50 310
+wait 30
+dlgis programmet skulle vært avsluttet

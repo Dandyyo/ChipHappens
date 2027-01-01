@@ -1,0 +1,45 @@
+; Lister der radene har ulik høyde: hele listen kan nås, og valget med piltastene holdes synlig
+open tests/gui/mange.nc
+ro
+tab nav
+move 150 500
+wheel -200
+wait 5
+shot @UT@/navigator.png
+tap 150 698
+type (A)
+line 120 (A)T3030 (LANG KOMMENTAR SOM GAR OVER FLERE LINJER I LISTEN FORDI DEN ER SVAERT LANG OG FORKLARER MYE OM VERKTOYET OG HOLDEREN SOM BRUKES HER)
+undo
+ro
+dlg goto
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+key down
+wait 5
+winshot @UT@/gaatil.png
+wtap 100 295
+type (B)
+line 100 (B)T2525 (FRES D10)
+quit
