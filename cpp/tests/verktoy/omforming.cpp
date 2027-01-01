@@ -129,6 +129,12 @@ struct Gen {
     if (w < 3 && R(6) == 0) add(s + " R" + num(r) + (mill ? " I3. J-4." : " K3. I-4."));  // R gjelder når begge er gitt
     else add(s + (w < 3 && R(2) ? " R" + num(r) : std::string(mill ? " I" : " K") + num(ca - pa) + (mill ? " J" : " I") + num(cb - pb / kb)));
   }
+  void comp() {  // G41 og G42, med hjørner og buer
+    all();
+    add(std::string(R(2) ? "G41" : "G42") + (la ? "" : " D1") + " G1" + to(0, U(10, 60)) + to(mill ? 1 : 2, U(-30, 0)) + " F100");
+    line(); arc(); angle(); if (R(2)) arc();
+    add("G40 G0" + to(0, 70));
+  }
   void drill() {
     mode(false);
     const bool r99 = R(2);
@@ -200,7 +206,7 @@ struct Gen {
     if (!la) { add(mill ? "G10.9 X0" : "G10.9 X1"); add(mill ? "G97 S1000 M3" : "G97 S500 M203"); }
     add("#1=" + std::to_string(R(2)));
     from = (int)L.size(); all();
-    for (int k = 3 + R(8); k > 0; k--) switch (R(11)) {
+    for (int k = 3 + R(8); k > 0; k--) switch (R(12)) {
       case 0: case 1: line(); break;
       case 2: arc(); break;
       case 3: drill(); break;
@@ -211,6 +217,7 @@ struct Gen {
       case 8: angle(); break;
       case 9: odd(); break;
       case 10: if (R(3)) angle(); else polar(); break;
+      case 11: comp(); break;
     }
     for (const char* s : {"M30", "N900 G0 X31. Z4.", "G1 Z-3. F100", "M99", "O100", "G0 X3. Z3.", "M99", "%"}) add(s);
   }
@@ -227,7 +234,7 @@ static double away(const V3& p, const std::vector<V3>& q) {
   return m;
 }
 // Hva er galt med banen i B, når den skal være banen i A etter f? tol gjelder endepunktene. «?» når A selv er feil
-static std::string compare(const Lines& A, const Lines& B, const std::string& ctl, const std::function<V3(V3)>& f, int from, double tol, bool skip) {
+static std::string compare(const Lines& A, const Lines& B, const std::string& ctl, const std::function<V3(V3)>& f, int from, double tol, bool skip, bool flip = false) {
   auto r0 = run(A, ctl, skip), r1 = run(B, ctl, skip);
   if (!fault(*r0->m).empty()) return "?";
   if (!fault(*r1->m).empty()) return "feil etter: " + fault(*r1->m);
@@ -236,6 +243,8 @@ static std::string compare(const Lines& A, const Lines& B, const std::string& ct
   int sub = 0; while (A[(size_t)sub] != "O100") sub++;
   for (size_t i = 0; i < s0.size(); i++) {
     if (from && (s0[i].line <= from || s0[i].line >= sub || s0[i].ref)) continue;  // flyttes ikke
+    if (s0[i].F != s1[i].F || s0[i].S != s1[i].S) return "linje " + std::to_string(s0[i].line + 1) + ": F eller S er endret";
+    if (s1[i].comp != (flip && s0[i].comp > 40 ? 83 - s0[i].comp : s0[i].comp)) return "linje " + std::to_string(s0[i].line + 1) + ": G41/G42 er på feil side";
     std::vector<V3> q;
     for (int k = s0[i].a; k <= s0[i].b; k++) q.push_back(f(pt(*r0->m, k)));
     const V3 e = pt(*r1->m, s1[i].b);
@@ -279,7 +288,7 @@ static void paths(unsigned first, unsigned count) {
       std::string e;
       if (!r.n) { if (r.lines != G.L) e = "endret uten å si fra"; }
       else if (geo && (!r.skipped.empty() || (kind == Xform::SCALE && !r.notes.empty()))) continue;  // meldt: brukeren må rette resten selv
-      else for (bool skip : {true, false}) { e = compare(G.L, r.lines, G.ctl, f, geo ? a : 0, tol, skip); if (!e.empty()) break; }
+      else for (bool skip : {true, false}) { e = compare(G.L, r.lines, G.ctl, f, geo ? a : 0, tol, skip, kind == Xform::MIRROR); if (!e.empty()) break; }
       if (e == "?") continue;
       done[kind] += r.n > 0;
       ok(e.empty(), "frø " + std::to_string(s) + ", " + G.ctl + ", " + NAME[kind] + " av linje " + std::to_string(a + 1) + "–" + std::to_string(b) + ": " + e);
