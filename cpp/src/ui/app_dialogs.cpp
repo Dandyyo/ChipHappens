@@ -135,15 +135,17 @@ void App::dialogs() {
     if (beginDlg(tr("Filen er endret"), open, W)) {
       Document* d = nullptr;
       for (auto& x : docs) if (x->id == S.value("doc", -1)) d = x.get();
+      const json rest = S.value("rest", json::array());
+      auto go = [&] { nextClose(); if (dlg.empty()) for (auto& x : docs) for (auto& r : rest) if (r == x->id) askDisk(x.get()); };
       if (d) ImGui::TextWrapped(tr("%s er endret på disken av et annet program siden du åpnet den."), d->name.c_str());
       if (ImGui::Button(tr("Avbryt"))) { stopClose(); close(); }
       ImGui::SameLine();
       if (ImGui::Button(tr("Last inn fra disk")) && d) {
         reload(d);
-        close(); nextClose();
+        close(); go();
       }
       ImGui::SameLine();
-      if (priBtn(tr("Overskriv")) && d) { d->mtime = -1; close(); if (save(d)) nextClose(); else stopClose(); }
+      if (priBtn(tr("Overskriv")) && d) { d->mtime = -1; close(); if (save(d)) go(); else stopClose(); }
       ImGui::EndPopup();
     }
   } else if (dlg == "rename") {

@@ -301,11 +301,12 @@ void App::nextClose() {
 void App::addRecent(const std::string& p) {
   O.recent.erase(std::remove(O.recent.begin(), O.recent.end(), p), O.recent.end());
   O.recent.insert(O.recent.begin(), p);
-  if (O.recent.size() > 12) O.recent.resize(12);
+  if (O.recent.size() > RECENT_N) O.recent.resize(RECENT_N);
   saveSettings();
 }
 void App::openFiles(const std::vector<std::string>& paths) {
-  Document *last = nullptr, *fresh = nullptr, *asked = nullptr;  // fresh: åpen fra før og lest på nytt. asked: endret både her og på disken
+  Document *last = nullptr, *fresh = nullptr;  // fresh: åpen fra før og lest på nytt
+  std::vector<Document*> asked;                // endret både her og på disken
   std::string mod;
   int n = 0;
   for (auto& p : paths) {
@@ -313,7 +314,7 @@ void App::openFiles(const std::vector<std::string>& paths) {
     for (auto& d : docs) if (!d->path.empty() && d->path == p) ex = d.get();
     if (ex) {
       last = ex;
-      if (ex->mtime >= 0 && files::exists(p) && files::mtime(p) != ex->mtime) { if (ex->text.dirty()) asked = ex; else if (reload(ex)) fresh = ex; }
+      if (ex->mtime >= 0 && files::exists(p) && files::mtime(p) != ex->mtime) { if (ex->text.dirty()) asked.push_back(ex); else if (reload(ex)) fresh = ex; }
       continue;
     }
     std::string raw;
@@ -350,13 +351,18 @@ void App::openFiles(const std::vector<std::string>& paths) {
     }
     if (n == 1) msg(tr("Åpnet ") + last->name);
     if (fresh) msg(fresh->name + tr(" var endret på disken og er lest inn på nytt"), 8);
-    if (asked) openDlg("conflict", {{"doc", asked->id}});
+    for (Document* d : asked) askDisk(d);
   }
   if (!mod.empty() && cur()) {
     modelWin = true;
     openModel(mod);
     msg(files::baseName(mod) + tr(" er lagt inn som modell for ") + cur()->name + (O.matSim ? "" : tr(". Slå på «Solid emne» for å se avviket.")), 8);
   }
+}
+// «Lagre alle» kan finne flere. De spørres det om én etter én (se «conflict» i dialogs())
+void App::askDisk(Document* d) {
+  if (dlg != "conflict") openDlg("conflict", {{"doc", d->id}, {"rest", json::array()}});
+  else if (dlgState["doc"] != d->id) dlgState["rest"].push_back(d->id);
 }
 // Les en åpen fil fra disken igjen. Kan angres, og merkene følger linjene. true: teksten ble en annen
 bool App::reload(Document* d) {
@@ -393,27 +399,29 @@ bool App::save(Document* d, bool as) {
     path = pfd::save_file(tr("Lagre som"), def, {tr("NC-programmer"), "*.nc *.eia *.txt *.tap *.min *.mpf", tr("Alle filer"), "*"}, pfd::opt::none).result();  // spør før en annen fil erstattes
     if (path.empty()) return false;
   } else if (d->mtime >= 0 && files::exists(path) && files::mtime(path) != d->mtime) {
-    json st = {{"doc", d->id}};
-    openDlg("conflict", st);
+    askDisk(d);
     return false;
   }
   std::string t = d->text.text(d->eol == "crlf" ? "\r\n" : "\n");
   int lost = 0;
   if (d->enc == "latin1") t = utf8ToLatin1(t, &lost);
-  std::string err;
+  std::string err, herr;
+  bool kept = true;  // står versjonene i historikken? Lagringen stoppes ikke av det, men da må brukeren vite det
   { // historikk: ta vare på filen slik den var før første lagring
     std::string old;
     Document tmp; tmp.path = path; tmp.name = files::baseName(path);
-    if (files::exists(path) && files::read(path, old)) histSave(&tmp, old, true);
+    if (files::exists(path) && files::read(path, old)) kept = histSave(&tmp, old, true, &herr);
   }
   if (!files::writeAtomic(path, t, &err)) { msg(tr("Lagring feilet: ") + err, 9); return false; }
-  { Document tmp; tmp.path = path; tmp.name = files::baseName(path); histSave(&tmp, t, false); }
+  { Document tmp; tmp.path = path; tmp.name = files::baseName(path); kept = histSave(&tmp, t, false, &herr) && kept; }
   d->path = path; d->name = files::baseName(path); d->mtime = files::mtime(path);
   d->text.markClean();
   addRecent(path);
   saveSession();
-  if (lost) msg(tr("Lagret ") + d->name + ". " + std::to_string(lost) + tr(" tegn finnes ikke i filens tegnsett og ble til «?»"), 10);
-  else msg(tr("Lagret ") + d->name);
+  std::string more;
+  if (lost) more += ". " + std::to_string(lost) + tr(" tegn finnes ikke i filens tegnsett og ble til «?»");
+  if (!kept) more += std::string(". ") + tr("Historikken fikk ikke med lagringen: ") + herr;
+  msg(tr("Lagret ") + d->name + more, more.empty() ? 5 : 10);
   return true;
 }
 void App::newDoc() {
@@ -620,7 +628,7 @@ const std::vector<nc::Prob>& App::allProbs() {
 
 /* ---------- Navigasjon ---------- */
 void App::gotoLine(int line, Document* d, int col, bool noHist) {
-  if (!noHist) { hist.push_back({cur(), ed().cur.line}); if (hist.size() > 100) hist.erase(hist.begin()); }
+  if (!noHist) { hist.push_back({cur()->id, ed().cur.line}); if (hist.size() > 100) hist.erase(hist.begin()); }
   if (d && d != cur()) {
     int o = -1;
     for (int p = 0; p < (O.split ? 2 : 1); p++) if (panes[p].d == d) o = p;
@@ -636,8 +644,8 @@ void App::gotoLine(int line, Document* d, int col, bool noHist) {
 }
 void App::back() {
   while (!hist.empty()) {
-    auto [d, l] = hist.back(); hist.pop_back();
-    for (auto& x : docs) if (x.get() == d) { gotoLine(l, d, 0, true); return; }
+    auto [id, l] = hist.back(); hist.pop_back();
+    for (auto& x : docs) if (x->id == id) { gotoLine(l, x.get(), 0, true); return; }
   }
 }
 void App::hopTool(int k) {

@@ -170,7 +170,7 @@ void App::measWindow() {
     if (!measOut.empty()) {
       if (ImGui::Button(tr("Tøm"))) measClear();
       ImGui::SameLine();
-      if (ImGui::Button(tr("Kopier"))) { std::string t; for (auto& x : measOut) t += x + "\n"; ImGui::SetClipboardText(t.c_str()); }
+      if (ImGui::Button(tr("Kopier"))) { std::string t; for (auto& x : measOut) t += x + "\n"; clipSet(t); }
     }
     if (!plot.solidReady()) { ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 330 * scale); ImGui::TextDisabled("%s", tr("Slå på «Solid emne» for å måle på flater. Uten det måles bare banen.")); ImGui::PopTextWrapPos(); }
   }

@@ -76,8 +76,19 @@ int main() {
     ok("urørt vindu lukkes sist", w(C) == w(A), json::diff(w(A), w(C)).dump());
     B.recent.insert(B.recent.begin(), "/fra-b"); B.snippets.erase(0); B.toolR["T3"] = 3; B.dests.push_back({"M", "/m", ""}); B.fs = 11; B.lim["fl"].x0 = "-9"; B.myTools.push_back(toolDefFromText("BOR D8"));
     C = Settings(); C.smax.clear(); readSettings(mergeSettings(b, w(B), da), C);
-    ok("endret i begge: hver oppføring for seg", !C.side && C.fs == 11 && C.recent == std::vector<std::string>{"/fra-a", "/fra-b", "/a"} && C.toolR.size() == 3 && C.start["500"] == "7" && !C.start.count("501") && C.smax["fl"][1] == 1111 && C.dests.size() == 1 && C.lim.size() == 2 && C.myTools.size() == 2);
+    ok("endret i begge: hver oppføring for seg", !C.side && C.fs == 11 && C.recent == std::vector<std::string>{"/fra-b", "/fra-a", "/a"} && C.toolR.size() == 3 && C.start["500"] == "7" && !C.start.count("501") && C.smax["fl"][1] == 1111 && C.dests.size() == 1 && C.lim.size() == 2 && C.myTools.size() == 2);
     ok("snutter: lagt til der, slettet her", C.snippets.size() == 2 && C.snippets[0]["name"] == "To" && C.snippets[1]["name"] == "Fra A", C.snippets.dump());
+    {  // «Nylig åpnet»: den som ble åpnet sist, står først, også når listen er full av filer fra det andre vinduet
+      Settings x, y; std::vector<std::string> fra; for (int i = 0; i < 12; i++) fra.push_back("/a" + std::to_string(i));
+      x.recent = fra; y.recent = {"/b"};
+      Settings z; readSettings(mergeSettings(w(Settings()), w(y), w(x)), z);
+      ok("sist åpnet står først", z.recent.size() == 12 && z.recent[0] == "/b" && z.recent[1] == "/a0");
+      const json for_ = w(y), disk = w(z); y.recent = {"/b2", "/b"}; z = Settings(); readSettings(mergeSettings(for_, w(y), disk), z);
+      ok("og den nest siste rett etter", z.recent.size() == 12 && z.recent[0] == "/b2" && z.recent[1] == "/b" && z.recent[2] == "/a0");
+      y.recent = {"/2", "/1", "/3"}; x.recent = {"/ny", "/1", "/2", "/3"}; Settings g; g.recent = {"/1", "/2", "/3"}; z = Settings();
+      readSettings(mergeSettings(w(g), w(y), w(x)), z);
+      ok("åpnet på nytt", z.recent == std::vector<std::string>{"/2", "/ny", "/1", "/3"});
+    }
     // standardsnuttene står ikke i filen, men skal likevel sammenlignes riktig
     const json std_ = defaultSnippets(), ny = {{"name", "Ny"}, {"ctl", ""}, {"text", "M4"}}, ny2 = {{"name", "Ny 2"}, {"ctl", ""}, {"text", "M5"}};
     Settings S; S.snippets = std_; Settings P = S, Q = S;
@@ -134,6 +145,15 @@ int main() {
     d.replace({1, 0}, {1, 0}, "\n", {}); ok("Enter foran linjen", at(d.marks) == "B " && at(d.stops) == "B ", at(d.marks));
     d.undo(c); ok("Enter foran linjen angret", at(d.marks) == "B ");
     d.replace({1, 1}, {1, 1}, "\n", {}); ok("Enter etter linjen", at(d.marks) == "B ");
+    // angret: merket på en linje som ble slettet, skal tilbake på den, ikke bli på naboen
+    sett("A\nB\nC\nD", {1}, {1, 3}); d.replace({1, 0}, {2, 0}, "", {}); ok("linjen med merket slettet", at(d.marks) == "C " && at(d.stops) == "C D ", at(d.marks));
+    d.undo(c); ok("slettet linje angret", at(d.marks) == "B " && at(d.stops) == "B D ", at(d.marks) + "| " + at(d.stops));
+    d.redo(c); ok("sletting gjentatt", at(d.marks) == "C "); d.undo(c); ok("og angret igjen", at(d.marks) == "B ");
+    d.redo(c); d.marks.clear(); d.undo(c); ok("merke fjernet etter slettingen kommer ikke tilbake", d.marks.empty() && at(d.stops) == "B D ");
+    sett("A\nB\nC\nD", {1, 2, 3}); d.replace({0, 0}, d.endPos(), "", {}); d.undo(c); ok("alt slettet og angret", at(d.marks) == "B C D ", at(d.marks));
+    sett("A\nB\nC", {1}); d.replaceAll({"A", "C"}, {}); d.undo(c); ok("linje fjernet av en funksjon, angret", at(d.marks) == "B ", at(d.marks));
+    // et sted utenfor teksten og tekst med CR: angre skal likevel gi den samme teksten tilbake
+    sett("AB\nC", {}); d.replace({0, 9}, {7, 7}, "X\r\nY", {}); ok("utenfor teksten", d.text() == "ABX\nY"); d.undo(c); ok("utenfor teksten angret", d.text() == "AB\nC", d.text()); d.redo(c); ok("utenfor teksten gjentatt", d.text() == "ABX\nY", d.text());
     sett("G1 X1\nG1 Y2\nM30", {1}); d.replace({1, 3}, {1, 3}, "\n", {}); ok("Enter midt i linjen", at(d.marks) == "G1  ", at(d.marks));
     sett("A\nB\nC\nD", {2}); d.replaceAll({"A", "C", "D"}, {0, 0}); ok("fjernet linje over", at(d.marks) == "C ", at(d.marks));
     d.undo(c); ok("fjernet linje over angret", at(d.marks) == "C " && d.text() == "A\nB\nC\nD");

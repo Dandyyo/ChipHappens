@@ -90,6 +90,7 @@ void App::init(const std::vector<std::string>& args) {
 
 void App::shutdown() {
   for (Document* d : dropped) d->text.markClean();  // filen åpnes fra disken neste gang
+  if (cmp.on) O.plot = cmp.plotWas;  // sammenligningen skjuler plottet så lenge den er på
   saveSession(true);
   saveSettings(true);
   files::unlock();  // et nytt vindu kan overta, selv om bakgrunnsarbeidet her ikke er ferdig
@@ -505,6 +506,8 @@ void App::runTest() {
     // unsavedis N: så mange programmer det blir spurt om ved lukking. closeapp: trykk på krysset. wbtn X Y: klikk i dialogen, målt fra hjørnet
     else if (cmd == "unsavedis") { const size_t n = unsaved(saveSession()).size(); std::fprintf(stderr, "%s spør om %zu\n", n == (size_t)std::atoi(arg.c_str()) ? "OK" : "AVVIK", n); }
     else if (cmd == "closeapp") { requestQuit(); wait = 4; return; }
+    else if (cmd == "closedoc") { closeDoc(cur()); wait = 4; return; }
+    else if (cmd == "saveall") { saveAll(); wait = 4; return; }
     else if (cmd == "wbtn") {
       float x = 0, y = 0; std::sscanf(arg.c_str(), "%f %f", &x, &y);
       const ImGuiWindow* t = ImGui::GetTopMostPopupModal();

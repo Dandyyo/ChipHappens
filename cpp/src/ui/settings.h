@@ -33,6 +33,7 @@ struct LimSet {
 
 std::map<std::string, std::array<double, 3>> smaxDefaults();  // fra maskintabellen
 
+constexpr size_t RECENT_N = 12;  // så mange filer under «Nylig åpnet»
 inline const char* const TAIL_STD = N_("M21=frem, M22=tilbake");
 
 struct Settings {

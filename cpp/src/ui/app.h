@@ -95,7 +95,7 @@ struct App {
   std::string msgText; double msgUntil = 0;
   std::string hoverText; ImVec2 hoverPos; double hoverAt = -1; int hoverPane = -1;
   std::string plotPos;
-  std::vector<std::pair<Document*, int>> hist;
+  std::vector<std::pair<int, int>> hist;  // (dokument, linje) for «Tilbake». Nummeret, ikke pekeren: et nytt dokument kan få plassen til et som er lukket
   // sidepanel
   std::string nq, vq, vf = "alle", rq;
   std::set<std::string> refOpen;
@@ -125,6 +125,7 @@ struct App {
   void openDialog();
   bool reload(Document* d);
   bool save(Document* d, bool as = false); void saveAll();
+  void askDisk(Document* d);  // filen er endret på disken: spør hva som skal gjelde
   void newDoc();
   void setCtl(Document* d, const std::string& c);
   nc::Doc engineDoc(const Document& d) const;
@@ -226,7 +227,7 @@ struct App {
   bool snipReq = false; void snipMenu(); void snipDlg(); void insertSnippet(const std::string& text);
   // historikk og jobbinfo
   std::string histDir(const Document* d) const;
-  void histSave(Document* d, const std::string& content, bool before);
+  bool histSave(Document* d, const std::string& content, bool before, std::string* err = nullptr);
   void histDlg(); bool histWait = false;  // versjonene leses i bakgrunnen
   json jobs;
   bool loadJobs(); bool saveJob(const Document* d, const json& info); std::string jobKey(const Document* d) const; void jobDlg();

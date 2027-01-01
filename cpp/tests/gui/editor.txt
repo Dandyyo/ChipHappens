@@ -53,6 +53,21 @@ undo
 undo
 undo
 dirtyis 0
+; To taster i samme bilde: begge skal virke, i den rekkefølgen de ble trykket
+goto 3
+keys end+enter
+curis 4 0
+lines 7
+keys enter+uparrow
+curis 4 0
+lines 8
+keys ctrl+z
+keys ctrl+z
+lines 6
+; Ctrl+Tab er ikke innrykk
+keys ctrl+tab
+line 3 G0 X1.
+dirtyis 0
 ; Tab og Shift+Tab med flere linjer merket
 sel 2 4
 keys tab

@@ -167,7 +167,7 @@ void readSettings(const json& j, Settings& o) {
   if (o.kinds.empty()) o.kinds.insert("tool");
   if (o.mach != "auto" && !knownMachine(o.mach)) o.mach = "auto";
   if (o.lang != "en") o.lang = "nb";
-  if (o.recent.size() > 12) o.recent.resize(12);
+  if (o.recent.size() > RECENT_N) o.recent.resize(RECENT_N);
   // «Sikker start» for NTX hadde G90 til og med 2.13.2. Det er en dreiesyklus der, så snutter som er lagret uendret, får den nye teksten
   for (auto& x : o.snippets) if (x["ctl"] == "ntx" && x["text"] == "G21 G90 G40 G80 G49\nG18\nG53 X0. Y0.\nG53 Z0.") x["text"] = machineDef("ntx").snippets[0].second;
   for (auto i = o.toolR.begin(); i != o.toolR.end();) i = i->second > 0 ? std::next(i) : o.toolR.erase(i);
@@ -200,9 +200,13 @@ json mergeSettings(const json& base0, const json& mine0, const json& disk0) {
       for (auto& [e, x] : m.items()) if (x == get(b, e)) { if (get(d, e).is_null()) o.erase(e); else o[e] = d[e]; }
     } else if (list(m) && list(d)) {  // lister (snutter, egne verktøy, maskinmapper …): ta med det som er lagt til der, og fjern det som er fjernet der
       o = json::array();
-      if (k == "recent") for (auto& x : d) if (!in(b, x) && !in(m, x)) o.push_back(x);
+      if (k == "recent") {  // nyeste først: det som er åpnet her siden sist, så resten i rekkefølgen filen har
+        for (auto& x : m) { if (b.is_array() && !b.empty() && x == b[0]) break; o.push_back(x); }
+        for (auto& x : d) if ((in(m, x) || !in(b, x)) && !in(o, x) && o.size() < RECENT_N) o.push_back(x);
+        continue;
+      }
       for (auto& x : m) if (!in(b, x) || in(d, x)) o.push_back(x);
-      if (k != "recent") for (auto& x : d) if (!in(b, x) && !in(m, x)) o.push_back(x);
+      for (auto& x : d) if (!in(b, x) && !in(m, x)) o.push_back(x);
     }
   }
   if (out["snippets"] == std_) out.erase("snippets");

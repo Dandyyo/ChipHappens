@@ -31,6 +31,20 @@ static int nextChar(const std::string& s, int b) { if (b >= (int)s.size()) retur
 static int prevChar(const std::string& s, int b) { if (b <= 0) return 0; b--; while (b > 0 && ((unsigned char)s[b] & 0xC0) == 0x80) b--; return b; }
 static bool wordCh(char c) { return std::isalnum((unsigned char)c) || c == '_' || c == '.' || c == '#' || c == '-' || ((unsigned char)c & 0x80); }
 
+// Windows venter CRLF på utklippstavlen. Med bare \n havner hele programmet på én linje i en del eldre programmer
+void clipSet(std::string t) {
+#ifdef _WIN32
+  for (size_t i = 0; (i = t.find('\n', i)) != std::string::npos; i += 2) t.insert(i, 1, '\r');
+#endif
+  ImGui::SetClipboardText(t.c_str());
+}
+std::string clipGet() {
+  const char* c = ImGui::GetClipboardText();
+  std::string t = c ? c : "";
+  t.erase(std::remove(t.begin(), t.end(), '\r'), t.end());
+  return t;
+}
+
 /* ---------- EditorView ---------- */
 void EditorView::buildRows() {
   if (rowsVer == doc->ver && rowsPadVer == padsVer && rowsFoldVer == doc->foldVer && rows.size() == doc->lines.size() + 1) return;
@@ -150,14 +164,14 @@ Pos EditorView::hit(ImVec2 local) const {
   return {line, byteOf(s, cell)};
 }
 
-void EditorView::commandKeys() {
+bool EditorView::commandKeys(ImGuiKey key) {
   ImGuiIO& io = ImGui::GetIO();
   bool ctrl = io.KeyCtrl || io.KeySuper, shift = io.KeyShift, alt = io.KeyAlt;
-  auto P = [](ImGuiKey k) { return ImGui::IsKeyPressed(k, true); };
+  auto P = [key](ImGuiKey k) { return k == key; };
   // appens egne snarveier først
   static const ImGuiKey watch[] = {ImGuiKey_F1, ImGuiKey_F2, ImGuiKey_F3, ImGuiKey_F4, ImGuiKey_F5, ImGuiKey_F6, ImGuiKey_F7, ImGuiKey_F8, ImGuiKey_F9, ImGuiKey_F10, ImGuiKey_F11, ImGuiKey_F12,
                                    ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_LeftArrow, ImGuiKey_RightArrow, ImGuiKey_Space, ImGuiKey_Slash, ImGuiKey_KeypadDivide, ImGuiKey_7, ImGuiKey_D, ImGuiKey_F, ImGuiKey_G, ImGuiKey_H, ImGuiKey_O, ImGuiKey_S, ImGuiKey_N, ImGuiKey_Backslash, ImGuiKey_Escape, ImGuiKey_Enter, ImGuiKey_W, ImGuiKey_P, ImGuiKey_R, ImGuiKey_T, ImGuiKey_E, ImGuiKey_Q};
-  if (onKey) for (ImGuiKey k : watch) if (ImGui::IsKeyPressed(k, true) && onKey((int)k, ctrl, shift, alt)) return;
+  if (onKey) for (ImGuiKey k : watch) if (P(k) && onKey((int)k, ctrl, shift, alt)) return false;
   const std::string& L = doc->lines[cur.line];
   bool moved = false;
   if (P(ImGuiKey_LeftArrow)) {
@@ -172,52 +186,59 @@ void EditorView::commandKeys() {
     else if (cur.col < (int)L.size()) cur.col = nextChar(L, cur.col);
     else if (cur.line + 1 < (int)doc->lines.size()) { cur.line++; cur.col = 0; }
     moved = true;
-  } else if (P(ImGuiKey_UpArrow)) { if (ctrl) { scrollY -= lineH(); } else moveV(-1, shift); return; }
-  else if (P(ImGuiKey_DownArrow)) { if (ctrl) { scrollY += lineH(); } else moveV(1, shift); return; }
-  else if (P(ImGuiKey_PageUp)) { moveV(-std::max(1, visibleRows - 2), shift); return; }
-  else if (P(ImGuiKey_PageDown)) { moveV(std::max(1, visibleRows - 2), shift); return; }
+  } else if (P(ImGuiKey_UpArrow)) { if (ctrl) { scrollY -= lineH(); } else moveV(-1, shift); return true; }
+  else if (P(ImGuiKey_DownArrow)) { if (ctrl) { scrollY += lineH(); } else moveV(1, shift); return true; }
+  else if (P(ImGuiKey_PageUp)) { moveV(-std::max(1, visibleRows - 2), shift); return true; }
+  else if (P(ImGuiKey_PageDown)) { moveV(std::max(1, visibleRows - 2), shift); return true; }
   else if (P(ImGuiKey_Home)) {
     if (ctrl) cur = {0, 0};
     else { int f = 0; while (f < (int)L.size() && (L[f] == ' ' || L[f] == '\t')) f++; cur.col = cur.col == f ? 0 : f; }
     moved = true;
   } else if (P(ImGuiKey_End)) { if (ctrl) cur = doc->endPos(); else cur.col = (int)L.size(); moved = true; }
-  if (moved) { if (!shift) anchor = cur; prefCell = -1; wantScrollTo = true; scrollToLine = -1; if (onCursor) onCursor(); return; }
-  if (ctrl && P(ImGuiKey_A)) { selectAll(); if (onCursor) onCursor(); return; }
-  if (ctrl && P(ImGuiKey_C)) { if (hasSel()) ImGui::SetClipboardText(selText().c_str()); else ImGui::SetClipboardText((L + "\n").c_str()); return; }
-  if (readOnly) return;
+  if (moved) { if (!shift) anchor = cur; prefCell = -1; wantScrollTo = true; scrollToLine = -1; if (onCursor) onCursor(); return true; }
+  if (ctrl && P(ImGuiKey_A)) { selectAll(); if (onCursor) onCursor(); return true; }
+  if (ctrl && P(ImGuiKey_C)) { clipSet(hasSel() ? selText() : L + "\n"); return true; }
+  if (readOnly) return true;
   if (ctrl && P(ImGuiKey_X)) {
-    if (hasSel()) { ImGui::SetClipboardText(selText().c_str()); insert(""); }
-    else { ImGui::SetClipboardText((L + "\n").c_str()); Pos a{cur.line, 0}, b = cur.line + 1 < (int)doc->lines.size() ? Pos{cur.line + 1, 0} : Pos{cur.line, (int)L.size()}; anchor = a; cur = b; insert(""); }
-    return;
+    if (hasSel()) { clipSet(selText()); insert(""); }
+    else { clipSet(L + "\n"); Pos a{cur.line, 0}, b = cur.line + 1 < (int)doc->lines.size() ? Pos{cur.line + 1, 0} : Pos{cur.line, (int)L.size()}; anchor = a; cur = b; insert(""); }
+    return true;
   }
-  if (ctrl && P(ImGuiKey_V)) { const char* c = ImGui::GetClipboardText(); if (c) { std::string t = c; t.erase(std::remove(t.begin(), t.end(), '\r'), t.end()); insert(t); } return; }
-  if (ctrl && !shift && P(ImGuiKey_Z)) { undo(); return; }
-  if ((ctrl && P(ImGuiKey_Y)) || (ctrl && shift && P(ImGuiKey_Z))) { redo(); return; }
-  if (ctrl && P(ImGuiKey_D)) { std::string t = L; Pos c = cur; anchor = cur = {cur.line, 0}; insert(t + "\n"); cur = anchor = {c.line + 1, c.col}; return; }
-  if (P(ImGuiKey_Enter) || P(ImGuiKey_KeypadEnter)) { doc->breakMerge(); insert("\n"); return; }
-  if (P(ImGuiKey_Tab)) { if (shift || selA().line != selB().line) indent(shift); else insert("  "); return; }
+  if (ctrl && P(ImGuiKey_V)) { if (const std::string t = clipGet(); !t.empty()) insert(t); return true; }
+  if (ctrl && !shift && P(ImGuiKey_Z)) { undo(); return true; }
+  if ((ctrl && P(ImGuiKey_Y)) || (ctrl && shift && P(ImGuiKey_Z))) { redo(); return true; }
+  if (ctrl && P(ImGuiKey_D)) { std::string t = L; Pos c = cur; anchor = cur = {cur.line, 0}; insert(t + "\n"); cur = anchor = {c.line + 1, c.col}; return true; }
+  if (P(ImGuiKey_Enter) || P(ImGuiKey_KeypadEnter)) { doc->breakMerge(); insert("\n"); return true; }
+  if (P(ImGuiKey_Tab) && !ctrl && !alt) { if (shift || selA().line != selB().line) indent(shift); else insert("  "); return true; }
   if (P(ImGuiKey_Backspace)) {
     if (!hasSel()) {
       if (cur.col > 0) anchor = {cur.line, ctrl ? [&] { int c = cur.col; while (c > 0 && !wordCh(L[c - 1])) c--; while (c > 0 && wordCh(L[c - 1])) c--; return c; }() : prevChar(L, cur.col)};
       else if (cur.line > 0) anchor = {cur.line - 1, (int)doc->lines[cur.line - 1].size()};
-      else return;
+      else return true;
     }
     insert("", true);
-    return;
+    return true;
   }
   if (P(ImGuiKey_Delete)) {
     if (!hasSel()) {
       if (cur.col < (int)L.size()) anchor = {cur.line, nextChar(L, cur.col)};
       else if (cur.line + 1 < (int)doc->lines.size()) anchor = {cur.line + 1, 0};
-      else return;
+      else return true;
     }
     insert("");
-    return;
+    return true;
   }
+  return true;
 }
 
 void EditorView::handleKeys() {
-  commandKeys();
+  // Flere taster i samme bilde (en holdes nede mens den neste trykkes, eller programmet henger litt): alle skal virke. Først de som
+  // holdes nede og gjentas, så de nye i den rekkefølgen de ble trykket
+  std::vector<ImGuiKey> ks;
+  auto add = [&](ImGuiKey k, bool held) { if (ImGui::IsKeyPressed(k, held) && std::find(ks.begin(), ks.end(), k) == ks.end()) ks.push_back(k); };
+  for (int k = ImGuiKey_NamedKey_BEGIN; k < ImGuiKey_NamedKey_END; k++) if (!ImGui::IsKeyPressed((ImGuiKey)k, false)) add((ImGuiKey)k, true);
+  for (auto& e : ImGui::GetCurrentContext()->InputEventsTrail) if (e.Type == ImGuiInputEventType_Key && e.Key.Down && ImGui::IsNamedKey(e.Key.Key)) add(e.Key.Key, false);
+  for (ImGuiKey k : ks) if (!commandKeys(k)) break;
   // Tegnene tas med også når en tast ble utført i samme bilde (Enter som holdes nede, gjentas mens neste tegn skrives)
   ImGuiIO& io = ImGui::GetIO();
   if (readOnly || ((io.KeyCtrl || io.KeySuper) && !io.KeyAlt)) return;  // AltGr gir ctrl+alt på Windows

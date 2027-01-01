@@ -1228,7 +1228,7 @@ std::string App::histDir(const Document* d) const {
   char hx[12]; std::snprintf(hx, sizeof hx, "%08x", h);
   return cfgDir + "/historikk/" + s + "-" + hx;
 }
-void App::histSave(Document* d, const std::string& content, bool before) { hist::save(histDir(d), content, before, O.histKeep, std::time(nullptr)); }
+bool App::histSave(Document* d, const std::string& content, bool before, std::string* err) { return hist::save(histDir(d), content, before, O.histKeep, std::time(nullptr), err); }
 void App::histDlg() {
   bool open = dlgState.value("_o", true);
   dlgState["_o"] = false;
