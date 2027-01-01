@@ -545,7 +545,7 @@ void App::dialogs() {
       ImGui::RadioButton(tr("Hele programmet"), &rng, 0);
       if (has) { ImGui::SameLine(); ImGui::RadioButton((tr("Merkede linjer (") + std::to_string(sr.first + 1) + "–" + std::to_string(sr.second + 1) + ")").c_str(), &rng, 1); } else rng = 0;
       S["L"] = L; S["op"] = op; S["v"] = v; S["rng"] = rng;
-      ImGui::PushTextWrapPos(0); ImGui::TextDisabled("%s", tr("Linjer med variabler, G28, G53, G65, G10 og lignende røres ikke, og heller ikke turtallsgrensen eller F i gjenging. «Legg til» hopper også over G91.")); ImGui::PopTextWrapPos();
+      ImGui::PushTextWrapPos(0); ImGui::TextDisabled("%s", tr("Verdier med variabler røres ikke, og heller ikke mål på linjer med G28, G53, G65, G10 og lignende, turtallsgrensen eller F i gjenging. «Legg til» hopper også over G91.")); ImGui::PopTextWrapPos();
       if (ImGui::Button(tr("Avbryt")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) close();
       ImGui::SameLine();
       if (priBtn(tr("Endre"))) {

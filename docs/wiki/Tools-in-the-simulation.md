@@ -125,5 +125,5 @@ English and Norwegian words both work, in either language.
 - Holder codes can be written without spaces, such as `PCLNR2525M12`.
 - H and D numbers for offsets are not taken as dimensions when the diameter is there too.
 - If a turning tool has only a diameter, such as `FINISH Ø35H7`, it applies to the part and not the tool.
-- Probes, stops, bar pullers and live centres do not cut the stock.
+- Probes, stops, bar pullers and live centres are not read as drills or mills. If they are fed into the stock while turning, some of the stock is still removed.
 - If the program has a tool list at the top, the way CAM systems write it, it is read when each line starts with the T number.

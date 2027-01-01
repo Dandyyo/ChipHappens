@@ -25,7 +25,7 @@ N can have five digits at most. If the numbers get larger, the renumbering stops
 2. Choose **Add**, **Multiply by** or **Set to**, and enter the value.
 3. Choose the whole program or the selected lines.
 
-Example: to lower the feed by 20 %, choose F, **Multiply by** and `0.8`. Lines with variables, G28, G53, G65, G10 and similar are not touched. The spindle speed limit, work offsets, program numbers and counts are also left as they are. F in threading and tapping is the pitch, and does not change. If the tapping runs in mm/min, the program warns you when a new S or F gives the wrong pitch.
+Example: to lower the feed by 20 %, choose F, **Multiply by** and `0.8`. Values with variables are left as they are, and so are dimensions on lines with G28, G53, G65, G10 and similar. F and S in a macro call (G65) are changed. The spindle speed limit, work offsets, program numbers and counts are also left as they are. F in threading and tapping is the pitch, and does not change. If the tapping runs in mm/min, the program warns you when a new S or F gives the wrong pitch.
 
 ## Move, mirror and rotate
 
