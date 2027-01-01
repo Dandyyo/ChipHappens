@@ -1624,6 +1624,8 @@ void Machine::turn(int g, double* W, bool* has, bool* dec) {
   auto Wv = [&](char L) { return W[Li(L)]; };
   auto um = [&](char k) -> double {
     if (!H(k)) return NIL;
+    // Q5000 i G274 og Q350 og R50 i G276 er tusendeler også på Mazak, som Q5000 i borsyklusene: ingen gjenger tas 10 mm dypt
+    if (maz && opt.calc && !opt.legacyTime && !dec[Li(k)] && k != 'P' && Wv(k) >= (g == 76 ? 10 : 100)) return Wv(k) / 1000;
     return dec[Li(k)] || (maz && opt.calc && k != 'P') || (!opt.calc && (k == 'Q' || k == 'R')) ? Wv(k) : Wv(k) / 1000;
   };
   V3 s = p;
