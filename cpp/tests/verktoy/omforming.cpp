@@ -454,6 +454,7 @@ static void rules() {
   // revolverne har hver sin posisjon
   want("G109", change("G109 L1\nG0 X10. Z5.\nG109 L2\nG0 X20. Z8.\nG109 L1\nX14.", inc, "maz", 5), "G109 L1|G0 X10. Z5.|G109 L2|G0 X20. Z8.|G109 L1|G91X4.|G90");
   want("G109 i utvalget", change("G0 X10. Z5.\nX12.\nG109 L2\nG0 X20. Z8.", inc, "maz", 1), "!G0 X10. Z5.|X12.|G109 L2|G0 X20. Z8.");
+  { Xform ab; ab.kind = Xform::TO_ABS; want("G109 etter G91", change("G0 X10. Z5.\nG91 X2.\nG109 L2\nG90 G0 X20. Z8.\nG109 L1\nX4.", ab, "maz", 1), "!G0 X10. Z5.|G91 X2.|G109 L2|G90 G0 X20. Z8.|G109 L1|X4."); }
   want("M98 H i G91", change("G0 Z5.\nG91\nM98 H100\nG90\nM30\nN100 G1 Z-2. F100\nM99", mv), "-G0 Z10.|G91|M98 H100|G90|M30|N100 G1 Z-2. F100|M99");
   // det som ikke kan regnes om, meldes
   want("verktøyretningen i G43.4", change("G43.4 H1\nG0 X10. Y0. B30.\nG49", rot), "-G43.4 H1|G0 X10. Y0. B30.|G49");

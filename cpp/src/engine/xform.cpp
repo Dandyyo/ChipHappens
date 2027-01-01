@@ -213,7 +213,7 @@ void Job::block(const Block& b, bool edit) {
     }
   }
   if (md.g109 && b.hasG(1120)) return;  // G112 på Integrex: M, S, T og B i blokken går til den andre kanalen
-  bool ref = false, probe = false, dwell = false, macro = false, reset = false, own = false, other = false;
+  bool ref = false, probe = false, dwell = false, macro = false, reset = false, own = false, other = false, old = false;  // old: revolveren som forlates, får byttet G90/G91
   int cycle = 0;  // 70–76: dreiesyklus
   for (int g : b.G) switch (g) {
     case 2900: case 2920: case 2940: t.mot = g / 10; t.cyc = 0; preArc = preCyc = false; break;
@@ -258,7 +258,7 @@ void Job::block(const Block& b, bool edit) {
       const int h = w && w->hasStatic() ? (int)w->v : 0;
       dwell = true;
       if (h == rev) break;
-      heads[rev] = t;
+      heads[rev] = t; old = swaps();
       if (auto o = heads.find(h); h && o != heads.end()) t = o->second; else t.lost();
       rev = h; other = true;
       break;
@@ -315,7 +315,7 @@ void Job::block(const Block& b, bool edit) {
     if (cycle <= 73) contour(b, cycle == 70);
     return;
   }
-  if (other) { if (edit && swaps()) why = tr("G109: hver revolver har sin egen G90/G91"); return; }
+  if (other) { if (edit && (old || swaps())) why = tr("G109: hver revolver har sin egen G90/G91"); return; }
   const bool shift = reset && (xyz || (x.kind != Xform::MOVE && has(b, "UVW")));  // U, V og W i G10 og G50 er et tillegg
   // Vinkelen i G68 snur ved speiling, også når senteret mangler. I et vippet plan (G68.2, G68.3, og G68 med I, J og K) peker
   // aksene en annen vei, og da må også flytting og rotasjon føres inn i linjen
