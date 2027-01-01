@@ -560,6 +560,8 @@ static std::string warns(const std::string& t, const std::string& ctl) {
 static void checks() {
   auto has = [](const std::string& t, const char* ctl, const std::string& w, bool want = true) { const std::string s = warns(t, ctl); ok((s.find(w) != std::string::npos) == want, std::string(ctl) + " «" + t + "» " + (want ? "skal gi" : "skal ikke gi") + " «" + w + "»: " + s); };
   has("O1\nG0 C90\nM30", "fl", "2 C90 mangler desimalpunkt"); has("O1\nG0 H90\nM30", "qt", "2 H90 mangler desimalpunkt"); has("O1\nG0 X10 Z5.\nM30", "ntx", "2 X10 mangler desimalpunkt");
+  has("O1\nG68 X0. Y0. Z0. I0 J1 K0 R45.\nM30", "ntx", "mangler desimalpunkt", false); has("O1\nG68 X10 Y0. Z0. I0 J1 K0 R45.\nM30", "ntx", "2 X10 mangler desimalpunkt");  // I, J og K er en retning
+  has("O1\nG83 X50. C0. Z-10. R-5. F200\nH60. K5\nG80\nM30", "fl", "mangler desimalpunkt", false); has("O1\nG83 X50. C0. Z-10. R-5. F200\nH60. K5\nG80\nG3 X10. Z5. K5\nM30", "fl", "5 K5 mangler desimalpunkt");  // K er antall hull
   has("O1\nG92 X24 Z-20. F1.5\nM30", "fl", "2 X24 mangler desimalpunkt"); has("O1\nG0 C90\nM30", "maz", "mangler desimalpunkt", false);
   has("O1\nIF [#1 EQ 1] THEN #2=1 ELSE GOTO 5\nM30", "maz", "N5 finnes ikke");
   has("O1\nM98 P30010\nM30", "fl", "O0010 er ikke åpnet"); has("O1\nM98 P30010\nM30", "fl", "O30010", false);
