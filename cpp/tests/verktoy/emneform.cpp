@@ -1,0 +1,202 @@
+// emneform: formen verktøyet etterlater i emnet, og treffene, mot svar regnet for hånd. Platens stilling, boring og gjenging i
+// senter, stikkstål målt i hjørnet, ilgang i materialet, buer med liten radius, forslag til emne og sjekkpunkter.
+#include <cstdio>
+#include <ctime>
+#include <functional>
+#include <memory>
+
+#include "ui/cutsim.h"
+#include "ui/solid.h"
+using namespace nc;
+static int antall = 0, feil = 0;
+static void ok(const std::string& hva, bool b, const std::string& fikk = "") { antall++; if (!b) { feil++; std::printf("FEIL %s%s%s\n", hva.c_str(), fikk.empty() ? "" : ": ", fikk.c_str()); } }
+static void near(const std::string& hva, double fikk, double skal, double tol) { ok(hva, std::fabs(fikk - skal) <= tol, fmt(fikk, 3) + ", skal være " + fmt(skal, 3)); }
+
+struct Emne { double d = 100, l = 60, id = 0; Chuck kjoks; };
+using Endre = std::function<void(ToolDef&)>;
+struct Kjort {
+  Doc doc; std::unique_ptr<Machine> m; Analysis a; SolidRun run;
+  double tatt() const { return run.start.volume() - solidAt(run, *m, (int)m->steps.size()).volume(); }
+  int pa(int linje, const std::vector<int>& treff) const { int n = 0; for (int i : treff) n += m->steps[(size_t)i].line + 1 == linje; return n; }
+};
+static std::unique_ptr<Kjort> go(const std::string& prg, const char* maskin, const Emne& e = {}, const Endre& endre = {}, bool regn = true) {
+  static long long ver = 1;
+  auto k = std::make_unique<Kjort>();
+  k->doc.id = 1; k->doc.ver = ver++; k->doc.name = "t"; k->doc.ctl = maskin; k->doc.lathe = true; k->doc.lines = splitLines(prg);
+  Opt o; o.tm = timeDefaults(maskin);
+  k->m = std::make_unique<Machine>(std::vector<const Doc*>{&k->doc}, 1, o); k->m->run(); k->m->finish();
+  k->a = analyze(k->doc, {&k->doc});
+  auto& r = k->run;
+  r.defs = toolDefs(*k->m, &k->a, {}, {});
+  if (endre) for (auto& d : r.defs) endre(d);
+  inferGrooves(*k->m, r.defs);
+  std::vector<ToolInfo> T(r.defs.size());
+  for (size_t i = 0; i < T.size(); i++) { T[i].geo.r = compRadius(r.defs[i]); T[i].geo.comp = r.defs[i].comp; }
+  r.comp = compensate(*k->m, T);
+  if (!regn) return k;
+  r.chuck[0] = e.kjoks;
+  r.start.initCyl(0, e.l, e.d, e.id);
+  runSolid(r, *k->m);
+  return k;
+}
+static double ring(double ytre, double indre, double l) { return PI * (ytre * ytre - indre * indre) / 4 * l; }
+// der materialet begynner og slutter langs Z ved radius r
+static std::vector<std::array<double, 2>> langsZ(const Solid& e, double r) {
+  const Solid::End* x = nullptr; std::vector<std::array<double, 2>> ut;
+  const auto* q = e.ray(2, (int)std::lround(-e.o[1] / e.h), (int)std::lround((r - e.o[0]) / e.h), &x);
+  if (q) for (int k = 0; k < q->n; k++) ut.push_back({x[2 * k].p, x[2 * k + 1].p});
+  return ut;
+}
+static ToolDef fast(int slag, double R) { ToolDef d; d.kind = slag; d.R = R; d.src = 2; d.known = true; return d; }
+
+static const std::string FL = "%\nO1\nG21 G40 G80 G97 G99\nN1 T0101 (", SP = ")\nG97 S800 M3\n", SLUTT = "M30\n%";
+
+// Platen skal peke mot materialet også når kuttene slutter med en kort retrett på skrå, og når en borestang går rett ut av hullet
+static void plate() {
+  for (const char* T : {"CNMG 120408", "DNMG 150608", ""}) {
+    const std::string n = std::string(*T ? T : "uten kommentar") + ": ", H = FL + T + SP;
+    for (const char* U : {"10.", "5."}) {
+      auto k = go(H + "G0 X105. Z2.\nG71 U" + U + " R0.5\nG71 P10 Q20 U0 W0 F0.3\nN10 G0 X50.\nG1 Z-20. F0.2\nX70.\nZ-50.\nN20 G1 X105.\nG0 X120. Z10.\n" + SLUTT, "fl");
+      const double skal = ring(100, 50, 20) + ring(100, 70, 30);
+      near(n + "G71 U" + U + " med rette trinn", k->tatt(), skal, 0.02 * skal);
+      ok(n + "G71 uten treff", k->run.hits.empty());
+    }
+    for (const char* ut : {"G0 Z5.\n", "U-1. W0.5\nG0 Z5.\n", "X38.\nG0 Z5.\n"}) {
+      auto k = go(H + "G0 X46. Z2.\nG1 Z-30. F0.2\n" + ut + SLUTT, "fl", {100, 60, 40});
+      near(n + "innvendig, ut med " + std::string(ut).substr(0, 5), k->tatt(), ring(46, 40, 30), 0.02 * ring(46, 40, 30));
+    }
+    auto k = go(H + "G0 X96. Z2.\nG1 Z-30. F0.2\nG0 Z5.\n" + SLUTT, "fl");  // samme bane utenpå: ingen ting tyder på et hull
+    near(n + "utvendig, rett ut i Z", k->tatt(), ring(100, 96, 30), 0.02 * ring(100, 96, 30));
+  }
+}
+
+// Bor i senter på dreiebenk: ilgang i fullt emne og holder mot enden meldes, og boring med retrett er ikke et treff
+static void bor() {
+  const Emne e{60, 100};
+  auto k = go(FL + "20. DIA. DRILL" + SP + "G0 X0 Z5.\nZ-20.\nG1 Z-40. F0.2\nG0 Z5.\n" + SLUTT, "fl", e);
+  ok("bor: ilgang i materialet", k->pa(7, k->run.hits) == 1 && k->run.hits.size() == 1);
+  k = go(FL + "20. DIA. DRILL" + SP + "G0 X0 Z5.\nG83 Z-40. R-3. Q10000 F0.2\nG80\nG0 Z5.\n" + SLUTT, "fl", e);
+  ok("G83: ingen treff", k->run.hits.empty() && k->run.bodyHits.empty() && k->run.estHits.empty());
+  auto holder = [](ToolDef& d) { d.hd = 50; d.out = 60; d.src = 2; };
+  const std::string M = "%\nO1\nG21 G90 G95 G40 G80\nN1 T01 T02 M6 (20. DIA. DRILL)\nM202\nG97 S800 M203\nG0 B0. X0. Z5.\nG1 Z-";
+  ok("bor: holderen går inn i enden", !go(M + "80. F0.2\nG0 Z5.\n" + SLUTT, "maz", e, holder)->run.bodyHits.empty());
+  ok("bor: holderen går klar", go(M + "55. F0.2\nG0 Z5.\n" + SLUTT, "maz", e, holder)->run.bodyHits.empty());
+}
+
+// Gjengetapp M10x1.5 i hull Ø8,5: gjengen skal stå igjen når tappen er gått ut
+static void tapp() {
+  const std::string F = "%\nO1\nG21 G40 G80 G97 G99\nN1 T0101 (DRILL D8.5)\nG97 S800 M3\nG0 X0 Z5.\nG1 Z-25. F0.2\nG0 Z50.\nN2 T0202 (TAP M10 X 1.5)\nG97 S500 M3\nG0 X0 Z5.\n";
+  const std::string M = "%\nO1\nG21 G90 G94 G40 G80\nN1 T01 T02 M6 (DRILL D8.5)\nM200\nG97 S800 M3\nG0 B0. C0. X0. Y0. Z5.\nG1 Z-25. F200\nG0 Z50.\nN2 T02 T03 M6 (TAP M10 X 1.5)\nM200\nG17\nG97 S500 M3\nG0 B0. C0. X0. Y0. Z5.\n";
+  struct { const char *navn, *maskin; std::string prg; } T[] = {
+    {"G84 på dreiebenk", "fl", F + "G84 Z-18. R-2. F1.5\nG80\n"}, {"G32 med tapp", "fl", F + "G32 Z-18. F1.5\nM5\nG32 Z5. F1.5 M4\n"},
+    {"G84 roterende, G94", "maz", M + "G84 X0. Y0. Z-18. R3. F750\nG80\n"}, {"G84 roterende, G95", "maz", M + "G95\nG84 X0. Y0. Z-18. R3. F1.5\nG80\n"}};
+  for (auto& t : T) {
+    auto k = go(t.prg + "G0 Z50.\n" + SLUTT, t.maskin, {40, 60});
+    const Solid e = solidAt(k->run, *k->m, (int)k->m->steps.size());
+    double lo = 1e9, hi = 0, ut = 0;
+    for (double z = -14; z < -2; z += 0.05) { const Solid::End* x = nullptr; const auto* q = e.ray(0, (int)std::lround((z - e.o[2]) / e.h), (int)std::lround(-e.o[1] / e.h), &x); if (q && q->n > 1) { lo = std::min(lo, (double)x[2].p); hi = std::max(hi, (double)x[2].p); } }
+    near(std::string(t.navn) + ": kjernen", lo, 4.25, 0.05); near(std::string(t.navn) + ": bunnen av gjengen", hi, 5, 0.05);
+    for (size_t i = 0; i < k->m->steps.size(); i++) { const Step& s = k->m->steps[i]; if (k->run.defs[(size_t)s.ti].kind == ToolDef::TAP && s.t > 0 && k->m->pts[(size_t)s.b * 3 + 2] > k->m->pts[(size_t)s.a * 3 + 2]) ut += k->run.vol[i]; }
+    near(std::string(t.navn) + ": fjernet på vei ut", ut, 0, 1);
+  }
+}
+
+// Stikkstål målt i venstre eller høyre hjørne, B3 R0,4, med G41/G42 langs veggen: veggen skal stå der den er programmert
+static void stikk() {
+  for (int ref : {1, 2}) {
+    const bool v = ref == 1;  // venstre vegg i Z-20, eller høyre i Z-10
+    auto k = go(std::string("%\nO1\nG21 G40 G80\nN1 T0101 (GROOVE W3. R0.4)\nG97 S800 M3\nG0 X120. Z-15.\n") + (v ? "G41 G1 X104. Z-20." : "G42 G1 X104. Z-10.") + " F0.1\nX80.\nZ-15.\nG40 G0 X120.\nG0 Z5.\n" + SLUTT, "fl", {},
+                [&](ToolDef& d) { d = fast(ToolDef::GROOVE, 0.4); d.w = 3; d.ref = ref; d.lc = 20; });
+    const Solid e = solidAt(k->run, *k->m, (int)k->m->steps.size());
+    const auto q = langsZ(e, 45);
+    const std::string n = v ? "stikk, venstre hjørne: " : "stikk, høyre hjørne: ";
+    ok(n + "ett spor", q.size() == 2);
+    if (q.size() == 2) near(n + "veggen", v ? q[0][1] : q[1][0], v ? -20 : -10, 0.02);
+    ok(n + "bunnen", e.has(39.9, 0, -15) && !e.has(40.1, 0, -15));
+  }
+}
+
+// Ilgang med stikk- og gjengestål, og ståltyper uten oppgitt plate. Bare det som står inne i materialet skal meldes
+static void ilgang() {
+  struct { int ref; double z; bool treff; } S[] = {{1, -2, true}, {1, 0, false}, {1, 1, false}, {2, 1, true}, {2, 6.1, false}, {0, 1, true}, {0, 3.1, false}};
+  for (auto& s : S) {
+    auto k = go(FL + "GROOVE" + SP + "G0 X110. Z" + fmt(s.z) + "\nX80.\nG1 X70. F0.1\nG0 X110.\nG0 Z20.\n" + SLUTT, "fl", {}, [&](ToolDef& d) { d = fast(ToolDef::GROOVE, 0.4); d.w = 6; d.ref = s.ref; d.lc = 20; });
+    ok("stikk B6 i ilgang, hjørne " + std::to_string(s.ref) + ", Z" + fmt(s.z), (k->run.hits.size() == 1) == s.treff && k->run.hits.size() < 2, std::to_string(k->run.hits.size()) + " treff");
+  }
+  for (const char* T : {"STIKKSTAL B3 R0.2", "GJENGESTAL 60", "CNMG 120404", "0.2 RAD. 55-DEG. DIAMOND", ""}) {
+    auto k = go(FL + T + SP + "G0 X110. Z5.\nX90.\nZ-20.\nG1 X88. F0.1\nG0 X110.\n" + SLUTT, "fl");
+    ok(std::string("ilgang 5 mm inne i materialet: ") + T, k->pa(8, k->run.hits) == 1);
+    k = go(FL + T + SP + "G0 X110. Z5.\nX100.5\nZ-20.\nG1 X98. F0.1\nG0 X110.\n" + SLUTT, "fl");
+    ok(std::string("ilgang like utenfor emnet: ") + T, k->run.hits.empty());
+  }
+}
+
+// Gjengestål inn i bakkene meldes som et vanlig stål
+static void gjenge() {
+  Emne e{60, 80}; e.kjoks.on = true; e.kjoks.setSize(10); e.kjoks.setJaw(0); e.kjoks.z = -40;
+  auto R = [](ToolDef& d) { d.R = 0.1; d.known = true; };
+  auto k = go(FL + "GJENGESTAL 60" + SP + "G0 X70. Z5.\nX58.\nG32 Z-45. F2.\nG0 X70.\nZ5.\n" + SLUTT, "fl", e, R);
+  ok("gjenge 5 mm inn i bakkene", k->pa(8, k->run.fixHits) > 0);
+  k = go(FL + "GJENGESTAL 60" + SP + "G0 X70. Z5.\nX58.\nG32 Z-25. F2.\nG0 X70.\nZ5.\n" + SLUTT, "fl", e, R);
+  ok("gjenge foran bakkene", k->run.fixHits.empty() && k->run.hits.empty());
+}
+
+// Ned og opp langs aksen skal gi samme hull som den samme bevegelsen med en ørliten skråning, som regnes med tette avtrykk
+static void langsAksen() {
+  auto T = [](int slag, double R, double cr, double w, double lc) { ToolDef d = fast(slag, R); d.cr = cr; d.w = w; d.lc = lc; return d; };
+  struct { const char* navn; ToolDef d; } A[] = {{"T-sporfres", T(ToolDef::TSLOT, 8, 0, 5, 0)}, {"T-sporfres R0,5", T(ToolDef::TSLOT, 8, 0.5, 5, 0)}, {"endefres R2", T(ToolDef::ENDMILL, 8, 2, 0, 30)}, {"lollipop", T(ToolDef::LOLLI, 8, 0, 0, 0)}};
+  const std::string H = "%\nO1\nG21 G90 G94 G40 G80 G49 G69\nN1 T03 T04 M6 (X)\nM200\nG53 B0.\nG10.9 X0\nG54 G17\nG97 S4000 M3\nG0 X0. Y25. C0. Z5.\n";
+  auto vol = [&](const ToolDef& t, const char* p) { return go(H + p + SLUTT, "maz", {}, [&](ToolDef& d) { d = t; })->tatt(); };
+  for (auto& q : A) {
+    const double a = vol(q.d, "G1 Z-20. F200\n"), b = vol(q.d, "G1 Z-20. X0.02 F200\n"), c = vol(q.d, "G0 Y80.\nZ-20.\nG1 Y25. F200\nG1 Z0.\n"), d = vol(q.d, "G0 Y80.\nZ-20.\nG1 Y25. F200\nG1 X0.02 Z0.\n");
+    near(std::string(q.navn) + " ned", a, b, 0.015 * b); near(std::string(q.navn) + " opp", c, d, 0.015 * d);
+  }
+  // rett langs aksen er lollipopen én form. Delt i korte biter tok den over tjue ganger så lang tid som en endefres
+  std::string P; for (int i = 0; i < 40; i++) P += "G0 X" + fmt(40 * std::cos(i * 0.157), 3) + " Y" + fmt(40 * std::sin(i * 0.157), 3) + " Z5.\nG1 Z-50. F800\n";
+  auto tid = [&](int slag) { const clock_t t0 = clock(); vol(T(slag, 4, 0, 0, 60), P.c_str()); return (double)(clock() - t0) / CLOCKS_PER_SEC; };
+  const double lol = tid(ToolDef::LOLLI), ende = tid(ToolDef::ENDMILL);
+  ok("lollipop langs aksen går fort", lol < 8 * ende + 0.05, fmt(lol, 3) + " s mot " + fmt(ende, 3) + " s");
+}
+
+// Hele hull med sirkelinterpolasjon, der fresen er større enn radien den går i: ytterkanten skal ikke ha hakk i knekkene
+static void bue() {
+  const std::string H = "%\nO1\nG21 G90 G95 G18 G54\nN1 T1 M6 (PINNEFRES D";
+  struct { double D, r; } A[] = {{4, 1}, {6, 1}, {6, 3}, {6, 10}, {8, 25}, {12, 25}, {16, 6}};
+  for (auto& q : A) {
+    auto k = go(H + fmt(q.D) + ")\nM200\nG10.9 X0\nG97 S5000 M3\nG94 G17\nG0 B0. C0.\nG0 X" + fmt(q.r) + " Y0. Z5.\nG1 Z-10. F100\nG3 X" + fmt(q.r) + " Y0. I-" + fmt(q.r) + " J0.\nG0 Z50.\n" + SLUTT, "maz", {80, 40});
+    const double ut = q.r + q.D / 2, inn = std::max(0.0, q.r - q.D / 2), skal = PI * (ut * ut - inn * inn) * 10;
+    near("sirkel r" + fmt(q.r) + " med Ø" + fmt(q.D), k->tatt(), skal, 0.01 * skal);
+  }
+}
+
+// Forslag til emne: avstikkingen er baksiden av delen, og et bor viser lengden når programmet ellers bare planer
+static void forslag() {
+  const std::string H = "%\nO1\nG21 G40 G80 G97 G99\nT0101 (CNMG 120408)\nG96 S200 M3\n", P = "G0 X44. Z0.\nG1 X-1.6 F0.2\nG0 Z2.\n", D = "X36.\nG1 Z-52. F0.25\nG0 X44. Z5.\n", K = "T0303 (GROOVE 3. WIDE)\nG0 X44. Z-50.\nG1 X-0.5 F0.08\nG0 X44.\n";
+  auto g = [&](const std::string& p) { auto k = go(p + SLUTT, "fl", {}, {}, false); return guessStock(*k->m, &k->run.defs); };
+  for (bool kapp : {false, true}) { const auto e = g(H + P + D + (kapp ? K : "")); const std::string n = kapp ? "emne med avstikking: " : "emne: "; near(n + "forkant", e.z, 1, 0.01); near(n + "lengde", e.l, 58, 0.01); near(n + "diameter", e.d, 44, 0.01); }
+  { const auto e = g(H + "G0 X44. Z1.\nG1 X-1.6 F0.2\nG0 Z2.\nX44.\nZ0.\nG1 X-1.6\nG0 Z2.\n" + D + K); near("planing i to kutt: forkant", e.z, 2, 0.01); }
+  { const auto e = g("%\nO1\nG21 G40 G80 G97 G99\nT0303 (GROOVE 3. WIDE)\nG97 S500 M3\nG0 X44. Z-10.\nG1 X-0.5 F0.08\nG0 X44.\n"); ok("bare avstikking: forkanten følger den", e.z > -10.1 && e.z < -8.9, fmt(e.z, 2)); }
+  { const auto e = g(H + P + "T0202 (BOR D20)\nG97 S500 M3\nG0 X0 Z5.\nG1 Z-40. F0.1\nG0 Z5.\n"); near("planing og boring: lengde", e.l, 46, 0.01); }
+}
+
+// Sjekkpunktene skal ligge der arbeidet er, og et hopp skal gi samme emne som å regne fra starten
+static void sjekkpunkt() {
+  std::string p = "%\nO1\nG21 G90 G94 G40 G80\nN1 T01 T02 M6 (ENDEFRES D50)\nM200\nG10.9 X0\nG54 G17\nG97 S4000 M3\nG0 B0. C0. X0. Y0. Z100.\nG1 Z90. F9000\n";
+  const int LETT = 3000, TUNG = 240;
+  for (int i = 0; i < LETT; i++) p += i & 1 ? "X0.\n" : "X1.\n";
+  for (int i = 0; i < TUNG; i++) p += "X" + std::string(i & 1 ? "-" : "") + "120. Y" + fmt(i % 20 * 5 - 50) + " Z-" + fmt(20 + i * 0.05) + "\n";
+  auto k = go(p + "G0 Z100.\n" + SLUTT, "maz", {150, 60});
+  const auto& ck = k->run.ck; const int N = (int)k->m->steps.size();
+  ok("sjekkpunkter", !ck.empty() && ck.size() <= 16 && ck[0].first == 0, std::to_string(ck.size()));
+  int hull = 0;  // flest tunge steg uten sjekkpunkt
+  for (size_t i = 0; i < ck.size(); i++) { ok("sjekkpunktene er i rekkefølge", i == 0 || ck[i].first > ck[i - 1].first); hull = std::max(hull, (i + 1 < ck.size() ? ck[i + 1].first : N) - std::max(ck[i].first, N - TUNG)); }
+  ok("sjekkpunkter i den tunge delen", hull < TUNG / 2, std::to_string(hull) + " tunge steg uten");
+  Solid fra = k->run.start; solidAdvance(k->run, *k->m, fra, 0, N - TUNG / 3);
+  near("hopp midt i den tunge delen", solidAt(k->run, *k->m, N - TUNG / 3).volume(), fra.volume(), 0.5);
+}
+
+int main() {
+  plate(); bor(); tapp(); stikk(); ilgang(); gjenge(); langsAksen(); bue(); forslag(); sjekkpunkt();
+  std::printf("%d kontroller, %d feil\n", antall, feil);
+  return feil != 0;
+}

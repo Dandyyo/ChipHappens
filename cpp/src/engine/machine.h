@@ -74,6 +74,7 @@ struct Step {
   bool mill = false;  // fresemodus (C-akse eller roterende verktøy)
   uint8_t comp = 40;  // 40, 41 eller 42
   uint8_t plane = 18;
+  double cyl = 0;     // radien fra G7.1 (sylinderinterpolasjon), 0 ellers
 };
 // Verktøyaksen i brøkdelen f av steget
 V3 stepAxis(const Step& s, double f);

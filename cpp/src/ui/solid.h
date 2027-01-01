@@ -40,6 +40,9 @@ struct TurnShape {
   // holderen i samme plan: konvekse mangekanter rundt spissen (sete, skaft eller borestang)
   std::vector<std::vector<std::array<double, 2>>> hold;
   std::vector<std::array<double, 2>> nose;  // neseradien alene
+  // det som prøves mot emnet i ilgang: platen når målene er kjent, ellers bare spissen. Flere: alle må treffe (ukjent hjørne på stikkstål)
+  std::vector<std::vector<std::array<double, 2>>> rap;
+  std::vector<std::vector<std::array<double, 2>>> body;  // bor, brotsj og tapp: skaft og holder på den ene siden av aksen
   bool bore = false, est = true;            // borestang; anslåtte holdermål
   double barD = 0, az = 0, ar = 0;          // skaftbredde eller stangdiameter, og skaftets retning
   double barZ = 0, barR = 0, barL = 0;      // borestang: fra-punkt på midtlinjen og lengde

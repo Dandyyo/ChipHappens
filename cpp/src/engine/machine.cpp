@@ -350,6 +350,7 @@ void Machine::emit(int t, const std::vector<Pt>& list, bool ref, int ln) {
     const auto ax = axes();
     if (isNil((*mir)[(size_t)ax[0]]) != isNil((*mir)[(size_t)ax[1]])) s.comp = m.comp == 41 ? 42 : 41;
   }
+  if (!isNil(cyl)) s.cyl = cyl;
   if (t > 0 && !ref && len > 1e-6 && opt.spinCheck && !opt.legacyTime && !spinRun[0] && !spinRun[1] && !spinRun[2] && !(m.mot == 33 || t == 4))
     warn(tr("Matebevegelse mens ingen spindel går"), "advarsel");
   if (tool < 0) mkTool(m.T, line, -1);

@@ -54,7 +54,28 @@ static double axisR(const Step& s) { return std::fabs(s.v[1]) < 1e-9 ? s.v[0] : 
 // Første mating i operasjonen: B kan settes etter første ilgang, så det er her holderen står slik den skjærer
 static const Step& cutStep(const Machine& m, const std::vector<int>& steps) { for (int i : steps) if (m.steps[i].t > 0) return m.steps[i]; return m.steps[steps.front()]; }
 
-TurnShape makeTurnShape(const ToolDef& d, const Machine& m, const std::vector<int>& steps) {
+// Går ilgangen tilbake langs kuttet på mindre radius enn det som ble skåret, står skjæret inne i et hull (> 0). Utenpå: < 0
+static int insideHole(const Machine& m, const std::vector<int>& steps) {
+  int vote = 0;
+  double za = 1e30, zb = -1e30, rl = 0, len = 0;  // matingen langs Z siden forrige ilgang: utstrekning, radius x lengde og lengde
+  for (int i : steps) {
+    const Step& s = m.steps[i];
+    const double *a = &m.pts[(size_t)s.a * 3], *b = &m.pts[(size_t)s.b * 3], z0 = a[2], z1 = b[2], r0 = std::fabs(sr(a[0], a[1])), r1 = std::fabs(sr(b[0], b[1]));
+    const double dz = std::fabs(z1 - z0), L = std::hypot(dz, r1 - r0);
+    if (s.t > 0) {
+      if (dz > 0.5 * L) { za = std::min({za, z0, z1}); zb = std::max({zb, z0, z1}); rl += L * (r0 + r1) / 2; len += L; }
+      continue;
+    }
+    if (len > 0 && dz > 0.9 * L && std::min(zb, std::max(z0, z1)) - std::max(za, std::min(z0, z1)) > 0.5 * (zb - za)) {
+      const double off = (r0 + r1) / 2 - rl / len;
+      if (std::fabs(off) > 0.05) vote += off < 0 ? 1 : -1;
+    }
+    za = 1e30; zb = -1e30; rl = len = 0;
+  }
+  return vote;
+}
+
+TurnShape makeTurnShape(const ToolDef& d, const Machine& m, const std::vector<int>& steps, bool inner = false) {
   const auto& P = m.pts;
   // 1. retning fra skjæret mot holderen: snittet av retningene verktøyet trekker seg tilbake i
   double bz = 0, br = 0;
@@ -87,6 +108,10 @@ TurnShape makeTurnShape(const ToolDef& d, const Machine& m, const std::vector<in
     bz += w * (z1 - z0) / Lm; br += w * (r1 - r0) / Lm;
   }
   if (fl > 0 && r0a >= 0 && std::fabs(r0a - fr / fl) > 0.2) br += r0a > fr / fl ? 0.3 : -0.3;
+  if ((d.kind == ToolDef::TURN || d.kind == ToolDef::UNKNOWN) && br > -0.3 && (inner || insideHole(m, steps) > 0)) {
+    const double w = std::max(std::fabs(bz), 0.3);
+    bz = bz < 0 ? -w : w; br = -w;
+  }
   if (std::hypot(bz, br) < 0.2) {
     if (s0.hasV) { bz = s0.v[2]; br = axisR(s0); }
     else { bz = sp == 2 ? -1 : 1; br = 1; }
@@ -172,21 +197,46 @@ TurnShape makeTurnShape(const ToolDef& d, const Machine& m, const std::vector<in
     double off = d.ref == 1 ? -hw : d.ref == 2 ? hw : 0;
     std::vector<P2> pts;
     double cz = ez * R + pz * off, cr = er * R + pr * off;
-    sh.cz = sh.tz = cz; sh.cr = sh.tr = cr;
+    sh.cz = cz; sh.cr = cr;
+    // G41/G42 regnes fra neseradien i hjørnet stålet er målt i, ikke fra midten av platen
+    const double tip = d.ref == 1 ? -R : d.ref == 2 ? R : 0;
+    sh.tz = ez * R + pz * tip; sh.tr = er * R + pr * tip;
     circle(pts, cz + pz * (hw - R), cr + pr * (hw - R), R);
     circle(pts, cz - pz * (hw - R), cr - pr * (hw - R), R);
     pts.push_back({ez * L + pz * (off + hw), er * L + pr * (off + hw)});
     pts.push_back({ez * L + pz * (off - hw), er * L + pr * (off - hw)});
     sh.poly = hull(pts);
+    // I ilgang prøves platen litt krympet. Er hjørnet ukjent, må alle tre plasseringene treffe, og er bredden anslått, regnes den smaleste.
+    const double wk = d.w > 0 && d.inferred != 1 ? w : std::max(2 * R, 1.0), h1 = wk / 2 - 0.15;
+    const bool sure = d.inferred || (d.src == 2 && d.w > 0);
+    for (int ref = 0; ref < 3; ref++) if (!sure || ref == d.ref) {
+      const double o = ref == 1 ? -wk / 2 : ref == 2 ? wk / 2 : 0;
+      std::vector<P2> q;
+      for (double a : {0.1, L}) for (double u : {o - h1, o + h1}) q.push_back({ez * a + pz * u, er * a + pr * u});
+      sh.rap.push_back(hull(std::move(q)));
+    }
     return sh;
   }
   double ang = std::max(10.0, std::min(170.0, d.ang)) * DEG;
   // 2. banens retninger: mm mating per grad (linjens vinkel, 0–180°). Inn- og utkjøring teller nesten ikke.
   double hist[180] = {};
+  // En kort, skrå bit mot holderen rett før ilgang, eller fra den rett etter, er retrett eller innkjøring (G71 R0.5, «U2. W1.»)
+  // og ikke kontur. Den kommer igjen for hvert kutt, så summen ville ha snudd platen inn i den ferdige delen.
+  const double cb = std::cos(beta), sb = std::sin(beta);
+  auto leadMove = [&](size_t q) {
+    const bool in = q > 0 && m.steps[steps[q - 1]].t == 0, out = q + 1 < steps.size() && m.steps[steps[q + 1]].t == 0;
+    if (in == out) return false;
+    const Step& s = m.steps[steps[q]];
+    double dz = P[s.b * 3 + 2] - P[s.a * 3 + 2], dr = std::fabs(sr(P[s.b * 3], P[s.b * 3 + 1])) - std::fabs(sr(P[s.a * 3], P[s.a * 3 + 1]));
+    const double l = std::hypot(dz, dr);
+    if (in) { dz = -dz; dr = -dr; }
+    return l < 5 && std::min(std::fabs(dz), std::fabs(dr)) > 0.1 * l && dz * cb >= 0 && dr * sb >= 0 && dz * cb + dr * sb > 0.3 * l;
+  };
   for (size_t q = 0; q < steps.size(); q++) {
     const Step& s = m.steps[steps[q]];
     if (s.t == 0 || s.t == 4 || s.ref) continue;
     bool edge = q == 0 || q + 1 == steps.size() || m.steps[steps[q - 1]].t == 0 || m.steps[steps[q + 1]].t == 0;
+    if (leadMove(q)) continue;
     for (int k = s.a; k < s.b; k++) {
       double dzv = P[(k + 1) * 3 + 2] - P[k * 3 + 2];
       double drv = std::fabs(sr(P[(k + 1) * 3], P[(k + 1) * 3 + 1])) - std::fabs(sr(P[k * 3], P[k * 3 + 1]));
@@ -422,6 +472,13 @@ struct Runner {
   int endTi = -1; D3 endP{}, endV{};
   int minStep = 1 << 30, maxStep = -1;
   bool loaded = false;
+  double work = 0;  // omtrent hvor mye det koster å regne stegene om igjen, i stråler. Likt hver gang, så sjekkpunktene også blir det
+  double cost(const Prim& p) const {
+    double n[3];
+    for (int k = 0; k < 3; k++) n[k] = std::max(0.0, (std::min<double>(p.hi[k], S.o[k] + S.h * S.n[k]) - std::max<double>(p.lo[k], S.o[k])) / S.h + 1);
+    return (n[0] * n[1] + n[1] * n[2] + n[2] * n[0]) * (p.type == Prim::TURN ? 3 : p.type == Prim::THREAD ? 40 : 1);  // målt
+  }
+  void loose() { flush(); dropLoose(S, 0.1); work += 15.0 * S.n[0] * S.n[1]; }  // løse biter fjernes ved hvert verktøyskifte
 
   Runner(const SolidRun& r, const Machine& mm, Solid& s, SolidRun* stat) : run(r), m(mm), S(s), st(stat) { if (st) hitMark.assign(m.steps.size(), 0); }
 
@@ -429,15 +486,25 @@ struct Runner {
     if (hitMark[step] & bit) return;
     hitMark[step] |= (uint8_t)bit;
   }
-  // avtrykket i enden av en rett bit trengs bare når retningen endrer seg merkbart i neste bit
-  struct Joint { bool on = false; std::shared_ptr<RevTool> T; D3 p{}, v{}, d{}; int step = 0; uint8_t tag = 0; double s0 = 0, s1 = 0; } jo;
+  // Avtrykket i enden av en rett bit trengs bare når retningen endrer seg merkbart i neste bit. I små knekker forlenges de
+  // rette bitene så ytterkantene møtes, ellers blir det stående en kile på utsiden av hver knekk. at: biten i køen (-1 = ikke der)
+  struct Joint { bool on = false; std::shared_ptr<RevTool> T; D3 p{}, v{}, d{}; int step = 0; uint8_t tag = 0; double s0 = 0, s1 = 0; int at = -1; } jo;
   double path = 0;  // hvor langt mill() er kommet på steget
   void emitJoint() { if (!jo.on) return; jo.on = false; Prim p = Prim::stamp(jo.T, jo.p, jo.v); p.dir = jo.d; p.s0 = jo.s0; p.s1 = jo.s1; push(std::move(p), jo.step, jo.tag); }
-  void join(const std::shared_ptr<RevTool>& T, const D3& a, const D3& v, const D3& d) {
-    if (!jo.on) return;
-    double c = d[0] * jo.d[0] + d[1] * jo.d[1] + d[2] * jo.d[2], same = std::fabs(a[0] - jo.p[0]) + std::fabs(a[1] - jo.p[1]) + std::fabs(a[2] - jo.p[2]);
-    if (jo.T == T && same < 1e-7 && v[0] * jo.v[0] + v[1] * jo.v[1] + v[2] * jo.v[2] > 1 - 1e-12 && T->rmax * (1 - std::sqrt(std::max(0.0, (1 + c) / 2))) < 0.003) jo.on = false;
-    else emitJoint();
+  // flat: neste bit har også rett ende. Returnerer hvor langt bakover den skal forlenges
+  double join(const std::shared_ptr<RevTool>& T, const D3& a, const D3& v, const D3& d, bool flat) {
+    if (!jo.on) return 0;
+    const double c = d[0] * jo.d[0] + d[1] * jo.d[1] + d[2] * jo.d[2], same = std::fabs(a[0] - jo.p[0]) + std::fabs(a[1] - jo.p[1]) + std::fabs(a[2] - jo.p[2]);
+    if (flat && jo.at >= 0 && jo.T == T && same < 1e-7 && v[0] * jo.v[0] + v[1] * jo.v[1] + v[2] * jo.v[2] > 1 - 1e-12 && T->rmax * (1 - std::sqrt(std::max(0.0, (1 + c) / 2))) < 0.003) {
+      const double e = T->rmax * std::sqrt(std::max(0.0, 1 - c) / (1 + c));  // R tan(v/2)
+      Prim& p = pend[(size_t)jo.at];
+      for (int k = 0; k < 3; k++) p.q[k] += jo.d[k] * e;
+      p.clip(S);
+      jo.on = false;
+      return e;
+    }
+    emitJoint();
+    return 0;
   }
   void push(Prim p, int step, uint8_t tag) {
     flushTurn();
@@ -445,6 +512,7 @@ struct Runner {
     p.clip(S);
     if (p.lo[0] > p.hi[0]) { if (p.test) slots.pop_back(); return; }
     minStep = std::min(minStep, step); maxStep = std::max(maxStep, step);
+    if (!p.test) work += cost(p);
     pend.push_back(std::move(p));
     if (pend.size() >= 4000 && !jo.on) flushMill();
   }
@@ -492,6 +560,7 @@ struct Runner {
     if (r->zh < r->zl) { regVol.clear(); return; }
     Prim p = Prim::turned(r);
     p.tag = regTag; p.step = 0;
+    work += cost(p);
     ApplyStat a;
     if (st) { a.vol.assign(1, 0); a.step0 = 0; }
     applyPrims(S, {p}, st ? &a : nullptr);
@@ -629,19 +698,28 @@ struct Runner {
     const double shift = s.sp == 2 && run.xf.on ? -run.xf.L : 0;
     const ToolDef* d = s.ti >= 0 && s.ti < (int)run.defs.size() ? &run.defs[s.ti] : nullptr;
     if (!d) return;
+    const FixGeo* fx = fixture(s.sp);  // før området: plasseringen tømmer køen
+    if (!rapid && d->kind == ToolDef::TAP) {
+      const double *a = &P[(size_t)s.a * 3], *b = &P[(size_t)s.b * 3], za = a[2] + shift, zb = b[2] + shift;
+      if (std::hypot(a[0], a[1]) < 0.05 && std::hypot(b[0], b[1]) < 0.05) {
+        const bool back = tapBack(i);
+        if ((back || s.t == 4) && fx) fixTurn(*fx, sh, *d, i, za, 0, zb, 0);
+        if (back || (s.t == 4 && tapThread(*d, pitch(s), {0, 0, za}, {0, 0, zb}, {0, 0, std::cos(sh.beta) >= 0 ? 1. : -1.}, i, tagOf(s)))) return;
+      }
+    }
     if (!rapid && s.t == 4 && d->kind == ToolDef::THREAD) {
-      double lead = s.F > 20 && s.S > 0 ? s.F / s.S : s.F;  // mm/omdr, eller mm/min delt på turtallet
-      double za = P[s.a * 3 + 2], zb = P[s.b * 3 + 2];
+      const double lead = pitch(s), za = P[s.a * 3 + 2], zb = P[s.b * 3 + 2];
       if (lead > 3 * S.h && std::fabs(zb - za) > lead && std::fabs(zb - za) / lead < 500 && sh.poly.size() >= 3) {
         auto t = std::make_shared<ThreadCut>();
         t->poly = sh.poly; t->lead = lead;
         t->za = za + shift; t->zb = zb + shift;
         t->ra = std::fabs(sr(P[s.a * 3], P[s.a * 3 + 1])); t->rb = std::fabs(sr(P[s.b * 3], P[s.b * 3 + 1]));
+        if (fx) fixTurn(*fx, sh, *d, i, t->za, t->ra, t->zb, t->rb);
         push(Prim::threaded(t), i, tagOf(s));
         return;
       }
     }
-    const FixGeo* fx = fixture(s.sp);  // før området: plasseringen tømmer køen
+    const bool groove = rapid && i > 0 && m.steps[(size_t)i - 1].t == 4;  // ut av gjengen: skjer i rillen når den går på tvers
     TurnRegion& R = region(tagOf(s));
     const auto* C = comp(i);
     int n = C ? (int)C->size() - 1 : s.b - s.a;
@@ -650,7 +728,7 @@ struct Runner {
       if (fx) fixTurn(*fx, sh, *d, i, za, ra, zb, rb);
       if (!rapid) {
         const double v = R.add(sweep2(sh.poly, za, ra, zb, rb));
-        vol += v;
+        vol += v; work += 2000;
         if (st && v > 0) {  // delen av bevegelsen som ligger innenfor råemnet
           double t0 = 0, t1 = 1;
           auto clip = [&](double a, double b, double lo, double hi) { if (std::fabs(b - a) < 1e-12) { if (a < lo || a > hi) t1 = -1; return; } double u = (lo - a) / (b - a), w = (hi - a) / (b - a); if (u > w) std::swap(u, w); t0 = std::max(t0, u); t1 = std::min(t1, w); };
@@ -658,15 +736,15 @@ struct Runner {
           if (t1 > t0) st->cut[i] += (float)((t1 - t0) * std::hypot(zb - za, rb - ra));
         }
       }
-      if (!st) return;
-      if (rapid) {
-        // platen selv når størrelsen er kjent, ellers bare neseradien
-        const auto& q = d->known && d->ic > 0 ? sh.poly : sh.nose;
-        if (!q.empty() && !(hitMark[i] & 1) && R.touch(sweep2(q, za, ra, zb, rb), 0.35 + S.h * 0.4, 0.4)) note(i, 1);
+      if (!st || (groove && std::fabs(rb - ra) > 1e-6)) return;
+      if (rapid && !sh.rap.empty() && !(hitMark[i] & 1)) {
+        bool all = true;
+        for (auto& q : sh.rap) all = all && R.touch(sweep2(q, za, ra, zb, rb), 0.35 + S.h * 0.4, 0.4);
+        if (all) note(i, 1);
       }
       int bit = sh.est ? 4 : 2;
       if (hitMark[i] & (bit | 1)) return;
-      for (auto& q : sh.hold) if (R.touch(sweep2(q, za, ra, zb, rb), 0.5 + S.h, 1.5)) { note(i, bit); break; }
+      for (auto* H : {&sh.hold, &sh.body}) for (auto& q : *H) if (R.touch(sweep2(q, za, ra, zb, rb), 0.5 + S.h, 1.5)) { note(i, bit); return; }
     };
     for (int q0 = 0; q0 < n; q0++) {
       double za, ra, zb, rb;
@@ -698,10 +776,11 @@ struct Runner {
     path += L;
     auto part = [&](Prim p, double u0, double u1) { if (test) { check(std::move(p), i, 0); return; } p.dir = dir; p.s0 = s0 + u0; p.s1 = s0 + u1; push(std::move(p), i, tag); };
     auto add = [&](Prim p) { part(std::move(p), 0, L); };
-    if (!test) join(T, a, v, dir);
-    double al = d[0] * v[0] + d[1] * v[1] + d[2] * v[2], pp = std::sqrt(std::max(0.0, L * L - al * al));
+    const double al = d[0] * v[0] + d[1] * v[1] + d[2] * v[2], pp = std::sqrt(std::max(0.0, L * L - al * al));
+    const bool flat = !T->seg.empty() && std::fabs(al) < 1e-5 * L + 1e-7;  // på tvers av aksen
+    const double ext = test ? 0 : join(T, a, v, dir, flat);
     if (g.onlyBall) {  // lollipop: kapsel som er klippet ved halsen, i biter så klippet stemmer på skrå
-      int n = std::max(1, std::min(4000, (int)std::ceil(std::fabs(al) / (test ? 2.0 : 0.1))));
+      const int n = pp < 1e-6 * L + 1e-9 ? 1 : std::max(1, std::min(4000, (int)std::ceil(std::fabs(al) / (test ? 2.0 : 0.1))));
       for (int k = 0; k < n; k++) {
         D3 A, B;
         for (int z = 0; z < 3; z++) { A[z] = a[z] + d[z] * k / n + v[z] * T->A; B[z] = a[z] + d[z] * (k + 1) / n + v[z] * T->A; }
@@ -718,17 +797,27 @@ struct Runner {
       p.v = v;
       add(std::move(p));
     }
-    auto end = [&] { carry = 0; if (test) add(Prim::stamp(T, b, v)); else jo = {true, T, b, v, dir, i, tag, s0, s0 + L}; };
-    if (!T->seg.empty() && std::fabs(al) < 1e-5 * L + 1e-7) { add(Prim::prism(T, a, b, v)); end(); return; }
-    if (!T->seg.empty() && pp < 1e-6 * L + 1e-9) {  // langs aksen: forleng sylinderen bakover
-      double back = std::fabs(al);
+    if (flat) {
+      const size_t n0 = pend.size();
+      add(Prim::prism(T, {a[0] - dir[0] * ext, a[1] - dir[1] * ext, a[2] - dir[2] * ext}, b, v));
+      carry = 0;
+      if (test) add(Prim::stamp(T, b, v)); else jo = {true, T, b, v, dir, i, tag, s0, s0 + L, pend.size() == n0 + 1 ? (int)n0 : -1};
+      return;
+    }
+    if (g.cyl && pp < 1e-6 * L + 1e-9) {  // langs aksen: forleng den bredeste sylinderen bakover, og flytt det som ligger over den
+      const double back = std::fabs(al);
       auto q = std::make_shared<RevTool>(*T);
-      for (auto& s : q->seg) if (std::fabs(s.r0 - s.r1) < 1e-9 && s.a1 >= T->len - 1e-9) s.a1 += back;
+      auto cyl = [](const RevTool::Seg& s) { return std::fabs(s.r0 - s.r1) < 1e-9; };
+      double top = -1;
+      for (auto& s : T->seg) if (cyl(s) && s.r0 >= T->rmax - 1e-9) top = std::max(top, s.a1);
+      if (top < 0) top = T->len;
+      for (auto& s : q->seg) { if (s.a0 >= top - 1e-9) { s.a0 += back; s.a1 += back; } else if (cyl(s) && s.a1 >= top - 1e-9) s.a1 += back; }
       q->done();
-      if (g.cyl) { add(Prim::stamp(q, al < 0 ? b : a, v)); carry = 0; return; }
+      add(Prim::stamp(q, al < 0 ? b : a, v)); carry = 0;
+      return;
     }
     bool obl = g.cyl && !T->seg.empty();
-    if (obl) { add(Prim::oblique(T, a, b, v)); if (!g.cones && !T->ball) { end(); return; } }
+    if (obl) { add(Prim::oblique(T, a, b, v)); if (!g.cones && !T->ball) { if (test) add(Prim::stamp(T, b, v)); carry = 0; return; } }  // runde ender
     // spiss, hjørneradius og hals på skrå: tette avtrykk
     double base = std::max(0.05, std::min(1.0, 2 * std::sqrt(2 * T->rmax * 0.01)));
     double vu = std::fabs(al) / L, step = vu > 0.02 ? std::max(0.05, std::min(base, 0.1 / vu)) : base;
@@ -738,6 +827,45 @@ struct Runner {
     for (; pos < L; pos += step) { double f = pos / L; part(Prim::stamp(T, {a[0] + d[0] * f, a[1] + d[1] * f, a[2] + d[2] * f}, v), std::max(0.0, pos - step), pos); }
     part(Prim::stamp(T, b, v), std::max(0.0, pos - step), L);
     carry = 0;
+  }
+  static double pitch(const Step& s) { return s.F > 20 && s.rpm > 0 ? s.F / s.rpm : s.F; }  // mm/omdr, eller mm/min delt på turtallet
+  // Går tappen ut igjen i gjengen den nettopp skar? Steget starter der gjengen sluttet, og går rett tilbake
+  bool tapBack(int i) const {
+    if (i <= 0) return false;
+    const Step &s = m.steps[(size_t)i], &o = m.steps[(size_t)i - 1];
+    if (s.t == 0 || o.t != 4 || o.ti != s.ti || o.sp != s.sp || o.ref || s.ref) return false;
+    const double *p0 = &m.pts[(size_t)o.a * 3], *p1 = &m.pts[(size_t)o.b * 3], *q0 = &m.pts[(size_t)s.a * 3], *q1 = &m.pts[(size_t)s.b * 3];
+    double k = 0, l0 = 0, l1 = 0, gap = 0;
+    for (int c = 0; c < 3; c++) { const double u = p1[c] - p0[c], w = q1[c] - q0[c]; k += u * w; l0 += u * u; l1 += w * w; gap += std::fabs(q0[c] - p1[c]); }
+    return gap < 1e-6 && k < 0 && k * k > 0.999998 * l0 * l1;
+  }
+  // gjengetapp fra a til b langs aksen v: tennene følger stigningen
+  bool tapThread(const ToolDef& d, double lead, const D3& a, const D3& b, const D3& v, int i, uint8_t tag) {
+    const D3 u = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+    const double al = u[0] * v[0] + u[1] * v[1] + u[2] * v[2], L = std::sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]);
+    if (!(lead > 0.1 && lead < d.R && L > lead && std::fabs(std::fabs(al) - L) < 1e-6 * L + 1e-9)) return false;
+    const double dp = 0.5413 * lead;  // gjengedybde, 5/8 H
+    auto core = std::make_shared<RevTool>();
+    core->seg.push_back({0, d.R * 0.6, 1.0, d.R - dp}); core->seg.push_back({1.0, d.R - dp, std::max(2.0, L + 1), d.R - dp}); core->done();
+    push(Prim::stamp(core, al < 0 ? b : a, v), i, tag);
+    if (lead > 3 * S.h) {
+      auto t = std::make_shared<ThreadCut>();
+      t->o = a; t->v = v;
+      D3 e = std::fabs(v[2]) < 0.9 ? D3{0, 0, 1} : D3{1, 0, 0};
+      double k = e[0] * v[0] + e[1] * v[1] + e[2] * v[2];
+      D3 x = {e[0] - k * v[0], e[1] - k * v[1], e[2] - k * v[2]};
+      double l = std::sqrt(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]);
+      for (double& c : x) c /= l;
+      const D3 y = {v[1] * x[2] - v[2] * x[1], v[2] * x[0] - v[0] * x[2], v[0] * x[1] - v[1] * x[0]};
+      // vinkelen følger høyden, så flere slag i samme hull (G84 med Q) treffer den samme gjengen
+      const double f = 2 * PI * std::fmod((a[0] * v[0] + a[1] * v[1] + a[2] * v[2]) / lead, 1.0), cf = std::cos(f), sf = std::sin(f);
+      for (int c = 0; c < 3; c++) { t->u[c] = x[c] * cf + y[c] * sf; t->w[c] = y[c] * cf - x[c] * sf; }
+      double hp = lead * 0.44, tip = lead * 0.0625;
+      t->poly = {{-hp, -dp - 0.01}, {hp, -dp - 0.01}, {tip, 0}, {-tip, 0}};
+      t->za = 0; t->zb = al; t->ra = t->rb = d.R; t->lead = lead;
+      push(Prim::threaded(t), i, tag);
+    }
+    return true;
   }
   void mill(int i) {
     const Step& s = m.steps[i];
@@ -751,43 +879,29 @@ struct Runner {
     const auto& P = m.pts;
     D3 v = {0, 0, 1};
     auto toM = [&](D3 w) { if (s.sp == 2 && run.xf.on) { auto q = toMain(run.xf, 2, w[0], w[1], w[2] + run.xf.L); w = {q[0], q[1], q[2]}; } return w; };
-    auto axis = [&](double f) { V3 w = stepAxis(s, f); return toM({w[0], w[1], w[2]}); };
+    const auto* C = comp(i);
+    // G41/G42 i sylinderinterpolasjon: C-aksen dreier til det korrigerte punktet, så fresen peker rett inn mot senter der
+    const bool roll = C && s.cyl > 0 && s.hasV && std::fabs(s.v[2]) < 1e-3, swing = s.rotV || roll;
+    auto axis = [&](double f) {
+      if (roll) {
+        const double x = f * (double)(C->size() - 1); const size_t k = std::min((size_t)x, C->size() - 2);
+        const D3 &p = (*C)[k], &q = (*C)[k + 1]; const double e = x - (double)k, wx = p[0] + (q[0] - p[0]) * e, wy = p[1] + (q[1] - p[1]) * e, l = std::hypot(wx, wy);
+        if (l > 1e-9) return toM({wx / l, wy / l, 0});
+      }
+      V3 w = stepAxis(s, f); return toM({w[0], w[1], w[2]});
+    };
     if (s.hasV) { v = {s.v[0], s.v[1], s.v[2]}; double l = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); if (l > 1e-9) for (double& x : v) x /= l; else v = {0, 0, 1}; }
     v = toM(v);
-    const auto* C = comp(i);
     auto at = [&](int q) -> D3 { return C ? toMain(run.xf, s.sp, (*C)[q][0], (*C)[q][1], (*C)[q][2]) : toMain(run.xf, s.sp, P[q * 3], P[q * 3 + 1], P[q * 3 + 2]); };
     int qa = C ? 0 : s.a, qb = C ? (int)C->size() - 1 : s.b;
     uint8_t tag = tagOf(s);
-    if (const FixGeo* fx = fixture(s.sp)) fixMill(*fx, d, i, at, qa, qb, [&](double f) { return s.rotV ? axis(f) : v; });
+    if (const FixGeo* fx = fixture(s.sp)) fixMill(*fx, d, i, at, qa, qb, [&](double f) { return swing ? axis(f) : v; });
     const auto& T = rapid ? g.rap : g.all;
     if (rapid && !near(at, qa, qb, d)) return;
-    if (s.rotV) v = axis(0);
-    // gjengetapp: tennene følger stigningen
-    if (!rapid && s.t == 4 && d.kind == ToolDef::TAP) {
-      double lead = s.F > 20 && s.S > 0 ? s.F / s.S : s.F;
-      D3 a = at(qa), b = at(qb), u = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
-      double al = u[0] * v[0] + u[1] * v[1] + u[2] * v[2], L = std::sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]);
-      if (lead > 0.1 && lead < d.R && L > lead && std::fabs(std::fabs(al) - L) < 1e-6 * L + 1e-9) {
-        double dp = 0.5413 * lead;  // gjengedybde, 5/8 H
-        auto core = std::make_shared<RevTool>();
-        core->seg.push_back({0, d.R * 0.6, 1.0, d.R - dp}); core->seg.push_back({1.0, d.R - dp, std::max(2.0, L + 1), d.R - dp}); core->done();
-        push(Prim::stamp(core, al < 0 ? b : a, v), i, tag);
-        if (lead > 3 * S.h) {
-          auto t = std::make_shared<ThreadCut>();
-          t->o = a; t->v = v;
-          D3 e = std::fabs(v[2]) < 0.9 ? D3{0, 0, 1} : D3{1, 0, 0};
-          double k = e[0] * v[0] + e[1] * v[1] + e[2] * v[2];
-          D3 x = {e[0] - k * v[0], e[1] - k * v[1], e[2] - k * v[2]};
-          double l = std::sqrt(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]);
-          for (double& c : x) c /= l;
-          t->u = x; t->w = {v[1] * x[2] - v[2] * x[1], v[2] * x[0] - v[0] * x[2], v[0] * x[1] - v[1] * x[0]};
-          double hp = lead * 0.44, tip = lead * 0.0625;
-          t->poly = {{-hp, -dp - 0.01}, {hp, -dp - 0.01}, {tip, 0}, {-tip, 0}};
-          t->za = 0; t->zb = al; t->ra = t->rb = d.R; t->lead = lead;
-          push(Prim::threaded(t), i, tag);
-        }
-        return;
-      }
+    if (swing) v = axis(0);
+    if (!rapid && d.kind == ToolDef::TAP) {
+      if (tapBack(i)) { endTi = s.ti; endP = at(qb); endV = v; return; }
+      if (s.t == 4 && tapThread(d, pitch(s), at(qa), at(qb), v, i, tag)) return;
     }
     D3 p0 = at(qa);
     if (rapid) check(Prim::stamp(T, p0, v), i, 0);
@@ -796,9 +910,9 @@ struct Runner {
     path = 0;
     for (int q = qa, qn; q < qb; q = qn) {
       qn = q + 1;
-      if (!s.rotV) while (qn < qb && qn - q < 64 && straight(at, q, qn + 1)) qn++;
+      if (!swing) while (qn < qb && qn - q < 64 && straight(at, q, qn + 1)) qn++;
       D3 a = at(q), b = at(qn);
-      if (!s.rotV) { move(g, T, a, b, v, i, tag, rapid, carry); }
+      if (!swing) { move(g, T, a, b, v, i, tag, rapid, carry); }
       else {  // aksen svinger: små biter med fast akse
         D3 v0 = axis((double)(q - qa) / (qb - qa)), v1 = axis((double)(q - qa + 1) / (qb - qa));
         double c = std::max(-1.0, std::min(1.0, v0[0] * v1[0] + v0[1] * v1[1] + v0[2] * v1[2])), ang = std::acos(c);
@@ -837,7 +951,7 @@ struct Runner {
       }
     }
     if (!rapid) { endTi = s.ti; endP = at(qb); endV = v; }  // avtrykket her er alt gjort
-    if (st && (rapid ? g.full != nullptr : !(d.src == 0 && d.hd <= 0))) bodyCheck(g, s, i, at, qa, qb, [&](double f) { return s.rotV ? axis(f) : v; });
+    if (st && (rapid ? g.full != nullptr : !(d.src == 0 && d.hd <= 0))) bodyCheck(g, s, i, at, qa, qb, [&](double f) { return swing ? axis(f) : v; });
   }
   // ligger alle punktene mellom q0 og q1 på en rett linje (1,5 µm)?
   template <class A> static bool straight(A& at, int q0, int q1) {
@@ -883,7 +997,6 @@ struct Runner {
     if (s.ref) return;
     if (s.t == 0) {
       if (!st) return;
-      if (!s.mill && i > 0 && m.steps[i - 1].t == 4) return;  // retrett fra gjenge skjer i rillen
     }
     if (s.mill) mill(i); else turn(i);
   }
@@ -1197,6 +1310,52 @@ bool fitGroove(const SolidRun& run, const Machine& m, const std::vector<int>& ti
   return found;
 }
 
+/* ---------- Det som kontrolleres i ilgang ---------- */
+// Dreiestål: platen når størrelsen er kjent, ellers nesen med en radius som er stor nok til å gi utslag, flyttet så tuppen står i samme punkt
+static void rapidShape(TurnShape& sh, const ToolDef& d, double h) {
+  if (d.kind == ToolDef::GROOVE) return;  // laget i makeTurnShape
+  if (d.known && d.ic > 0) { sh.rap = {sh.poly}; return; }
+  const double R = std::max({std::min(d.R, 2.0), 0.5, h}), rn = std::max(std::fabs(sh.tz), std::fabs(sh.tr)), k = rn > 0 ? std::max(0.0, R - rn) / rn : 0;
+  std::vector<P2> q;
+  circle(q, sh.cz + sh.tz * k, sh.cr + sh.tr * k, R, 12);
+  sh.rap = {hull(q)};
+}
+// Bor, brotsj og tapp i senter: skjæret, og skaft og holder bak det. Skaftet bare når skjærlengden er oppgitt, som ved fresing
+static void centerTool(TurnShape& sh, const ToolDef& d, double h) {
+  const double e = std::cos(sh.beta) >= 0 ? 1 : -1;
+  auto box = [&](double a0, double a1, double r0, double r1) { return hull({{e * a0, r0}, {e * a1, r0}, {e * a1, r1}, {e * a0, r1}}); };
+  sh.rap = {d.known ? sh.poly : box(0.1, 5, 0, 0.5 + h)};  // ukjent diameter: bare midten
+  const ToolBody b = toolBody(d);
+  sh.est = b.est;
+  if (d.src == 0 && d.hd <= 0) return;  // ukjent verktøy
+  for (auto& q : b.seg) if (q.part == ToolBody::HOLDER || d.lc > 0 || d.neck > 0) sh.body.push_back(box(q.a0, q.a1, 0, std::max(q.r0, q.r1)));
+}
+// Peker verken inn- eller utkjøringen på tvers, avgjør emnet: står skjæret inne i et hull når operasjonen starter?
+// Da er det hull i midten, og mer materiale utenfor første kutt enn innenfor.
+static bool cutsInside(const Solid& S, const Machine& m, const std::vector<int>& steps, const SubXf& xf) {
+  for (int i : steps) {
+    const Step& s = m.steps[i];
+    const double *a = &m.pts[(size_t)s.a * 3], *b = &m.pts[(size_t)s.b * 3], r0 = std::fabs(sr(a[0], a[1])), r1 = std::fabs(sr(b[0], b[1]));
+    if (s.t == 0 || std::fabs(b[2] - a[2]) < std::max(1.0, 3 * std::fabs(r1 - r0))) continue;
+    int vote = 0;
+    for (double f : {0.1, 0.3, 0.5, 0.7, 0.9}) {
+      const double z = a[2] + (b[2] - a[2]) * f - (s.sp == 2 && xf.on ? xf.L : 0), r = r0 + (r1 - r0) * f;
+      const Solid::End* e = nullptr;
+      const Solid::Ray* q = S.ray(0, (int)std::lround((z - S.o[2]) / S.h), (int)std::lround(-S.o[1] / S.h), &e);
+      if (!q || !q->n) continue;
+      double in = 0, out = 0;
+      for (int k = 0; k < q->n; k++) {
+        const double x0 = e[2 * k].p, x1 = e[2 * k + 1].p;
+        if (x0 < 0 && x1 > 0) in = 1e9;
+        in += std::max(0.0, std::min(x1, r) - std::max(x0, 0.0)); out += std::max(0.0, x1 - std::max(x0, r));
+      }
+      vote += out > in + 0.5 ? 1 : -1;
+    }
+    return vote > 0;
+  }
+  return false;
+}
+
 void runSolid(SolidRun& run, const Machine& m) {
   auto t0 = std::chrono::steady_clock::now();
   const auto& S0 = m.steps;
@@ -1215,16 +1374,26 @@ void runSolid(SolidRun& run, const Machine& m) {
     }
   }
   for (auto it = run.compOf.begin(); it != run.compOf.end();) if (it->second.size() < 2 || it->first < 0 || it->first >= N) it = run.compOf.erase(it); else ++it;
-  for (auto& st : turnOps(m)) {
+  auto shape = [&](const std::vector<int>& st, bool inner) {
     const Step& s = cutStep(m, st);
     double rmin = 1e30, zl = 1e30, zh = -1e30;
     for (int q : st) if (S0[q].t > 0) for (int k = S0[q].a; k <= S0[q].b; k++) { rmin = std::min(rmin, std::hypot(m.pts[k * 3], m.pts[k * 3 + 1])); zl = std::min(zl, m.pts[k * 3 + 2]); zh = std::max(zh, m.pts[k * 3 + 2]); }
-    if (rmin > 1e29 || s.ti >= (int)run.defs.size()) continue;
     const ToolDef& d = run.defs[s.ti];
-    TurnShape sh = makeTurnShape(d, m, st);
-    if (!d.round()) { circle(sh.nose, sh.cz, sh.cr, std::max(0.05, std::min(d.R, 2.0)), 12); sh.nose = hull(sh.nose); addHolder(sh, d, s, rmin, zh - zl); }
-    run.shapes.push_back(std::move(sh));
+    TurnShape sh = makeTurnShape(d, m, st, inner);
+    if (d.round()) centerTool(sh, d, run.start.h);
+    else { circle(sh.nose, sh.cz, sh.cr, std::max(0.05, std::min(d.R, 2.0)), 12); sh.nose = hull(sh.nose); rapidShape(sh, d, run.start.h); addHolder(sh, d, s, rmin, zh - zl); }
+    return sh;
+  };
+  std::map<int, std::vector<int>> unsure;  // første steg -> operasjoner der bevegelsene ikke viser om skjæret står i et hull
+  for (auto& st : turnOps(m)) {
+    const int ti = cutStep(m, st).ti;
+    bool fed = false;
+    for (int q : st) fed = fed || S0[q].t > 0;
+    if (!fed || ti >= (int)run.defs.size()) continue;
+    const ToolDef& d = run.defs[ti];
+    run.shapes.push_back(shape(st, false));
     for (int q : st) run.shapeOf[q] = (int)run.shapes.size() - 1;
+    if ((d.kind == ToolDef::TURN || d.kind == ToolDef::UNKNOWN) && std::fabs(std::sin(run.shapes.back().beta)) < 0.35 && insideHole(m, st) == 0) unsure[st.front()] = st;
   }
   Solid cur = run.start;
   // én farge per T-nummer
@@ -1235,15 +1404,26 @@ void runSolid(SolidRun& run, const Machine& m) {
     if (k == run.tagT.size()) run.tagT.push_back(m.tools[i].T);
     run.tagOf[i] = (uint8_t)((k - 1) % 126 + 1);
   }
-  const int maxCk = cur.h < 0.3 && cur.bytes() > 60000000 ? 8 : 16, every = std::max(300, (N + maxCk - 1) / maxCk);
+  const int maxCk = cur.h < 0.3 && cur.bytes() > 60000000 ? 8 : 16;
   Runner R(run, m, cur, &run);
+  // Sjekkpunktene følger arbeidet og ikke antall steg, så det tar omtrent like lang tid å hoppe dit man vil. 20 millioner
+  // stråler er under et tidels sekund. Blir det for mange sjekkpunkter, fjernes det som lager det minste hullet.
+  std::vector<double> done;  // arbeidet ved hvert sjekkpunkt
+  auto checkpoint = [&](int i) {
+    run.ck.push_back({i, std::make_shared<Solid>(cur)}); done.push_back(R.work);
+    if ((int)done.size() <= maxCk) return;
+    size_t k = 1;
+    for (size_t q = 2; q + 1 < done.size(); q++) if (done[q + 1] - done[q - 1] < done[k + 1] - done[k - 1]) k = q;
+    run.ck.erase(run.ck.begin() + (long)k); done.erase(done.begin() + (long)k);
+  };
   for (int i = 0; i < N; i++) {
     if (run.cancel) return;
     // samme rekkefølge som i solidAdvance: løse biter fjernes ved hvert verktøyskifte, etter sjekkpunktet
-    if (i % every == 0) { R.flush(); if (run.cancel) return; run.ck.push_back({i, std::make_shared<Solid>(cur)}); }
+    if (i == 0 || R.work - done.back() >= std::max(2e7, R.work / maxCk)) { R.flush(); if (run.cancel) return; checkpoint(i); }
     if ((i & 63) == 0) run.progress = float(i) / std::max(1, N);
     const Step& s = S0[i];
-    if (i > 0 && s.ti != S0[i - 1].ti) { R.flush(); dropLoose(cur, 0.1); }
+    if (i > 0 && s.ti != S0[i - 1].ti) R.loose();
+    if (auto u = unsure.find(i); u != unsure.end()) { R.flush(); if (cutsInside(cur, m, u->second, run.xf)) run.shapes[(size_t)run.shapeOf[i]] = shape(u->second, true); }
     if (s.mill && s.t > 0 && !s.ref && (s.ti < 0 || s.ti >= (int)run.defs.size() || !run.defs[s.ti].round())) { run.skipped++; continue; }
     R.step(i);
   }
@@ -1259,7 +1439,7 @@ void runSolid(SolidRun& run, const Machine& m) {
 void solidAdvance(const SolidRun& run, const Machine& m, Solid& cur, int from, int to) {
   Runner R(run, m, cur, nullptr);
   for (int i = std::max(0, from); i < to && i < (int)m.steps.size(); i++) {
-    if (i > 0 && m.steps[i].ti != m.steps[i - 1].ti) { R.flush(); dropLoose(cur, 0.1); }
+    if (i > 0 && m.steps[i].ti != m.steps[i - 1].ti) R.loose();
     R.step(i);
   }
   R.flush();
@@ -1279,7 +1459,9 @@ SolidGuess guessStock(const Machine& m, const std::vector<ToolDef>* defs) {
   SolidGuess g;
   const auto& P = m.pts;
   double rmax = 0, zmax = -1e30, zmin1 = 1e30, zmax2 = -1e30, rmax2 = 0, rface = 0;
-  std::vector<double> faceZ;
+  double zbore = 0, zfront = -1e30;  // dypeste boring i senter, og lengst frem et annet verktøy enn stikkstålet har skåret
+  std::vector<double> faceZ, partZ;   // planing, og flater som er stukket
+  auto parting = [&](const Step& s) { return defs && s.ti >= 0 && s.ti < (int)defs->size() && (*defs)[(size_t)s.ti].kind == ToolDef::GROOVE; };
   for (auto& s : m.steps) {
     if (s.t == 0 || s.ref || s.mill) continue;
     bool axial = true;
@@ -1287,14 +1469,14 @@ SolidGuess guessStock(const Machine& m, const std::vector<ToolDef>* defs) {
     for (int k = s.a; k <= s.b; k++) {
       double r = std::hypot(P[k * 3], P[k * 3 + 1]), z = P[k * 3 + 2];
       if (s.sp == 2) { rmax2 = std::max(rmax2, r); if (!axial) zmax2 = std::max(zmax2, z); g.hasSub = true; }
-      else { rmax = std::max(rmax, r); zmax = std::max(zmax, z); if (!axial) zmin1 = std::min(zmin1, z); }
+      else { rmax = std::max(rmax, r); zmax = std::max(zmax, z); if (!axial) zmin1 = std::min(zmin1, z); else zbore = std::min(zbore, z); if (!parting(s)) zfront = std::max(zfront, z); }
     }
   }
   // planing: radiell bevegelse ved fast Z over nesten hele flaten
   for (auto& s : m.steps) {
     if (s.t == 0 || s.ref || s.mill || s.sp == 2) continue;
     double z0 = P[s.a * 3 + 2], z1 = P[s.b * 3 + 2], r0 = std::fabs(P[s.a * 3]), r1 = std::fabs(P[s.b * 3]);
-    if (std::fabs(z1 - z0) < 1e-3 && std::max(r0, r1) > 0.85 * rmax && std::min(r0, r1) < 0.35 * rmax) { faceZ.push_back(z0); rface = std::max(rface, std::max(r0, r1)); }
+    if (std::fabs(z1 - z0) < 1e-3 && std::max(r0, r1) > 0.85 * rmax && std::min(r0, r1) < 0.35 * rmax) { (parting(s) ? partZ : faceZ).push_back(z0); rface = std::max(rface, std::max(r0, r1)); }
   }
   if (rmax <= 0 && rmax2 <= 0) return g;
   // diameter: der planingen starter (første operasjon), ellers største dreieradius på hovedspindelen
@@ -1306,9 +1488,11 @@ SolidGuess guessStock(const Machine& m, const std::vector<ToolDef>* defs) {
     if (dzv > 2 && dzv > 3 * drv) rpass = std::max(rpass, std::max(std::fabs(P[s.a * 3]), std::fabs(P[s.b * 3])));
   }
   g.d = std::ceil(2 * (rface > 0 ? rface : rpass > 0 ? rpass : rmax > 0 ? rmax : rmax2) - 0.05);
+  // avstikkingen er baksiden av delen. Den er forkant bare når ingenting er skåret foran den
+  if (faceZ.empty() && !partZ.empty() && *std::max_element(partZ.begin(), partZ.end()) > zfront - 0.5) faceZ = partZ;
   std::sort(faceZ.begin(), faceZ.end());
   faceZ.erase(std::unique(faceZ.begin(), faceZ.end(), [](double a, double b) { return std::fabs(a - b) < 1e-3; }), faceZ.end());
-  if (faceZ.size() >= 2) g.z = faceZ.back() + (faceZ.back() - faceZ[faceZ.size() - 2]);
+  if (faceZ.size() >= 2 && faceZ.back() - faceZ[faceZ.size() - 2] <= 8) g.z = faceZ.back() + (faceZ.back() - faceZ[faceZ.size() - 2]);
   else if (!faceZ.empty()) g.z = faceZ.back() + 1;
   else g.z = 0;
   // ilgang på tvers ved fast Z før første planing: forkanten må ligge under den
@@ -1354,7 +1538,7 @@ SolidGuess guessStock(const Machine& m, const std::vector<ToolDef>* defs) {
     }
     g.l = std::ceil(g.z + g.subL + 1);
   }
-  else g.l = std::ceil(g.z + main + 5);
+  else g.l = std::ceil(g.z + (main < 1 ? std::max(main, -zbore) : main) + 5);  // bare planing og boring: boret viser hvor langt inn delen går
   if (g.l <= 0) g.l = 50;
   return g;
 }
