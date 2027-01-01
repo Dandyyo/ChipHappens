@@ -47,3 +47,5 @@ grader-kort.step 37647.60338 5952.43223 1
 grader-blandet.step 50720.5901 9101.4271 2
 # samme del flere ganger med MAPPED_ITEM i flere nivåer: dreid, skalert og speilet
 speilet.step 584916.1738 50959.5730 4
+# to bokser ved siden av hverandre i samme flatemodell, den ene med innsiden ut: ikke et hulrom. Regnet for hånd
+flatemodell-snudd.step 3000 1600 2

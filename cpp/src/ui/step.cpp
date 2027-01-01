@@ -1564,22 +1564,27 @@ bool loadStep(const std::string& d, std::vector<std::array<float, 3>>& tri, Step
       // volumet av hvert skall, og av det største ytterskallet i hvert legeme
       std::vector<double> vols(range.size(), 0);
       std::vector<bool> bads(range.size(), false);
-      std::map<int64_t, double> big;
+      std::vector<std::array<P3, 2>> box(range.size(), {P3{INF, INF, INF}, P3{-INF, -INF, -INF}});
+      std::map<int64_t, size_t> big;
       for (size_t i = 0; i < range.size(); i++) {
         P3 c0{};
         bool c = false;
         for (size_t k = range[i].first; k < range[i].second; k++) {
           info.faces++; info.bad += faces[k].bad; info.tol = std::max(info.tol, faces[k].tol); bads[i] = bads[i] || faces[k].bad;
+          for (auto& p : faces[k].tri) for (size_t x = 0; x < 3; x++) { box[i][0][x] = std::min(box[i][0][x], p[x]); box[i][1][x] = std::max(box[i][1][x], p[x]); }
           for (size_t q = 0; q + 2 < faces[k].tri.size(); q += 3) { const auto& t = faces[k].tri; if (!c) { c0 = t[q]; c = true; } vols[i] += dot(t[q] - c0, cross(t[q + 1] - c0, t[q + 2] - c0)); }
         }
-        if (double& b = big[mo.shells[i].item]; !mo.shells[i].hole && !bads[i] && std::fabs(vols[i]) > std::fabs(b)) b = vols[i];
+        if (size_t& b = big.emplace(mo.shells[i].item, i).first->second; !mo.shells[i].hole && !bads[i] && (bads[b] || std::fabs(vols[i]) > std::fabs(vols[b]))) b = i;
       }
       std::set<int64_t> seen;
       for (size_t i = 0; i < range.size(); i++) {
         const Shell& s = mo.shells[i];
         const bool bad = bads[i];
-        // en flatemodell med flere lukkede skall sier ikke hva som er hulrom: det er de som er vendt motsatt av det største
-        const bool hole = s.hole || (!bad && vols[i] * big[s.item] < 0);
+        // en flatemodell med flere lukkede skall sier ikke hva som er hulrom: det er de som er vendt motsatt av det største og ligger inne i det
+        const size_t b = big[s.item];
+        bool in = !bad && !bads[b] && vols[i] * vols[b] < 0;
+        for (size_t x = 0; x < 3; x++) in = in && box[i][0][x] > box[b][0][x] && box[i][1][x] < box[b][1][x];
+        const bool hole = s.hole || in;
         if (s.solid ? !hole : seen.insert(s.item).second) (s.solid ? info.solids : info.open) += (int)s.at.size();
         // et ytterskall med normalene innover: vend det. Hulrom skal peke innover
         const bool turn = s.solid && !bad && (hole ? vols[i] > 0 : vols[i] < 0);
