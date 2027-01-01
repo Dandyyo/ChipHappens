@@ -42,14 +42,14 @@ wtap 135 -22
 dirtyis 0
 line 6 G0 X 50. Z5.
 close
-; en verdi i «Legg til» er med, også når knappen ikke er trykket
+; en verdi i «Legg til» er med, også når knappen ikke er trykket, og desimalkomma blir punktum
 goto 13
 dlg assist
 wtap 182 -102
-chars 12.
+chars 12,5
 winshot @UT@/assistent.png
 wtap 619 -22
-line 13 G1 Z-20. X12.
+line 13 G1 Z-20. X12.5
 ; G76 er gjenging på dreiebenken, ikke finboring: veiviseren skal ikke skrive om linjen
 open @EKS@/eksempel-aksel.nc
 ro

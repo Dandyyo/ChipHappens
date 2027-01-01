@@ -656,33 +656,13 @@ bool App::goDef(Pos c, bool click) {
   const std::string& t = cur()->text.lines[c.line];
   auto bp = parse(t);
   const Block& b = *bp;
-  const Prog* p = progOf(*sim->ana->ix, c.line);
-  const Word* w = nullptr;
-  for (auto& x : b.st.words) if (c.col >= x.s && c.col <= x.e) { w = &x; break; }
-  auto lab = [&](double v) -> bool {
-    if (!p) return false;
-    auto it = p->labels.find((long long)v);
-    if (it == p->labels.end()) { msg("N" + jsNum(v) + tr(" finnes ikke")); return true; }
-    gotoLine(it->second[0]);
+  std::vector<Document*> order{cur()};
+  for (auto& d : docs) if (d.get() != cur()) order.push_back(d.get());
+  std::vector<nc::IndexP> all;
+  for (Document* d : order) all.push_back(index(engineDoc(*d)));
+  if (const auto r = ops::findDef(all, c.line, c.col); r.has) {
+    if (r.line < 0) msg(r.miss); else gotoLine(r.line, order[(size_t)r.ix]);
     return true;
-  };
-  if (b.st.go.has && b.st.go.f < 0 && c.col >= b.gotoAt[0] && c.col <= b.gotoAt[1]) return lab(b.st.go.v);
-  if (w && w->hasStatic() && (w->L == 'H' || w->L == 'Q') && b.hasM(98) && !b.word('P')) return lab(w->v);
-  if (w && w->hasStatic() && (w->L == 'P' || w->L == 'Q')) {
-    bool g7073 = false;
-    for (int g : b.G) if (g >= 700 && g <= 730) g7073 = true;
-    if (g7073 && p) { auto it = p->labels.find((long long)w->v); if (it != p->labels.end()) { gotoLine(it->second[0]); return true; } }
-    if (b.hasM(98) || b.hasG(650) || b.hasG(660)) {
-      std::vector<Document*> order{cur()};
-      for (auto& d : docs) order.push_back(d.get());
-      for (Document* d : order) {
-        nc::Doc e = engineDoc(*d);
-        auto ix = index(e);
-        for (auto& q : ix->progs) if ((q.o.has && !q.o.str && q.o.n == (long long)w->v) || (!q.o.has && q.hasFo && q.fo == (long long)w->v)) { gotoLine(q.start, d); return true; }
-      }
-      msg("O" + jsNum(w->v) + tr(" er ikke åpnet"));
-      return true;
-    }
   }
   for (auto& r : b.refs) if (c.col >= r.s && c.col <= r.e) {
     O.tab = "var";
@@ -830,9 +810,7 @@ void App::doDiff() {
   for (int k = 0; k < 2; k++) { auto& p = panes[k]; p.ed.chars.clear(); p.ed.pads.assign(p.d->text.lines.size(), 0); p.ed.padsVer++; dk[k].assign(p.d->text.lines.size(), 0); }
   if (panes[0].d == panes[1].d) { cmp.b.clear(); return; }
   NormOpt o; o.n = cmp.n; o.ws = cmp.ws; o.cm = cmp.cm;
-  std::vector<std::string> A, B;
-  for (auto& t : panes[0].d->text.lines) A.push_back(normLine(t, o));
-  for (auto& t : panes[1].d->text.lines) B.push_back(normLine(t, o));
+  const auto A = normLines(panes[0].d->text.lines, o), B = normLines(panes[1].d->text.lines, o);
   // teksten kan være endret siden sist: den valgte forskjellen finnes igjen på linjene i filen som er uendret, ikke på nummeret
   const auto old = cmp.b; const int was = cmp.i;
   const int k = panes[0].d->text.ver == cmp.ver[0] ? 0 : panes[1].d->text.ver == cmp.ver[1] ? 2 : -1;
@@ -955,12 +933,12 @@ void App::toggleSkip() {
   const bool up = ed().cur < ed().anchor;
   auto L = cur()->text.lines;
   bool all = true;
-  for (int l = a; l <= b; l++) { std::string t = trim(L[l]); if (!t.empty() && t[0] != '/') all = false; }
+  for (int l = a; l <= b; l++) { std::string t = trim(L[l]); if (!t.empty() && t[0] != '/' && t[0] != '%') all = false; }
   for (int l = a; l <= b; l++) {
     std::string& t = L[l];
     size_t k = 0;
     while (k < t.size() && (t[k] == ' ' || t[k] == '\t')) k++;
-    if (all) { if (k < t.size() && t[k] == '/') t.erase(k, 1); }
+    if (all) { if (k < t.size() && t[k] == '/') t.erase(k, k + 1 < t.size() && std::isdigit((unsigned char)t[k + 1]) ? 2 : 1); }  // «/2 N10»: nummeret hører til
     else if (!trim(t).empty() && t[k] != '/' && t[k] != '%') t = "/" + t;
   }
   applyLines(L, "");
@@ -971,12 +949,11 @@ void App::toggleComment() {
   auto [a, b] = selRange(has);
   const bool up = ed().cur < ed().anchor;
   auto L = cur()->text.lines;
-  for (int l = a; l <= b; l++) {
-    std::string& t = L[l];
-    std::string tt = trim(t);
-    if (tt.empty() || tt[0] == '%') continue;
-    if (!commentOff(t)) t = commentOn(t);
-  }
+  // Alle linjene går samme vei. Ellers ble en linje som var kommentert bort fra før, til kode igjen når koden rundt ble kommentert
+  bool all = true;
+  auto skip = [&](int l) { const std::string t = trim(L[l]); return t.empty() || t[0] == '%'; };
+  for (int l = a; l <= b; l++) if (std::string t = L[l]; !skip(l) && !commentOff(t)) all = false;
+  for (int l = a; l <= b; l++) if (!skip(l)) { if (all) commentOff(L[l]); else L[l] = commentOn(L[l]); }
   applyLines(L, "");
   if (has) markLines(ed(), a, b, up);
 }

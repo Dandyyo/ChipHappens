@@ -99,7 +99,7 @@ void App::calcFetch() {
     C.want = 1; C.re = d.R; if (d.kr > 0) C.tkr = d.kr;
     if (d.sa >= 0 && solidRun && solidFresh()) { const size_t k = (size_t)(s - S.data()); if (k < solidRun->shapeOf.size() && solidRun->shapeOf[k] >= 0 && solidRun->shapes[(size_t)solidRun->shapeOf[k]].kr >= 5) C.tkr = std::min(120.0, solidRun->shapes[(size_t)solidRun->shapeOf[k]].kr); }
     if (Dm > 0.1) C.tD = Dm;
-    // med G96 er turtallet i steget regnet for X i sluttpunktet. Kalkulatoren viser den største diameteren
+    // med G96 er turtallet i steget et snitt over diameteren. Kalkulatoren viser den største diameteren
     const double nD = n != s->S && Dm > 0.1 ? std::min(n, calc::rpm(s->S, Dm)) : n;
     if (n > 0 && Dm > 0.1) { C.tvc = calc::speed(nD, Dm); if (vf > 0) C.f = vf / n; }
   }

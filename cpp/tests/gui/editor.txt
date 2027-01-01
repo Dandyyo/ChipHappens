@@ -92,9 +92,11 @@ sel 3 6
 comment
 line 3 (#<_dyp>=5. <DYBDE>)
 line 4 (G1 X10. F100.)
+line 5 (<KJØR MED KJØLING>)
 comment
 line 3 #<_dyp>=5. (DYBDE)
 line 4 G1 X10. F100.
+line 5 (KJØR MED KJØLING)
 line 6 X20. Y6.
 undo
 undo
@@ -103,6 +105,34 @@ skip
 skip
 line 3 #<_dyp>=5. (DYBDE)
 line 6 X20. Y6.
+; hele filen: % er ikke en blokk og skal ikke hindre at / tas bort igjen
+keys ctrl+a
+skip
+line 11 /M30
+line 12 %
+skip
+line 11 M30
+; «/2 N10»: nummeret hører til blokkhoppet. F12 på et kall med navn og på et nummer som mangler
+writefile @UT@/hopp.nc %\nO3\n/2 N10 G0 X1.\nM98 <DEL>\nGOTO 99\nM30\nO<DEL>\nM99\n%
+open @UT@/hopp.nc
+ro
+goto 3
+skip
+line 3  N10 G0 X1.
+skip
+line 3 / N10 G0 X1.
+goto 4
+keys end
+keys leftarrow
+keys f12
+curis 7
+goto 5
+keys end
+keys f12
+curis 5
+msgis N99 finnes ikke
+pick var.nc
+ro
 ; Ctrl+/ på norsk tastatur og på talltastaturet
 goto 6
 keys ctrl+shift+7

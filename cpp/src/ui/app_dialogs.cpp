@@ -523,7 +523,7 @@ void App::dialogs() {
       ImGui::RadioButton(tr("Hele programmet"), &rng, 0);
       if (has) { ImGui::SameLine(); ImGui::RadioButton((tr("Merkede linjer (") + std::to_string(sr.first + 1) + "–" + std::to_string(sr.second + 1) + ")").c_str(), &rng, 1); } else rng = 0;
       S["L"] = L; S["op"] = op; S["v"] = v; S["rng"] = rng;
-      ImGui::PushTextWrapPos(0); ImGui::TextDisabled("%s", tr("Linjer med variabler, G28, G53, G65, G10 og lignende røres ikke, og heller ikke F i gjenging. «Legg til» hopper også over G91.")); ImGui::PopTextWrapPos();
+      ImGui::PushTextWrapPos(0); ImGui::TextDisabled("%s", tr("Linjer med variabler, G28, G53, G65, G10 og lignende røres ikke, og heller ikke turtallsgrensen eller F i gjenging. «Legg til» hopper også over G91.")); ImGui::PopTextWrapPos();
       if (ImGui::Button(tr("Avbryt"))) close();
       ImGui::SameLine();
       if (priBtn(tr("Endre"))) {
@@ -531,7 +531,7 @@ void App::dialogs() {
         if (isNil(x)) msg(tr("Verdien må være et tall"));
         else {
           auto r = ops::values(cur()->text.lines, AD[L], op == 0 ? '+' : op == 1 ? '*' : '=', x, O.calc, rng ? sr.first : 0, rng ? sr.second : 1 << 30, cur()->ctl);
-          applyLines(r.lines, std::to_string(r.n) + tr(" verdier endret, ") + std::to_string(r.skip) + tr(" linjer hoppet over"));
+          applyLines(r.lines, std::to_string(r.n) + tr(" verdier endret, ") + std::to_string(r.skip) + tr(" linjer hoppet over") + (r.tap < 0 ? "" : tr(". Linje ") + std::to_string(r.tap + 1) + tr(": stigningen i gjengetappingen er endret. F må følge S")));
           close();
         }
       }
@@ -669,9 +669,10 @@ void App::dialogs() {
       ImGui::PopStyleColor();
       ImGui::PopFont();
       if (!b.err.empty()) { ImGui::PushStyleColor(ImGuiCol_Text, TH.err); ImGui::TextWrapped(tr("Mangler: %s"), join(b.err, ", ").c_str()); ImGui::PopStyleColor(); }
+      if (!b.bad.empty()) { ImGui::PushStyleColor(ImGuiCol_Text, TH.err); ImGui::TextWrapped(tr("Må være et helt tall: %s"), join(b.bad, ", ").c_str()); ImGui::PopStyleColor(); }
       if (ImGui::Button(tr("Avbryt")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) close();
       ImGui::SameLine();
-      if (priBtn(edit ? tr("Oppdater") : tr("Sett inn")) && b.err.empty()) {
+      if (priBtn(edit ? tr("Oppdater") : tr("Sett inn")) && b.err.empty() && b.bad.empty()) {
         auto& e = ed();
         if (edit) {
           const int n = (int)cc["lines"].size();

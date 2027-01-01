@@ -323,7 +323,7 @@ std::shared_ptr<Block> parse0(const std::string& text) {
     if (c == '/') { p.i++; return; }
     if (c == '<' && !cur->call.has && isCall(*cur)) {  // M98 <NAVN> Q_ L_, G65 <NAVN> L_ …
       auto e = p.s.find('>', (size_t)p.i);
-      if (e != std::string::npos && e > (size_t)p.i + 1) { cur->call = nameId(p.s.substr((size_t)p.i + 1, e - (size_t)p.i - 1)); p.i = (int)e + 1; return; }
+      if (e != std::string::npos && e > (size_t)p.i + 1) { cur->call = nameId(p.s.substr((size_t)p.i + 1, e - (size_t)p.i - 1)); cur->callAt[0] = p.at(p.i); p.i = (int)e + 1; cur->callAt[1] = p.at((int)e) + 1; return; }
     }
     if (!isUp(c)) {
       errAt = p.at();

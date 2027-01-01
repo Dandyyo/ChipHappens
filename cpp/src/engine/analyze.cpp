@@ -154,32 +154,42 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs, bool legac
     }
     if (hasM(30) || hasM(2)) add("stop", i, std::string("M") + (hasM(30) ? "30" : "02") + tr(" programslutt"));
     const Word* pw = w('P');
-    std::string call = b.hasG(650) ? "G65" : b.hasG(660) ? "G66" : b.hasM(98) ? "M98" : "";
-    const ProgId& nm = b.st.call;  // M98 <NAVN>
-    if (!call.empty() && (pw || nm.has)) {
-      std::string t = nm.has ? progName(nm, ix) : tx(pw), rep;
-      ProgId o = nm.has ? nm : pidNum(pw->hasStatic() ? dll(pw->v) : 0);
-      Found f;
-      bool open = (!nm.has && !pw->hasStatic()) || findProg(all, o, &ix, f);
-      if (!open && !nm.has && call == "M98" && o.n >= 10000 && (legacy || !md.mazatrol)) {  // P30010 er tre ganger O0010 på Fanuc
-        const ProgId q = pidNum(o.n % 10000);
-        open = findProg(all, q, &ix, f);
-        if (!legacy) { rep = " ×" + std::to_string(o.n / 10000); t = pad4(q.n); o = q; }
+    // kall: g65, g66 og m98 sier hva som står i st
+    auto calls = [&](const Stmts& st, bool g65, bool g66, bool m98) {
+      auto w = [&](char L) -> const Word* { for (auto& x : st.words) if (x.L == L && !x.comma) return &x; return nullptr; };
+      const Word* pw = w('P');
+      std::string call = g65 ? "G65" : g66 ? "G66" : m98 ? "M98" : "";
+      const ProgId& nm = st.call;  // M98 <NAVN>
+      if (!call.empty() && (pw || nm.has)) {
+        std::string t = nm.has ? progName(nm, ix) : tx(pw), rep;
+        ProgId o = nm.has ? nm : pidNum(pw->hasStatic() ? dll(pw->v) : 0);
+        Found f;
+        bool open = (!nm.has && !pw->hasStatic()) || findProg(all, o, &ix, f);
+        if (!open && !nm.has && call == "M98" && o.n >= 10000 && (legacy || !md.mazatrol)) {  // P30010 er tre ganger O0010 på Fanuc
+          const ProgId q = pidNum(o.n % 10000);
+          open = findProg(all, q, &ix, f);
+          if (!legacy) { rep = " ×" + std::to_string(o.n / 10000); t = pad4(q.n); o = q; }
+        }
+        if (!nm.has) { while (t.size() < 4) t = "0" + t; t = "O" + t; }
+        add("call", i, call + " → " + t + rep, trim(text));
+        if (!open) {
+          const std::string k = progName(o, ix);
+          bool found = false;
+          for (auto& m : miss) if (m.first == k) { m.second.push_back(i); found = true; }
+          if (!found) miss.push_back({k, {i}});
+        }
       }
-      if (!nm.has) { while (t.size() < 4) t = "0" + t; t = "O" + t; }
-      add("call", i, call + " → " + t + rep, trim(text));
-      if (!open) {
-        const std::string k = progName(o, ix);
-        bool found = false;
-        for (auto& m : miss) if (m.first == k) { m.second.push_back(i); found = true; }
-        if (!found) miss.push_back({k, {i}});
+      const Word* sq = m98 && !pw && !nm.has ? (w('H') ? w('H') : w('Q')) : nullptr;
+      if (m98 && !pw && !nm.has && !sq) prob(i, "feil", tr("M98 mangler P eller H"));
+      if (sq) {
+        add("call", i, "M98 → N" + tx(sq), trim(text));
+        if (sq->hasStatic() && pr && !pr->labels.count(dll(sq->v))) prob(i, "feil", "M98 H" + jsNum(sq->v) + ": N" + jsNum(sq->v) + tr(" finnes ikke i programmet"));
       }
-    }
-    const Word* sq = b.hasM(98) && !pw && !nm.has ? (w('H') ? w('H') : w('Q')) : nullptr;
-    if (b.hasM(98) && !pw && !nm.has && !sq) prob(i, "feil", tr("M98 mangler P eller H"));
-    if (sq) {
-      add("call", i, "M98 → N" + tx(sq), trim(text));
-      if (sq->hasStatic() && pr && !pr->labels.count(dll(sq->v))) prob(i, "feil", "M98 H" + jsNum(sq->v) + ": N" + jsNum(sq->v) + tr(" finnes ikke i programmet"));
+    };
+    calls(b.st, b.hasG(650), b.hasG(660), b.hasM(98));
+    if (!legacy && b.alt) {  // IF … THEN … ELSE M98 P
+      auto code = [&](char L, double v) { for (auto& x : b.alt->words) if (x.L == L && !x.comma && x.hasStatic() && x.v == v) return true; return false; };
+      calls(*b.alt, code('G', 65), code('G', 66), code('M', 98));
     }
     for (int g : b.G) if (g >= 540 && g <= 590) add("wcs", i, "G" + jsNum(g / 10.0) + (g == 541 && pw ? " P" + tx(pw) : std::string()), trim(text));
     if (b.empty && !b.cm.empty()) {  // OPERATION 12: TEKST
@@ -203,6 +213,7 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs, bool legac
       add("jump", i, "GOTO " + (b.st.go.f < 0 ? jsNum(b.st.go.v) : std::string(tr("(beregnet)"))), trim(text));
       if (b.st.go.f < 0 && pr && !pr->labels.count(dll(b.st.go.v))) prob(i, "feil", "GOTO " + jsNum(b.st.go.v) + ": N" + jsNum(b.st.go.v) + tr(" finnes ikke i programmet"));
     }
+    if (!legacy && b.alt && b.alt->go.has) add("jump", i, "GOTO " + (b.alt->go.f < 0 ? jsNum(b.alt->go.v) : std::string(tr("(beregnet)"))), trim(text));
     if (!legacy && b.alt && b.alt->go.has && b.alt->go.f < 0 && pr && !pr->labels.count(dll(b.alt->go.v)))  // IF … THEN … ELSE GOTO
       prob(i, "feil", "GOTO " + jsNum(b.alt->go.v) + ": N" + jsNum(b.alt->go.v) + tr(" finnes ikke i programmet"));
     if (b.whileE >= 0) add("jump", i, "DO" + std::to_string(b.doN), trim(text));
@@ -278,6 +289,21 @@ std::string normLine(const std::string& t, const NormOpt& o) {
   }
   if (o.ws) { std::string q; for (char c : r) if (!(c == ' ' || c == '\t' || c == '\r' || c == '\n')) q += c; r = q; }
   return o.up ? upper(r) : r;
+}
+
+std::vector<std::string> normLines(const std::vector<std::string>& ls, const NormOpt& o) {
+  std::vector<std::string> r;
+  bool par = false;  // mellom G10 L50 og G11 er N et parameternummer, og det skal ikke overses
+  for (auto& t : ls) {
+    if (o.n && (par || t.find_first_of("Ll") != std::string::npos)) {
+      const BlockP b = parse(t);
+      if (b->hasG(110)) par = false;
+      else if (!par && b->hasG(100)) { if (auto w = b->word('L'); w && w->hasStatic() && w->v >= 50) par = true; }
+      else if (par) { NormOpt q = o; q.n = false; r.push_back(normLine(t, q)); continue; }
+    }
+    r.push_back(normLine(t, o));
+  }
+  return r;
 }
 
 std::vector<DiffBlock> diff(const std::vector<std::string>& a, const std::vector<std::string>& b) {
@@ -391,15 +417,6 @@ std::vector<std::string> unnumber(const std::vector<std::string>& ls) {
   for (int i = 0; i < (int)ls.size(); i++) o.push_back(isPar(*ix, i) ? ls[(size_t)i] : noN(ls[(size_t)i]));
   return o;
 }
-// Henvisninger til N-numre i en blokk
-struct NRef {
-  char L; long long v;     // L = 'G' for GOTO
-  int who;                 // 0 samme program, 1 programmet som kaller (M99 P), 2 programmet o som kalles (M98 P H)
-  int s, e;                // stedet på linjen
-  ProgId o;
-  bool con = false;        // P og Q til konturen i G70–G73
-};
-// dyn: blokken har også henvisninger som regnes ut (GOTO#1, M98 H#2)
 static void nRefs(const Stmts& st, std::vector<NRef>& r, bool& dyn) {
   auto word = [&](char L) -> const Word* { for (auto& w : st.words) if (w.L == L && !w.comma) return &w; return nullptr; };
   auto code = [&](char L, int v10) { for (auto& w : st.words) if (w.L == L && !w.comma && w.hasStatic() && g10(w.v) == v10) return true; return false; };
@@ -422,7 +439,7 @@ static void nRefs(const Stmts& st, std::vector<NRef>& r, bool& dyn) {
   } else if (code('M', 990)) add(P, 1);
   else if (code('M', 970)) add(P, 0);
 }
-static std::vector<NRef> nRefs(const Block& b, bool* dyn = nullptr) {
+std::vector<NRef> nRefs(const Block& b, bool* dyn) {
   std::vector<NRef> r; bool d = false;
   nRefs(b.st, r, d);
   if (b.alt) nRefs(*b.alt, r, d);  // IF … THEN … ELSE på én linje
@@ -433,6 +450,16 @@ bool usesN(const std::vector<std::string>& ls) {
   for (auto& t : ls) { bool dyn; if (!nRefs(*parse(t), &dyn).empty() || dyn) return true; }
   return false;
 }
+// Programmet som M98, M198, G65, G66 eller G66.1 kaller
+static ProgId callee(const Stmts& s) {
+  const Word* P = nullptr; bool call = false;
+  for (auto& w : s.words) {
+    if (w.comma || !w.hasStatic()) continue;
+    if (w.L == 'P') P = &w;
+    if ((w.L == 'M' && (w.v == 98 || w.v == 198)) || (w.L == 'G' && (w.v == 65 || w.v == 66 || w.v == 66.1))) call = true;
+  }
+  return !call ? ProgId() : s.call.has ? s.call : P ? pidNum(dll(P->v)) : ProgId();
+}
 // Hvilke programmer i filen en henvisning kan gjelde
 struct Scope {
   const Index& ix;
@@ -441,14 +468,7 @@ struct Scope {
     each([&](size_t pi, int, const Block& b) {
       for (const Stmts* s : {&b.st, (const Stmts*)b.alt.get()}) {
         if (!s) continue;
-        const Word* P = nullptr; bool call = false;
-        for (auto& w : s->words) {
-          if (w.comma || !w.hasStatic()) continue;
-          if (w.L == 'P') P = &w;
-          if ((w.L == 'M' && w.v == 98) || (w.L == 'G' && (w.v == 65 || w.v == 66))) call = true;
-        }
-        if (!call || (!P && !s->call.has)) continue;
-        if (int k = prog(s->call.has ? s->call : pidNum(dll(P->v))); k >= 0 && (size_t)k != pi) callers[(size_t)k].insert(pi);
+        if (int k = prog(callee(*s)); k >= 0 && (size_t)k != pi) callers[(size_t)k].insert(pi);
       }
     });
   }
@@ -464,6 +484,43 @@ struct Scope {
     return {pi};
   }
 };
+Def findDef(const std::vector<IndexP>& all, int line, int col) {
+  Def r;
+  const Index& ix = *all[0];
+  const Prog* p = progOf(ix, line);
+  if (!p || line >= (int)ix.bl.size()) return r;
+  const Block& b = *ix.bl[(size_t)line];
+  auto prog = [&](const Index& x, const ProgId& o, Found& f) {
+    return o.has && (findProg(all, o, &x, f) || (!o.str && o.n >= 10000 && !machineDef(x.ctl).mazatrol && findProg(all, pidNum(o.n % 10000), &x, f)));  // P30010 er tre ganger O0010 på Fanuc
+  };
+  auto at = [&](const Found& f, int l) { for (size_t k = 0; k < all.size(); k++) if (all[k].get() == f.ix) r.ix = (int)k; r.line = l; };
+  auto label = [&](const Found& f, long long n, int from) { const int l = findLabel(*f.p, n, from); if (l >= 0) at(f, l); return l >= 0; };
+  for (auto& q : nRefs(b)) {
+    if (col < q.s || col > q.e) continue;
+    r.has = true;
+    r.miss = "N" + std::to_string(q.v) + tr(" finnes ikke");
+    Found f{&ix, p};
+    if (q.who == 1) for (auto& x : all) for (auto& c : x->progs) for (int i = c.start; i < c.end && r.line < 0; i++) {  // M99 P: N-nummeret er i programmet som kaller
+      const Block& k = *x->bl[(size_t)i];
+      for (const Stmts* s : {&k.st, (const Stmts*)k.alt.get()}) if (s && r.line < 0) if (Found g; prog(*x, callee(*s), g) && g.p == p) label({x.get(), &c}, q.v, 0);
+    }
+    if (r.line >= 0) return r;
+    if (q.who == 2 && !prog(ix, q.o, f)) { r.miss = progName(q.o, ix) + tr(" er ikke åpnet"); return r; }
+    label(f, q.v, q.L == 'G' || (q.con && !q.who) ? line + 1 : 0);  // GOTO og konturen letes opp fremover først
+    return r;
+  }
+  for (const Stmts* s : {&b.st, (const Stmts*)b.alt.get()}) if (s) {
+    const ProgId o = callee(*s);
+    if (!o.has) continue;
+    bool on = s->call.has && col >= s->callAt[0] && col <= s->callAt[1];
+    for (auto& w : s->words) if (w.L == 'P' && !w.comma && !s->call.has && col >= w.s && col <= w.e) on = true;
+    if (!on) continue;
+    r.has = true;
+    if (Found f; prog(ix, o, f)) at(f, f.p->start); else r.miss = progName(o, ix) + tr(" er ikke åpnet");
+    return r;
+  }
+  return r;
+}
 std::set<int> jumpTargets(const Index& ix) {
   std::set<int> r;
   const Scope S(ix);
@@ -562,7 +619,16 @@ std::vector<std::string> spaces(const std::vector<std::string>& ls) {
 }
 std::vector<std::string> nospaces(const std::vector<std::string>& ls) {
   std::vector<std::string> o;
-  for (auto& t : ls) o.push_back(onCode(t, [](const std::string& c) { std::string q; for (char ch : c) if (!(ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n')) q += ch; return q; }));
+  auto bare = [](const std::string& c, bool text) {  // text: det som står i [ ], er en tekst
+    std::string q; int in = 0;
+    for (char ch : c) { in += ch == '[' ? 1 : ch == ']' ? -1 : 0; if ((text && in > 0) || !(ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n')) q += ch; }
+    return q;
+  };
+  for (auto& t : ls) o.push_back(onCode(t, [&](const std::string& c) {
+    const std::string q = bare(c, false), u = upper(q);
+    // mellomrommene i det som graveres (G140) og skrives ut (DPRNT), hører til teksten
+    return u.find("G140") != std::string::npos || u.find("PRNT[") != std::string::npos ? bare(c, true) : q;
+  }));
   return o;
 }
 std::vector<std::string> upperAll(const std::vector<std::string>& ls) { std::vector<std::string> o; for (auto& t : ls) o.push_back(upper(t)); return o; }
@@ -593,11 +659,13 @@ struct Thread {
 };
 Values values(const std::vector<std::string>& ls, char L, char op, double val, bool calc, int from, int to, const std::string& ctl) {
   Values r;
-  bool inc = false, inch = false;
+  const MachineDef& md = machineDef(ctl);
+  const bool any = ctl.empty(), la = !any && md.sysA;
+  bool inc = false, inch = false, perMin = false, hit = false;  // hit: linjen endret S eller F som gjelder nå
   Thread th(ctl);
   const bool axis = std::string("XYZUVWABCIJKR").find(L) != std::string::npos, ang = L == 'A' || L == 'B' || L == 'C';
   // adresser som er hele tall når de står uten punktum. Q i mm på Mazak (kalkulatorinndata) kan ha desimaler
-  const bool whole = std::string("STHDPL").find(L) != std::string::npos || (L == 'Q' && !(calc && machineDef(ctl).mazatrol));
+  const bool whole = std::string("STHDPL").find(L) != std::string::npos || (L == 'Q' && !(calc && md.mazatrol));
   for (int i = 0; i < (int)ls.size(); i++) {
     const std::string& t = ls[i];
     auto bp = parse(t);
@@ -606,30 +674,50 @@ Values values(const std::vector<std::string>& ls, char L, char op, double val, b
     if (b.hasG(900)) inc = false;
     if (b.hasG(200)) inch = true;
     if (b.hasG(210)) inch = false;
+    for (int g : b.G) if (g == (la ? 980 : 940)) perMin = true; else if (g == (la ? 990 : 950)) perMin = false;
     const bool pitch = th.follow(b);
-    if (i < from || i > to) { r.lines.push_back(t); continue; }
     std::vector<const Word*> w;
     for (const Stmts* s : {&b.st, (const Stmts*)b.alt.get()}) if (s) for (auto& x : s->words) if (x.L == L && !x.comma) w.push_back(&x);  // også etter ELSE
-    if (w.empty()) { r.lines.push_back(t); continue; }
-    bool skipG = false;
-    for (int g : b.G) for (int x : {40, 100, 280, 300, 530, 650, 660, 920}) if (g == x) skipG = true;
-    bool dyn = false;
-    for (auto x : w) if (x->dyn) dyn = true;
-    for (auto& q : nRefs(b)) if (q.L == L) dyn = true;  // N-nummeret i G70 Q20 og M98 H10 er ikke en verdi
-    if ((axis && skipG) || (op == '+' && axis && inc) || (L == 'F' && pitch) || dyn) { r.skip++; r.lines.push_back(t); continue; }
-    std::string s2 = t;
-    for (auto it = w.rbegin(); it != w.rend(); ++it) {
-      const Word* x = *it;
-      double base = axis && !x->dec && !calc ? x->v / (inch && !ang ? 10000 : 1000) : x->v;
-      double nv = op == '+' ? base + val : op == '*' ? base * val : val;
-      if (whole && !x->dec && op != '=') nv = std::round(nv);  // Q937.5 ville vært 937,5 mm og ikke µm
-      std::string s = fmt(nv, 4);
-      if (s.find('e') != std::string::npos) s = "0";
-      if ((axis || x->dec) && s.find('.') == std::string::npos) s += ".";
-      s2 = s2.substr(0, x->s + 1) + s + s2.substr(x->e);
-      r.n++;
+    bool skip = false;
+    auto in = [&](std::initializer_list<int> gs) { for (int g : b.G) for (int x : gs) if (g == x) return true; return false; };
+    if (axis) {  // dveling, G10, kall, nullpunkter, grenser og valg: ikke et mål i programmet
+      skip = in({40, 51, 71, 100, 109, 220, 280, 300, 500, 520, 530, 650, 660, 661, 682, 683, 684, 921, 925, 1070, 1100, 1360, 1370});
+      if (in({920}) && !la) skip = true;  // på Fanuc er G92 X Z en gjengesyklus
+      // K i hullmønstre og borsykluser og R i G73 uten mål er et antall
+      if (L == 'K') for (int g : b.G) if (g == 341 || g == 350 || g == 360 || g == 371 || (g >= 730 && g <= 890 && !(la && g == 760)) || (g >= 2830 && g <= 2890)) skip = true;
+      if (L == 'R' && in({730, 2730}) && !b.word('X') && !b.word('Y') && !b.word('Z')) skip = true;
+    } else if (L == 'P' || L == 'Q') {  // nummeret på et program, et nullpunkt eller et valg
+      skip = in({50, 51, 100, 109, 541, 544, 650, 660, 661}) || b.hasM(97) || b.hasM(98) || b.hasM(99) || b.hasM(198);
     }
-    r.lines.push_back(s2);
+    const bool limit = L == 'S' && ((in({500}) && (any || la)) || (in({920}) && (any || md.g92S)));  // turtallsgrensen
+    for (auto x : w) if (x->dyn) skip = true;
+    for (auto& q : nRefs(b)) if (q.L == L) skip = true;  // N-nummeret i G70 Q20 og M98 H10 er ikke en verdi
+    if (w.empty() || i < from || i > to || skip || limit || (op == '+' && axis && inc) || (L == 'F' && pitch)) {
+      if (!w.empty() && i >= from && i <= to) r.skip++;
+      if (!w.empty() && !limit) hit = false;
+      r.lines.push_back(t);
+    } else {
+      std::string s2 = t;
+      hit = false;
+      for (auto it = w.rbegin(); it != w.rend(); ++it) {
+        const Word* x = *it;
+        double base = axis && !x->dec && !calc ? x->v / (inch && !ang ? 10000 : 1000) : x->v;
+        double nv = op == '+' ? base + val : op == '*' ? base * val : val;
+        if (whole && !x->dec && op != '=') nv = std::round(nv);  // Q937.5 ville vært 937,5 mm og ikke µm
+        std::string s = fmt(nv, 4);
+        if (s.find('e') != std::string::npos) s = "0";
+        if ((axis || x->dec) && s.find('.') == std::string::npos) s += ".";
+        if (std::fabs(nv - base) > 1e-9) hit = true;
+        s2 = s2.substr(0, x->s + 1) + s + s2.substr(x->e);
+        r.n++;
+      }
+      r.lines.push_back(s2);
+    }
+    // Gjengetapping i mm/min: stigningen er F delt på S, så den følger med når bare den ene er endret. F fra en linje over
+    // gjelder også når blokken ikke har F. Synkron tapping på Mazak har stigningen i F uansett
+    const bool sync = md.mazatrol && !any && (in({842, 843}) || ((in({740, 840})) && !(b.word('H') && b.word('H')->hasStatic() && b.word('H')->v == 0)));
+    const bool tap = in({840, 842, 843, 2840, 2842, 2880}) || (in({740}) && !la) || (in({880}) && (any || la));
+    if (hit && r.tap < 0 && tap && ((L == 'S' && perMin && !sync) || (L == 'F' && !b.word('F')))) r.tap = i;
   }
   return r;
 }
