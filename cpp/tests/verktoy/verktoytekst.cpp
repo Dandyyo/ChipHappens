@@ -353,6 +353,13 @@ int main(int c, char** v) {
       Opt o; o.tm = timeDefaults(d.ctl); Machine m({&d}, 1, o); m.run(); m.finish(); const Analysis an = analyze(d, {&d});
       std::vector<std::string> nm, tx; const auto r = toolDefs(m, &an, {}, {}, &nm, &tx);
       ok("stikkstål etter G361", r.size() == 1 && show(r[0]) == "Stikkstål R0.2 w3 ?" && tx[0].find(", B0, dreieverkt") != std::string::npos, r.empty() ? "ingen" : show(r[0]) + " fra «" + tx[0] + "»"); }
+    // verktøylisten øverst fra CAM: hvert verktøy får sin linje, også når skiftet kommer langt nede. En egen kommentar ved skiftet går foran
+    for (const char* c : {"maz", "fl"}) { const bool z = c[0] == 'm'; Doc d; d.id = 1; d.ctl = c; d.lathe = true; d.ver = z ? 2 : 3;
+      std::string p = "%\nO1\n(T1 | D10 ENDMILL | H1)\n(T2 | DRILL 6.8 | H2)\n(T3 | DRILL 12. | H3)\nG21\n";
+      for (const char* t : {"1", "2", "3", "4"}) p += (z ? "T" + std::string(t) + " M6" : "T0" + std::string(t) + "0" + t) + (*t == '3' ? " (SENTERBOR D4)" : "") + "\nG0 X50. Z2.\nG1 Z-5. F100\nG0 Z5.\n";
+      d.lines = splitLines(p + "M30\n%"); Opt o; o.tm = timeDefaults(d.ctl); Machine m({&d}, 1, o); m.run(); m.finish(); const Analysis an = analyze(d, {&d});
+      std::string f; for (auto& q : toolDefs(m, &an, {}, {})) f += show(q) + "; ";
+      ok("verktøyliste øverst", f == "Pinnefres D10; Bor D6.8 118gr ?; " + show(toolDefFromText("SENTERBOR D4")) + "; Ukjent; ", std::string(c) + ": " + f); }
     // navnet kuttes ved 120 byte, men aldri midt i en bokstav: da kunne det ikke lagres igjen, og programmet stoppet
     for (int k : {118, 119, 120, 121}) { ToolDef d = toolDefFromText("PINNEFRES D10"), e; d.name = std::string((size_t)k, 'A') + "øæå"; const bool rd = toolFromJson(toolToJson(d), e); std::string err; try { toolToJson(e).dump(); } catch (const std::exception& x) { err = x.what(); }
       ok("langt navn", rd && err.empty() && e.name.size() >= 119 && e.name.size() <= 120 && d.name.compare(0, e.name.size(), e.name) == 0, std::to_string(e.name.size()) + " byte " + err); }
