@@ -351,6 +351,11 @@ static const char* const TAB[][2] = {
   // Ikke et verktøy som skjærer
   {"MÅLEPROBE", "Ukjent"},
   {"STANGTREKKER", "Ukjent"},
+  {"MÅLEPROBE Ø6", "Ukjent"},
+  {"RENISHAW PROBE D4", "Ukjent"},
+  {"EMNESTOPP Ø30", "Ukjent"},
+  {"SENTERSPISS 60 GR", "Ukjent"},
+  {"LIVE CENTER", "Ukjent"},
   {"LAGERTAPP", "Ukjent"},
 };
 

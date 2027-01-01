@@ -109,6 +109,16 @@ int main() {
     bool sub = false; for (auto& s : q->m->steps) sub = sub || (s.sp == 2 && s.t == 1);
     ok("programmet bruker andre spindel", sub);
     ok("andre spindel borer i delen", q->end.has(12, 0, -7) && !q->end.has(2, 0, -10) && q->end.has(2, 0, -3) && q->r.vol.back() + q->r.vol[q->r.vol.size() - 2] > 400);
+    ok("stangen er ikke med når delen er kjørt bort fra den", !q->end.has(12, 0, -60));
+    // Stangen sto 3 mm bak delen: platen på 13 mm skar i den, og ilgangen inn til delen traff den
+    const std::string dreie = "N2 T2 M6 (CNMG 120408)\nM902\nM302\nG97 S500 M303\nG0 X50. Z-2.\nG1 Z8. F0.2\nX64.\nG0 Z-5.\n";
+    q = program("maz", head + dreie + "M30\n%\n", 60, 200, 16.5);
+    double vol = 0; for (size_t i = 0; i < q->m->steps.size(); i++) if (q->m->steps[i].sp == 2) vol += q->r.vol[i];
+    const double skal = 3.14159265 * (900 - 625) * 8;
+    ok("andre spindel dreier bare i delen", q->r.hits.empty() && std::fabs(vol - skal) < 0.04 * skal, std::to_string(q->r.hits.size()) + " treff, " + std::to_string(vol) + " mm3, skal være " + std::to_string(skal));
+    // neste del på hovedspindelen etterpå: da trengs stangen
+    q = program("maz", head + dreie + "M1\nN3 T3 M6 (CNMG 120408)\nM901\nM202\nG97 S500 M203\nG0 X50. Z-15.\nG1 Z-40. F0.2\nX64.\nG0 Z50.\nM30\n%\n", 60, 200, 16.5);
+    ok("stangen er med til neste del", q->end.has(12, 0, -60) && !q->end.has(27, 0, -30));
     // uten andre spindel faller delen ned, og neste verktøy kan gå dit den var
     q = program("maz", head + "N2 T2 M6 (CNMG 120408)\nM202\nG97 S500 M203\nG0 X10. Z5.\nG0 Z-17.\nG1 X0. F0.2\nG0 Z50.\nM30\n%\n", 60, 200, 0);
     ok("neste del fra samme stang", q->r.hits.empty() && !q->end.has(12, 0, -7), std::to_string(q->r.hits.size()) + " treff");

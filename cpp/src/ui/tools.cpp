@@ -148,6 +148,8 @@ int kindOf(const std::string& t) {
   static const std::regex rePart("PARTING|PART[ -]?OFF|CUT[ -]?OFF|\\b(?:AV)?KAPP(?:E?ST|ING\\b|\\b)"), reLay("\\b(?:06|08|11|16|22|27)[EI][RL]M?(?:\\b|\\d|AG?\\d)");  // «16ER AG60»
   std::smatch b, p, q;
   const bool mill = has(t, "MILL") || has(t, "FRES"), drill = std::regex_search(t, b, reBor);
+  static const std::regex reLive("\\bSENTER ?SPISS|\\b(?:LIVE|DEAD|TAILSTOCK|REVOLVING|ROTERENDE|MEDLOPENDE|MEDLØPENDE)[ -](?:CENT(?:ER|RE)|SENTER)\\b(?![ -]?(?:BOR|DRILL))");
+  if (!drill && std::regex_search(t, reLive)) return ToolDef::UNKNOWN;  // spissen i pinolen skjærer ikke
   // borordet står før de andre ordene. «BOR SENTERHULL» og «DRILL TAP M8» er bare bor når målet kommer rett etter
   const bool first = drill && (b[1].matched || !std::regex_search(t.substr(0, (size_t)(b.position() + b.length())), reOther));
   const bool pin = std::regex_search(t, p, rePin()) && !(first && b.position() < p.position());
@@ -324,7 +326,9 @@ ToolDef toolDefFromText(const std::string& text) {
   }
   if (std::regex_search(t, mm, reW)) { w = num(mm[1].matched ? mm[1].str() : mm[2].matched ? mm[2].str() : mm[3].str()); if (w <= 0 || w >= 30 || (mm[3].matched && w <= rad)) w = NIL; }
   if (g.kind == ToolDef::UNKNOWN) {
-    if (!isNil(dia) && dia > 0 && sure == 2) { g.kind = ToolDef::ENDMILL; g.bare = true; }
+    static const std::regex reTouch("PROBE\\b|RENISHAW|TASTER\\b|EDGE ?FINDER|KANTFINNER|STOPP?(?:ER)?\\b|PULLER\\b");  // måler eller stopper emnet, og skjærer ikke
+    if (std::regex_search(t, reTouch)) {}
+    else if (!isNil(dia) && dia > 0 && sure == 2) { g.kind = ToolDef::ENDMILL; g.bare = true; }
     else if (!isNil(rad) && rad > 0) g.kind = ToolDef::TURN;
   }
   // holderkode, f.eks. PDJNL 2525: plateform og innstillingsvinkel

@@ -121,8 +121,9 @@ struct Prim {
 struct ApplyStat { std::vector<double> vol, m0, m1, m2, cut; std::vector<int> hit; std::vector<float> reach; int step0 = 0; };
 // Utfør en liste i rekkefølge, fordelt på kjernene
 void applyPrims(Solid& s, const std::vector<Prim>& p, ApplyStat* st = nullptr, const std::atomic<bool>* cancel = nullptr);
-// Fjern biter som henger løst og er mindre enn maxShare av volumet. keep: behold delen som er stukket av fra en lengre stang
-int dropLoose(Solid& s, double maxShare, bool keep = true);
+// Fjern biter som henger løst og er mindre enn maxShare av volumet. keep: behold delen som er stukket av fra en lengre stang.
+// bar: fjern stangen den er stukket av fra, også når den er stor
+int dropLoose(Solid& s, double maxShare, bool keep = true, bool bar = false);
 void meshSolid(const Solid& s, SolidMesh& out);
 // Nettet i blokker på 32 ruter, så avspillingen bare lager det som er endret på nytt
 class SolidMesher {

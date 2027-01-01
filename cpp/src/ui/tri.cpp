@@ -1019,7 +1019,7 @@ void applyPrims(Solid& S, const std::vector<Prim>& prims, ApplyStat* st, const s
 }
 
 /* ---------- Løse biter ---------- */
-int dropLoose(Solid& S, double maxShare, bool keep) {
+int dropLoose(Solid& S, double maxShare, bool keep, bool bar) {
   if (!S.ok || S.cropped) return 0;  // i et utsnitt vet vi ikke hva som henger sammen utenfor
   const int nx = S.n[0], ny = S.n[1];
   auto R = [&](int x, int y, const Solid::End** e) { return S.ray(2, y, x, e); };
@@ -1097,7 +1097,18 @@ int dropLoose(Solid& S, double maxShare, bool keep) {
     if (a.z0 >= b.z1 && a.z1 - a.z0 > 4 * S.h && 2 * std::max(a.x1 - a.x0, a.y1 - a.y0) >= std::max(b.x1 - b.x0, b.y1 - b.y0)) off = (int)i;
   }
   std::vector<uint8_t> gone(par.size(), 0);
-  for (size_t i = 0; i < par.size(); i++) { int f = par[i]; if (f != best && f != off && v[f] < maxShare * tot) { gone[i] = 1; dropped++; } }
+  if (bar) {  // delen er den fremste store biten, og stangen er det som ligger helt bak den
+    std::vector<std::pair<int, Ext>> big;
+    for (size_t i = 0; i < par.size(); i++) if (par[i] == (int)i && v[i] > 0.002 * tot) { const Ext q = ext((int)i); if (q.z1 - q.z0 > 4 * S.h) big.push_back({(int)i, q}); }
+    auto wide = [](const Ext& q) { return std::max(q.x1 - q.x0, q.y1 - q.y0); };
+    int w = 0;
+    for (auto& q : big) w = std::max(w, wide(q.second));
+    const std::pair<int, Ext>* part = nullptr;
+    for (auto& q : big) if (2 * wide(q.second) >= w && (!part || q.second.z1 > part->second.z1)) part = &q;
+    if (part) for (auto& q : big) if (q.second.z1 <= part->second.z0) { gone[(size_t)q.first] = 1; dropped++; off = part->first; }
+  }
+  // gone står på roten for stangen. Den er alltid foran de andre numrene i samme bit
+  for (size_t i = 0; i < par.size(); i++) { int f = par[i]; if (gone[(size_t)f]) gone[i] = 1; else if (f != best && f != off && v[f] < maxShare * tot) { gone[i] = 1; dropped++; } }
   if (!dropped) return 0;
   S.dirtyAll = true; S.dirty.clear();
   // strålene i X og Y: samme bit som Z-strålen gjennom et punkt inne i intervallet

@@ -145,6 +145,32 @@ static void glemtG1() {
   k = go(FL + "STANGSTOPP" + SP + "G0 X0 Z0.\nG0 Z50.\n" + SLUTT, "fl");
   ok("stangstopp", k->run.hits.empty());
 }
+// Operasjonen slutter med mating og G28: kjøringen til referansepunktet er retretten. Uten den ble stålet snudd inn mot midten
+static void hjem() {
+  for (const char* H : {"G28 U0 W0\n", "G28 U0\nG28 W0\n"}) for (const char* T : {"CNMG 120408", "PCLNL 2525 CNMG 120408", "SLETTSTAL R0.8"}) {
+    auto k = go(FL + T + SP + "G0 X90. Z2.\nG1 Z-20. F0.2\nX102.\n" + H + "M30\n%", "fl");
+    near(std::string(T) + ", G28 etter mating: volum", k->tatt(), ring(100, 90, 20), 0.02 * ring(100, 90, 20));
+    ok(std::string(T) + ", G28 etter mating: uten treff", k->run.hits.empty() && k->run.bodyHits.empty() && k->run.estHits.empty());
+  }
+  auto k = go(FL + "CCMT 09T304" + SP + "G0 X44. Z2.\nG1 Z-25. F0.1\nX38.\nG28 W0\nG28 U0\nM30\n%", "fl", {100, 60, 40});
+  near("boring, G28 etter mating: volum", k->tatt(), ring(44, 40, 25), 0.03 * ring(44, 40, 25));
+}
+// Andre spindel: tallet for referansepunktet ligger på feil side av delen, og den første ilgangen går ikke gjennom den
+static void annenSpindel() {
+  const std::string H = "%\nO1\nG21 G90 G95 G18 G54\nN1 T1 M6 (", S = ")\nM902\nM302\nG97 S500 M303\n", F = ")\nM902\nM302\nG97 S500 M3\nG0 B180.\n";
+  const Emne e{80, 60, 0, {}, 60};
+  struct { const char* navn; std::string prg; double vol; bool treff; } T[] = {
+    {"bor", H + "BOR D18" + S + "G0 X0. Z-5.\nG1 Z25. F0.1\nG0 Z-5.\n", 0, false},
+    {"bor, X først", H + "BOR D18" + S + "G0 X0.\nG0 Z-5.\nG1 Z25. F0.1\nG0 Z-5.\n", 0, false},
+    {"bor, for langt inn", H + "BOR D18" + S + "G0 X0. Z5.\nG1 Z25. F0.1\nG0 Z-5.\n", 0, true},
+    {"dreiing", H + "CNMG 120408" + S + "G0 X70. Z-2.\nG1 Z20. F0.2\nX82.\nG0 Z-2.\n", ring(80, 70, 20), false},
+    {"fresing", H + "PINNEFRES D10" + F + "G0 X40. Y0.\nZ-5.\nG94 G1 Z8. F200\nX0.\nG0 Z-5.\n", (20 * 10 + PI * 25) * 8, false}};
+  for (auto& t : T) {
+    auto k = go(t.prg + "G28 U0 W0\nM30\n%", "maz", e);
+    ok(std::string("andre spindel, ") + t.navn + (t.treff ? ": treff" : ": uten treff"), k->run.hits.empty() != t.treff && k->run.bodyHits.empty());
+    if (t.vol > 0) near(std::string("andre spindel, ") + t.navn + ": volum", k->tatt(), t.vol, 0.04 * t.vol);
+  }
+}
 // Stikkstål som mater ut av sporet igjen: ilgangen etterpå går til neste sted og sier ingenting om hvor holderen er
 static void stikkretning() {
   struct { const char* navn; const char* prg; double skal; Emne e; double vol; } T[] = {
@@ -254,7 +280,7 @@ static void sjekkpunkt() {
 }
 
 int main() {
-  plate(); bor(); tapp(); maalPaaDelen(); glemtG1(); stikkretning(); stikk(); ilgang(); gjenge(); langsAksen(); bue(); forslag(); sjekkpunkt();
+  plate(); bor(); tapp(); maalPaaDelen(); glemtG1(); hjem(); annenSpindel(); stikkretning(); stikk(); ilgang(); gjenge(); langsAksen(); bue(); forslag(); sjekkpunkt();
   std::printf("%d kontroller, %d feil\n", antall, feil);
   return feil != 0;
 }
