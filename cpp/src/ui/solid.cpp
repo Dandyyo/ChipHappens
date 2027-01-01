@@ -304,10 +304,31 @@ TurnShape makeTurnShape(const ToolDef& d, const Machine& m, const std::vector<in
     if (std::fabs(dr) > 0.5 && std::fabs(dz) < 0.02 * std::fabs(dr) && r1 > 1 && dr > 0 == hole) wall[1][dr > 0] = true;
   }
   const int tz = wall[0][1] - wall[0][0], tr = wall[1][1] - wall[1][0];
+  // Siden godset ligger på: 1 når det dreies utenpå, -1 innvendig og 0 når programmet ikke viser det. Ilgangen rett etter et kutt på langs går bort fra godset
+  int side = inner ? -1 : 0;
+  if (!side) { const int v = insideHole(m, steps); side = v > 0 ? -1 : v < 0 ? 1 : 0; }
+  if (!side) {
+    bool to[2] = {};
+    for (size_t q = 1; q < steps.size(); q++) {
+      const Step &s = m.steps[steps[q]], &f = m.steps[steps[q - 1]];
+      if (s.t != 0 || s.ref || f.t == 0) continue;
+      auto r = [&](int k) { return std::fabs(sr(P[k * 3], P[k * 3 + 1])); };
+      const double dr = r(s.b) - r(s.a), l = std::hypot(P[s.b * 3 + 2] - P[s.a * 3 + 2], dr);
+      if (std::fabs(r(f.b) - r(f.a)) < 0.02 * std::fabs(P[f.b * 3 + 2] - P[f.a * 3 + 2]) && std::fabs(dr) > 0.05 * l) to[dr > 0] = true;
+    }
+    if (to[0] != to[1]) side = to[1] ? 1 : -1;
+  }
+  // mm mating langs Z og på skrå der hele platen ligger på feil side av banen, inne i godset. gouge() kjenner bare vinkelen, ikke siden.
+  // En brattere linje enn 55° kan like gjerne være bunnen i et hull eller en endeflate, og der er godset på en annen side
+  auto buried = [&](double c) {
+    double g = 0;
+    if (side) for (int i = -55; i <= 55; i++) if (const double h = hist[(i + 180) % 180]) if (std::sin((c - i) * DEG) * side < 1e-9 - std::sin((half - 0.6) * DEG)) g += h;
+    return g;
+  };
   auto shy = [&](double c) {  // legges til mm skåret i konturen: nok til å velge mellom stillinger som ellers er like gode
     const double a0 = (c - half) * DEG, a1 = (c + half) * DEG;
     auto over = [](double v) { return v > 0.012 ? 0.1 * (1 + v) : 0; };  // v: hvor langt forbi veggen platen heller
-    return over(std::max(tz * std::cos(a0), tz * std::cos(a1))) + over(std::max(tr * std::sin(a0), tr * std::sin(a1)));
+    return buried(c) + over(std::max(tz * std::cos(a0), tz * std::cos(a1))) + over(std::max(tr * std::sin(a0), tr * std::sin(a1)));
   };
   sh.gouge = 0;
   double e0, a = ang, bd = beta / DEG;
@@ -490,8 +511,11 @@ MillGeo millGeo(const ToolDef& d) {
   if (openLen) { auto& q = g.all->seg.back(); if (std::fabs(q.r0 - q.r1) < 1e-9 && b.out > q.a1) { q.a1 = b.out; g.all->done(); g.len = b.out; } }
   g.rap = shrink(*g.all, 0.1);
   if (!d.known) {  // målene er ukjente: kontroller bare midten av verktøyet
+    // Fra der skjæret er bredt nok: under det ligger bunnen av verktøyets eget hull, og den traff det på vei opp
+    double a = 0;
+    if (!p.ball) for (auto& c : p.cut) if (c.r1 > c.r0 && c.a1 > c.a0 && c.r0 < 0.55) a = std::max(a, c.r1 > 0.55 ? c.a0 + (c.a1 - c.a0) * (0.55 - c.r0) / (c.r1 - c.r0) : c.a1);
     g.rap = std::make_shared<RevTool>();
-    g.rap->seg.push_back({0.1, 0.4, 3, 0.4}); g.rap->done();
+    g.rap->seg.push_back({a + 0.1, 0.4, a + 3, 0.4}); g.rap->done();
   }
   g.est = b.est; g.out = b.out; g.known = d.known;
   RevTool q;
