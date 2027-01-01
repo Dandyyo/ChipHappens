@@ -54,7 +54,7 @@ ChipHappens 2.14.0 er en gjennomgang av hele programmet: rundt 300 feil er rette
 - **Avspillingen:** emnet, verktøyet, tallene og tiden hører nå til linjen som er merket. Før lå de én blokk foran.
 - **Dreieplaten** snus ikke lenger feil vei etter en liten retrett på skrå, som i G71. Borestål som går rett ut av hullet, tar ikke lenger av godset. Dreiestål uten holder i kommentaren lager rette vegger.
 - **Planing litt forbi senter** etterlater ikke lenger en tapp midt på flaten.
-- **Bor med usikkert mål** i kommentaren gir ikke lenger treff på vei ut av hullet.
+- **Falske treff i ilgang** er borte for bor med usikkert mål på vei ut av hullet, for stålet når det går rett ut av sitt eget spor, og ved bytte til andre spindel.
 - **G41/G42** blir riktig når Z går ned rett etter innkjøringen eller midt i et hjørne, i innerhjørner mellom linje og bue, og sammen med G7.1.
 - **Avstikking:** delen blir stående når den stikkes av fra en lang stang, og stangen bak den er borte når andre spindel tar over. Forslaget til emne tar også hensyn til avstikkingen.
 - **Gjengetapper** lager gjenge i hullet også på dreiebenk.
