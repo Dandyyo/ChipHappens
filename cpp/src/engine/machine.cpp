@@ -1082,7 +1082,7 @@ bool Machine::gcodes(const std::vector<int>& G, double* W, bool* has, bool* dec)
         double c = H('C') && Wv('C') ? Wv('C') : H('U') && Wv('U') ? Wv('U') : NIL;
         // I G7.1 går C den programmerte veien, også fra der den står: «G0 C190.» og så «G1 C200.» er 10 grader. Korteste vei
         // gikk til C-170, og derfra ville det blitt en hel runde
-        if (!opt.legacyTime && !isNil(c)) for (int k : {2, 3}) if (const double d = cProg[k - 2] - abc[k]; std::isfinite(d) && std::fabs(d) > 1 && std::fabs(std::remainder(d, 360)) < 1e-6) { abc[k] += d; if (k == ci) cl += d; }
+        if (!opt.legacyTime && !isNil(c)) for (int k : {2, 3}) if (const double d = cProg[k - 2] - abc[k]; std::isfinite(d) && std::fabs(d) > 1 && std::fabs(std::remainder(d, 360)) < 1e-6) { abc[k] += d; lastRot[k] += d; if (k == ci) cl += d; }
         cyl = c; if (!isNil(cyl)) cm = true; one = AV; break;
       }
       case 330: case 320: case 340: m.mot = 33; cyc.reset(); if (!old) lc.hasT = false; break;

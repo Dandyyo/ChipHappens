@@ -161,7 +161,7 @@ int kindOf(const std::string& t) {
   }
   if (!pin && (has(t, "REAM") || has(t, "BROTSJ") || has(t, "RIVAL") || has(t, "OPPRIVER"))) return ToolDef::REAM;
   if (has(t, "LOLLIPOP") || has(t, "UNDERCUT")) return ToolDef::LOLLI;
-  if (has(t, "BALL") || has(t, "KULE") || has(t, "SPHER") || has(t, "FULLRADIUS")) return ToolDef::BALL;
+  if (has(t, "BALL") || has(t, "KULE") || has(t, "SPHER") || ((mill || pin) && (has(t, "FULLRADIUS") || has(t, "FULL RADIUS")))) return ToolDef::BALL;
   if (has(t, "T-SLOT") || has(t, "TSLOT") || has(t, "T SLOT") || has(t, "T-SPOR") || has(t, "T CUTTER") || has(t, "T-CUTTER") || has(t, "SKIVEFRES") || has(t, "SLITTING SAW") || has(t, "SAGBLAD") || has(t, "KEYSEAT") || has(t, "WOODRUFF") || (mill && !pin && has(t, "GROOV"))) return ToolDef::TSLOT;
   if (!pin && (has(t, "FACE MILL") || has(t, "FACEMILL") || has(t, "PLANFRES"))) return ToolDef::FACE;
   if (std::regex_search(t, reFlat)) return ToolDef::ENDMILL;  // flat bunn
