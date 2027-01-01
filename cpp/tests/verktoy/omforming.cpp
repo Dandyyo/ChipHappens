@@ -135,6 +135,20 @@ struct Gen {
     line(); arc(); angle(); if (R(2)) arc();
     add("G40 G0" + to(0, 70));
   }
+  // Bue i et annet plan, hel sirkel, skruelinje, hull på tvers, gjenge og C-aksen
+  void more() {
+    if (!mill) { if (R(2)) { add((la ? "G32" : "G33") + to(2, p[2] - U(3, 20)) + " F1."); line(); return; } return arc(); }
+    const double r = U(2, 9), q = p[0], y = p[1];
+    switch (R(7)) {
+      case 0: add("G18"); add(std::string("G2") + to(0, q + r) + to(2, p[2] + r) + (R(2) ? " R" + num(r) : " K0 I" + num(r)) + " F100"); line(); add("G17"); line(); return;
+      case 1: add("G19"); add(std::string("G3") + to(1, y + r) + to(2, p[2] + r) + (R(2) ? " R" + num(r) : " J0 K" + num(r)) + " F100"); add("G17"); line(); return;
+      case 2: add(std::string(R(2) ? "G2" : "G3") + " I" + num(-r) + " J" + num(r / 2) + " F100"); line(); return;
+      case 3: add("G3" + to(0, q - r) + to(1, y + r) + to(2, p[2] - 2) + (R(2) ? " R" + num(r) : " I" + num(-r) + " J0") + (ctl == "maz" && R(2) ? " P2" : "") + " F100"); line(); return;
+      case 4: mode(false); add("G18"); add("G0" + to(1, 30)); add("G81" + to(0, U(5, 50)) + to(2, U(-20, 0)) + " Y" + num(U(-9, 9)) + " R20. F100"); if (R(2)) add(to(0, U(5, 50)).substr(1)); add("G80"); add("G17"); line(); return;
+      case 5: if (ctl != "maz" || geo) return line(); add("G10.9 X1"); p[0] *= 2; line(); line(); add("G10.9 X0"); p[0] /= 2; all(); return;
+      case 6: if (geo) return line(); { mode(false); add("G0 C" + num(U(0, 170))); all(); line(); add("G90 G1 C" + num(U(-30, 350)) + " F100"); inc = false; line(); add("G0 C0."); all(); } return;
+    }
+  }
   void drill() {
     mode(false);
     const bool r99 = R(2);
@@ -207,7 +221,7 @@ struct Gen {
     if (!la) { add(mill ? "G10.9 X0" : "G10.9 X1"); add(mill ? "G97 S1000 M3" : "G97 S500 M203"); }
     add("#1=" + std::to_string(R(2)));
     from = (int)L.size(); all();
-    for (int k = 3 + R(8); k > 0; k--) switch (R(12)) {
+    for (int k = 3 + R(8); k > 0; k--) switch (R(13)) {
       case 0: case 1: line(); break;
       case 2: arc(); break;
       case 3: drill(); break;
@@ -219,6 +233,7 @@ struct Gen {
       case 9: odd(); break;
       case 10: if (R(3)) angle(); else polar(); break;
       case 11: comp(); break;
+      case 12: more(); break;
     }
     for (const char* s : {"M30", "N900 G0 X31. Z4.", "G1 Z-3. F100", "M99", "O100", "G0 X3. Z3.", "M99", "%"}) add(s);
   }
@@ -281,6 +296,7 @@ static void paths(unsigned first, unsigned count) {
       if (kind == Xform::MIRROR) { const size_t i = G.mill ? (size_t)G.R(2) : 2; x.axis = (int)i; x.c[i] = 4.25; f = [i](V3 p) { p[i] = 8.5 - p[i]; return p; }; }
       if (kind == Xform::ROTATE) {
         x.ang = G.R(2) ? 90 : G.U(-180, 180);
+        x.plane = G.mill ? 17 : 18;
         const double c = std::cos(x.ang * D2R), q = std::sin(x.ang * D2R);
         if (G.mill) f = [c, q](V3 p) { return V3{p[0] * c - p[1] * q, p[0] * q + p[1] * c, p[2]}; }; else f = [c, q](V3 p) { return V3{p[2] * q + p[0] * c, p[1], p[2] * c - p[0] * q}; };
       }
