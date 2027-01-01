@@ -65,7 +65,7 @@ ChipHappens 2.14.0 er en gjennomgang av hele programmet: rundt 300 feil er rette
 
 ### Raskere
 
-- Avviket mot CAD-modellen regnes omtrent tre ganger så fort. Solid emne regnes 1,5 til 2 ganger så fort på lange programmer.
+- Avviket mot CAD-modellen regnes omtrent tre ganger så fort. Solid emne regnes opptil dobbelt så fort på lange programmer.
 - Emnet beholdes når du endrer kommentarer, S, F eller M-koder uten at verktøyet går en annen vei.
 - Avspilling, hopp i tidslinjen, «Erstatt alle» med Regex og store programmer går også raskere.
 
