@@ -47,7 +47,7 @@ void App::measPick(const Plot::Click& c) {
       const Step& s = sim->m->steps[(size_t)c.p.step];
       auto P = [&](int i) { return D3{sim->m->pts[(size_t)i * 3], sim->m->pts[(size_t)i * 3 + 1], sim->m->pts[(size_t)i * 3 + 2]}; };
       if ((s.t != 2 && s.t != 3) || s.b - s.a < 2) { measOut = {tr("Dette er ikke en bue i banen. Klikk på en rund flate eller en G2/G3.")}; return; }
-      const int j = (s.b - s.a) / 3;
+      const int j = std::min((s.b - s.a) / 3, 24);  // høyst 120° mellom punktene. En skruelinje med flere omdreininger (P) ga ellers punkter over hverandre
       const D3 a = P(s.a), b = P(s.a + j), d = P(s.a + 2 * j), e = P(s.a + 3 * j);
       auto cross = [](const D3& x, const D3& y) { return D3{x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]}; };
       D3 u = sub(b, a), v = sub(d, a);
