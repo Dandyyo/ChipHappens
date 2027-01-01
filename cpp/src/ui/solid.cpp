@@ -1361,6 +1361,36 @@ static bool subLater(const SolidRun& run, const Machine& m, int i) {
   if (run.xf.on) for (size_t k = m.steps.size(); k-- > (size_t)i;) if (m.steps[k].sp == 2) return true;
   return false;
 }
+namespace {
+struct Mix {
+  uint64_t h = 1469598103934665603ull;
+  void put(double x) { uint64_t b; std::memcpy(&b, &x, sizeof b); h = (h ^ b) * 0x9E3779B97F4A7C15ull; h ^= h >> 29; }
+  template <class... A> void all(A... a) { (put((double)a), ...); }
+  void text(const std::string& s) { put((double)s.size()); for (char c : s) put((double)c); }
+};
+}  // namespace
+uint64_t solidPath(const Machine& m) {
+  Mix k;
+  k.all(m.steps.size(), m.tools.size());
+  for (auto& s : m.steps) {
+    k.all(s.t, s.ref, s.dir, s.corner, s.a, s.b, s.T, s.len, s.B, s.C, s.hasV, s.v[0], s.v[1], s.v[2], s.rotV, s.a0, s.a1, s.b0, s.b1, s.hd, s.sp, s.k, s.ti, s.tcp, s.mill, s.comp, s.plane, s.cyl);
+    if (s.t == 4) k.all(s.F, s.rpm);  // stigningen
+  }
+  for (double x : m.pts) k.put(x);
+  for (auto& t : m.tools) k.put(t.T);
+  return k.h;
+}
+uint64_t solidKey(const SolidRun& run, const std::string& stock) {
+  Mix k;
+  k.all((uint32_t)run.path, (uint32_t)(run.path >> 32));
+  k.text(stock);
+  for (auto& d : run.defs) {
+    k.all(d.kind, d.R, d.ang, d.w, d.known, d.angText, d.shape, d.ic, d.kr, d.face, d.ref, d.inferred, d.sa, d.saSide, d.cr, d.lc, d.tip, d.neck, d.rot, d.z, d.comp, d.dr, d.hd, d.out, d.src);
+    k.text(d.name);
+  }
+  for (auto& c : run.comp) { k.all(c.step0, c.step1, c.st.size()); for (float x : c.p) k.put(x); for (int i : c.st) k.put(i); }
+  return k.h;
+}
 void runSolid(SolidRun& run, const Machine& m) {
   auto t0 = std::chrono::steady_clock::now();
   const auto& S0 = m.steps;

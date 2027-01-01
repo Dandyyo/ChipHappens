@@ -214,8 +214,8 @@ ImU32 Plot::ramp(double t) {
   return ImGui::ColorConvertFloat4ToU32(ImVec4(C[i][0] + (C[i + 1][0] - C[i][0]) * f, C[i][1] + (C[i + 1][1] - C[i][1]) * f, C[i][2] + (C[i + 1][2] - C[i][2]) * f, 1));
 }
 
-void Plot::setMachine(std::shared_ptr<Machine> mm, bool la) {
-  if (solid && mm != m) setSolid(nullptr);
+void Plot::setMachine(std::shared_ptr<Machine> mm, bool la, bool keepSolid) {
+  if (solid && mm != m && !keepSolid) setSolid(nullptr);
   bool first = !m || la != lathe;
   m = std::move(mm);
   lathe = la;

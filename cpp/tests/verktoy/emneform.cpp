@@ -207,8 +207,37 @@ static void sjekkpunkt() {
   near("hopp midt i den tunge delen", solidAt(k->run, *k->m, N - TUNG / 3).volume(), fra.volume(), 0.5);
 }
 
+// Programmet kan beholde emnet når solidKey er lik før og etter en endring. Da må alt som er regnet, være likt også
+static void beholdes() {
+  const std::string MAZ = "%\nO1\nG21 G90 G94 G40 G80\nN1 T01.01 M6 (CNMG 120408)\nG10.9 X1\nM202\nG53 B90.\nG54 G18\nG92 S3000 R1\nG96 S200 M203\nG95\nG0 X102. Z2.\nG1 Z-30. F0.3\nG0 X104. Z2.\nX90.\n"
+                          "G1 G42 X96. F0.15\nZ-10.\nG2 X100. Z-12. R2.\nG40 G1 X106.\nG0 Z5.\nG0 G53 X0.\nM205\nN2 T02.01 M6 (GJENGETAPP M10X1.5)\nM200\nG53 B0.\nG94 G17\nG97 S300 M3\nG0 X0. Y0. C0. Z10.\nG84 Z-20. R3. F1.5\n"
+                          "G80\nX30. C30.\nG84 Z-15. R3. F450.\nG80\nG0 Z50.\nN3 T03.01 M6 (PINNEFRES D12)\nG97 S4000 M3\nG0 X0. Y-60. C0. Z5.\nZ-4.\nG1 G41 X10. D3 F600.\nY40.\nG40 X40.\nG0 Z50.\nM30\n%\n";
+  const std::string FL = "%\nO1\nG21 G40 G80 G97 G99\nT0101 (CNMG 120408)\nG97 S500 M3\nG0 X102. Z2.\nG1 Z-20. F0.2\nG0 X104. Z3.\nT0202 (GJENGESTAL 60 GRADER)\nG97 S400 M3\nG0 X104. Z5.\nG92 X99. Z-15. F2.\nX98.\nG0 Z20.\n"
+                         "T0303 (BOR D20)\nG97 S800 M3\nG0 X0 Z5.\nG83 Z-30. Q5000 F0.1\nG80\nM30\n%\n";
+  int like = 0, ulike = 0;
+  for (const char* c : {"maz", "fl"}) {
+    const auto L0 = splitLines(c[0] == 'm' ? MAZ : FL);
+    auto kjor = [&](const std::vector<std::string>& l, bool regn) { std::string t; for (auto& x : l) t += x + "\n"; auto k = go(t, c, {}, {}, regn); k->run.path = solidPath(*k->m); k->run.key = solidKey(k->run, ""); return k; };
+    const auto fas = kjor(L0, true);
+    for (size_t i = 2; i + 2 < L0.size(); i++) for (int e = 0; e < 6; e++) {
+      auto L = L0; std::string& x = L[i];
+      auto tall = [&](char b) { const size_t q = x.find(b); if (q == std::string::npos || q + 1 >= x.size() || !(isDig(x[q + 1]) || x[q + 1] == '-') || x.find('(') < q) return false; x.insert(q + (x[q + 1] == '-' ? 2 : 1), "1"); return true; };
+      if (e == 0) x += " (KONTROLL)"; else if (e == 1) L.insert(L.begin() + (long)i, {"", "(NY LINJE)"}); else if (e == 2) { if (!tall('F')) continue; } else if (e == 3) { if (!tall('S')) continue; } else if (e == 4) { if (!tall('X')) continue; } else if (!tall('Z')) continue;
+      const auto q = kjor(L, false); const std::string hva = std::string(c) + " linje " + std::to_string(i + 1) + " endring " + std::to_string(e);
+      if (q->run.key != fas->run.key) { ulike++; ok(hva + ": kommentaren gjelder ikke verktøyet", e > 1 || x.find(" (KONTROLL)") == std::string::npos || L0[i].find('T') != std::string::npos || (i > 0 && L0[i - 1].find('T') != std::string::npos) || L0[i + 1].find('T') != std::string::npos); continue; }
+      like++; ok(hva + ": flyttet, men nøkkelen er lik", e < 4);
+      if (e < 2 && (i + (size_t)e) % 8) continue;  // kommentarer: et utvalg er nok
+      const auto n = kjor(L, true);
+      ok(hva + ": samme emne", n->run.vol == fas->run.vol && n->run.cut == fas->run.cut && n->run.mark == fas->run.mark && n->run.hits == fas->run.hits && n->run.bodyHits == fas->run.bodyHits && n->tatt() == fas->tatt());
+    }
+    auto k = kjor(L0, false); const uint64_t f = solidKey(k->run, ""); ok("annet emne", solidKey(k->run, "D") != f);
+    k->run.defs[0].R += 0.1; ok("annet verktøy", solidKey(k->run, "") != f);
+  }
+  ok("endringer som beholder emnet, og som ikke gjør det", like > 60 && ulike > 20, std::to_string(like) + " og " + std::to_string(ulike));
+}
+
 int main() {
-  plate(); bor(); tapp(); stikk(); ilgang(); ukjentBor(); gjenge(); langsAksen(); bue(); forslag(); sjekkpunkt();
+  plate(); bor(); tapp(); stikk(); ilgang(); ukjentBor(); gjenge(); langsAksen(); bue(); forslag(); sjekkpunkt(); beholdes();
   std::printf("%d kontroller, %d feil\n", antall, feil);
   return feil != 0;
 }

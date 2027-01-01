@@ -493,6 +493,7 @@ void App::refresh(bool force) {
       }
       m->finish();
       for (size_t i = 0; i < m->steps.size(); i++) r->lineMap[{m->steps[i].doc, m->steps[i].line}].push_back((int)i);
+      r->path = solidPath(*m);
       r->m = m;
     } catch (const std::bad_alloc&) { r->m.reset(); r->ana.reset(); r->error = tr("ikke nok minne til å simulere programmet"); }
     catch (const std::exception& e) { r->error = e.what(); }
@@ -539,7 +540,9 @@ void App::ready() {
   setFlt(false);
   plotExtra();
   plot.rap = O.rap; plot.col = O.col; plot.section = O.section; plot.solidCol = O.solidCol; plot.opPath = O.opPath; plot.holdMode = O.holdMode;
-  plot.setMachine(m, true);
+  const bool same = solidRun && solidRun->path == sim->path;  // bevegelsene er de samme, så emnet på skjermen gjelder fortsatt
+  if (same) solidGen = sim->gen;
+  plot.setMachine(m, true, same);
   if (newD) plot.fit();
   plot.setPos((int)m->steps.size());
   if (selSim) applySel();

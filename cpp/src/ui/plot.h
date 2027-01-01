@@ -76,7 +76,7 @@ class Plot {
   std::string glInfo;
 
   void init();                  // etter at GL er klar
-  void setMachine(std::shared_ptr<nc::Machine> mm, bool la);
+  void setMachine(std::shared_ptr<nc::Machine> mm, bool la, bool keepSolid = false);
   void layout(const std::string& md);
   void draw(ImVec2 size);
   void fit();                   // neste trykk veksler mellom emnet og hele banen
