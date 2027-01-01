@@ -20,8 +20,9 @@ tap 60 75
 wait 20
 dlgis send
 dlghel
-key escape
+keys escape
 wait 5
+dlgis
 ; «Neste linje» fra en kort linje til en lang
 goto 42
 dlg assist
@@ -30,6 +31,169 @@ dlghel
 tap 524 554
 wait 5
 dlghel
-key escape
+keys escape
 wait 5
+dlgis
+; alle dialogene viser knappene sine og lukkes med Escape
+dlg about
+wait 6
+dlgis about
+dlghel
+keys escape
+wait 5
+dlgis
+dlg assist
+wait 6
+dlgis assist
+dlghel
+keys escape
+wait 5
+dlgis
+dlg cycle
+wait 6
+dlgis cycle
+dlghel
+keys escape
+wait 5
+dlgis
+dlg dests
+wait 6
+dlgis dests
+dlghel
+keys escape
+wait 5
+dlgis
+dlg goto
+wait 6
+dlgis goto
+dlghel
+keys escape
+wait 5
+dlgis
+dlg hint
+wait 6
+dlgis hint
+dlghel
+keys escape
+wait 5
+dlgis
+dlg hist
+wait 6
+dlgis hist
+dlghel
+keys escape
+wait 5
+dlgis
+dlg job
+wait 6
+dlgis job
+dlghel
+keys escape
+wait 5
+dlgis
+dlg keys
+wait 6
+dlgis keys
+dlghel
+keys escape
+wait 5
+dlgis
+dlg lim
+wait 6
+dlgis lim
+dlghel
+keys escape
+wait 5
+dlgis
+dlg prog
+wait 6
+dlgis prog
+dlghel
+keys escape
+wait 5
+dlgis
+dlg rename
+wait 6
+dlgis rename
+dlghel
+keys escape
+wait 5
+dlgis
+dlg renum
+wait 6
+dlgis renum
+dlghel
+keys escape
+wait 5
+dlgis
+dlg report
+wait 6
+dlgis report
+dlghel
+keys escape
+wait 5
+dlgis
+dlg settings
+wait 6
+dlgis settings
+dlghel
+keys escape
+wait 5
+dlgis
+dlg sheet
+wait 6
+dlgis sheet
+dlghel
+keys escape
+wait 5
+dlgis
+dlg snip
+wait 6
+dlgis snip
+dlghel
+keys escape
+wait 5
+dlgis
+dlg stock
+wait 6
+dlgis stock
+dlghel
+keys escape
+wait 5
+dlgis
+dlg time
+wait 6
+dlgis time
+dlghel
+keys escape
+wait 5
+dlgis
+dlg timeline
+wait 6
+dlgis timeline
+dlghel
+keys escape
+wait 5
+dlgis
+dlg values
+wait 6
+dlgis values
+dlghel
+keys escape
+wait 5
+dlgis
+dlg waits
+wait 6
+dlgis waits
+dlghel
+keys escape
+wait 5
+dlgis
+dlg xform
+wait 6
+dlgis xform
+dlghel
+keys escape
+wait 5
+dlgis
 quit

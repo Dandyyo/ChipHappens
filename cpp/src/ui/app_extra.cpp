@@ -1266,7 +1266,7 @@ void App::histDlg() {
   std::vector<hist::Row> rows; std::string err; bool listed;
   { std::lock_guard<std::mutex> g(job->mu); rows = job->rows; err = job->err; listed = job->listed; }
   int act2 = -1, what = 0;
-  if (ImGui::BeginTable("h", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerH, ImVec2(0, ImGui::GetContentRegionAvail().y - 44 * scale))) {
+  if (ImGui::BeginTable("h", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerH, ImVec2(0, ImGui::GetContentRegionAvail().y - (rows.empty() ? 62 : 44) * scale))) {
     ImGui::TableSetupScrollFreeze(0, 1);
     ImGui::TableSetupColumn(tr("Lagret"), ImGuiTableColumnFlags_WidthStretch);
     ImGui::TableSetupColumn(tr("Linjer"), ImGuiTableColumnFlags_WidthFixed, 70 * scale);
