@@ -19,7 +19,7 @@ Blant det som kontrolleres:
 - skrivefeil, hopp og løkker, N-numre som mangler, og underprogram uten M99
 - buer der sluttpunktet ikke ligger på sirkelen
 - tall uten desimalpunkt, også C og H, og på NTX
-- mating uten F, eller mens ingen spindel går
+- mating uten F, eller mens ingen spindel går. Verktøy som måler med G31, er unntatt.
 - spindel som går feil vei for verktøyet
 - G96 uten turtallsgrense, og S over det maskinen klarer
 - H og D som ikke passer til T

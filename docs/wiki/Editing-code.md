@@ -25,7 +25,7 @@ N can have five digits at most. If the numbers get larger, the renumbering stops
 2. Choose **Add**, **Multiply by** or **Set to**, and enter the value.
 3. Choose the whole program or the selected lines.
 
-Example: to lower the feed by 20 %, choose F, **Multiply by** and `0.8`. Lines with variables, G28, G53, G65, G10 and similar are not touched. F in threading and tapping is the pitch, and is also left as it is.
+Example: to lower the feed by 20 %, choose F, **Multiply by** and `0.8`. Lines with variables, G28, G53, G65, G10 and similar are not touched. The spindle speed limit, work offsets, program numbers and counts are also left as they are. F in threading and tapping is the pitch, and does not change. If the tapping runs in mm/min, the program warns you when a new S or F gives the wrong pitch.
 
 ## Move, mirror and rotate
 
@@ -40,12 +40,23 @@ Select the lines first if only part of the program is to be changed. The list sh
 | Move | Adds a value to X, Y and Z. X is added as it is written, that is in diameter when the program uses diameter. G53 is not moved, and you are told about the intermediate point in G28 and G30. |
 | Mirror | Mirrors about a value on X, Y or Z. G2/G3 and G41/G42 are swapped when the mirroring lies in the working plane. Include everything from G41/G42 to G40. |
 | Rotate | Rotates about a centre. A positive angle goes the same way as G3. |
-| Scale | The same factor on all axes, or one per axis. Feed, spindle speed and the peck depth Q in drilling cycles are not changed. |
-| Change address / Remove address | Swaps a letter, or removes it. Comments and macro expressions are not touched. |
+| Scale | The same factor on all axes, or one per axis. The factor must be greater than 0, so use **Mirror** to mirror. Feed, spindle speed and the peck depth Q in drilling cycles are not changed. |
+| Change address / Remove address | Swaps a letter, or removes it. Comments and macro expressions are not touched. Lines that already have the new address are skipped and listed. |
 | R → I/J/K and I/J/K → R | Rewrites the centre of arcs. Full circles, and arcs so close to 180° that R would move the centre, are left as they are. |
 | Absolute → incremental and back | G90 to G91. On lathes with U, V and W, X/Y/Z are swapped with those. The conversion is refused when the selection splits a loop, jumps out, calls a subprogram or contains G53. |
 
 Always check the result in the plot before you run it.
+
+### What you must change yourself
+
+Some things cannot be recalculated. The line is then left as it is, and the list says why. This applies to, among other things,
+
+- hole patterns, circle milling, engraving (G140) and G130
+- the angle in G68 and G68.2 when you mirror or rotate
+- I, J and K as a direction: with G41, G38 and chamfers
+- the tool direction in G43.4 and G43.5
+- X and C in G12.1 and G7.1. The depth can be moved.
+- arcs and lines with an angle (`A`) when the axes have different factors
 
 ## Chamfer and radius at corners
 
@@ -67,7 +78,7 @@ If anything other than a straight feed line follows, the corner is shown sharp, 
 | Upper case | Changes the code to capital letters |
 | Remove comments / Remove empty lines | Removes what the machine does not need |
 | Block skip (<kbd>Ctrl</kbd>+<kbd>/</kbd>) | Adds or removes `/` in front of the line |
-| Comment | Puts the line in parentheses, or removes them |
+| Comment | Puts the lines in parentheses. If all the selected lines are already commented out, the parentheses are removed. |
 
 The lines stay selected afterwards, so the same button undoes it. Comments inside the line get `<` and `>` instead of parentheses, and `<` and `>` that were there before become `&<` and `&>`. Everything comes back when the comment is removed.
 

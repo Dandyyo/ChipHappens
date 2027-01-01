@@ -28,7 +28,7 @@ Velg CRLF eller LF i statuslinjen. De fleste styringer bruker CRLF. Hva nye file
 
 ## Historikk
 
-Hver lagring tas vare på, normalt de 60 siste for hver fil. Er filen endret utenfor editoren, tas også den versjonen vare på før du lagrer over den. Den står i listen med tidspunktet for lagringen.
+Hver lagring tas vare på, normalt de 60 siste for hver fil. Er filen endret utenfor editoren, tas også den versjonen vare på før du lagrer over den. Den står i listen med tidspunktet for lagringen. Kan ikke versjonen skrives, for eksempel fordi disken er full, sier programmet fra når du lagrer.
 
 1. Åpne **Fil → Historikk …**. Filen må være lagret minst én gang.
 2. Kolonnen **Ulikt nå** viser hvor mange linjer som skiller seg fra det du har i editoren.

@@ -59,11 +59,13 @@ Skriptet GUI: `build/chiphappens --test skript.txt`. Kommandoene står i `src/ui
 Kjør bare testen det gjelder underveis. Runner kjører `alt` til slutt.
 - **Ny maskin:** én oppføring i `table()` i `src/engine/machines.cpp` (feltene er forklart i `machines.h`), en regel i `detect()` i `index.cpp`, et eksempel under `samples` og en gruppe med maskinens `ref` i overskriften under `ref` i `data/data.json`, så `python3 tools/embed.py`. Menyer, tidsmodell, kontroller, oppslag og snutter følger tabellen. `tests/kjor.sh maskiner` sier hva som mangler. Skill aldri maskiner med `ctl == "…"` i koden: legg til en egenskap i `MachineDef`.
 - **Ny M-kode som gjelder en maskin** (spindel, C-akse, ventekode): tabellen i `machines.cpp`.
-- **Ny G-kode:** `gcodes()` i `machine.cpp` (kodene er ganget med 10: G43.4 = 434), kontroll i `analyze.cpp`, forklaring i `data/data.json`. Regler JavaScript-versjonen ikke har, står bak `!opt.legacyTime`. Prøv i `tests/verktoy/nytt.cpp`.
+- **Ny G-kode:** `gcodes()` i `machine.cpp` (kodene er ganget med 10: G43.4 = 434), kontroll i `analyze.cpp`, forklaring i `data/data.json`. Regler JavaScript-versjonen ikke har, står bak `!opt.legacyTime`. Flytter koden verktøyet, må regelen også inn i `Job::block` i `xform.cpp` og i `Gen` i `tests/verktoy/omforming.cpp`, ellers blir omformingen feil. Prøv i `tests/verktoy/nytt.cpp`.
 - **Ny innstilling:** felt i `Settings` (`src/ui/settings.h`) og én linje i `fields()` i `settings.cpp`. Påvirker den simuleringen, må den også inn i `simOpt()` og nøkkelen i `refresh()`. `tests/kjor.sh innstillinger`.
 - **Nytt felt i tidsmodellen:** `TimeCfg` og `TIME_FIELDS` (`timing.*`). Dialog, lagring og `nccli --set` følger listen.
 - **Ny verktøytype:** `ToolDef::Kind`, `toolDefFromText`, `toolProfile`, `toolBody` og katalogen i `tools.cpp`, formen i `toolmesh.cpp`.
 - **Ny test uten vindu:** `tests/verktoy/navn.cpp` og en linje i `enkle` i `tests/kjor.py`. **Test av vinduet:** `tests/gui/navn.txt`. Kommandoer som `dirtyis`, `lineis`, `measis`, `probhas` og `msgis` skriver AVVIK når noe er feil, og da feiler testen.
+- **Ny dialog:** `beginModal(tittel, open, bredde, høyde)`. Uten høyde følger den innholdet. Den får alltid plass i vinduet.
+- **Nytt felt i `Step` eller `ToolDef` som `runSolid` leser:** legg det også i `solidPath()` eller `solidKey()`, ellers beholdes et gammelt emne.
 - **Ny fil i `src/ui` uten ImGui:** legg den i listen `SOLID` i `CMakeLists.txt`, så kan den prøves uten vindu.
 
 - **Ny eller endret tekst i grensesnittet:** `tr("norsk")` i koden, `N_("norsk")` i tabeller som lages før språket er valgt (og `tr()` der de vises), `trList("a\0b\0")` til `ImGui::Combo`, `trc("ord|sammenheng", "ord")` når samme ord har to betydninger. Legg engelsken i `data/en.json`, og kjør `python3 tools/embed.py` og `tests/kjor.sh sprak`, som sier fra om det som mangler. `OpenPopup` og `BeginPopup` må få samme oversatte tittel. Nøkler som lagres (`Item::sub`, `sev`), skal ikke oversettes.
@@ -85,12 +87,12 @@ Kjør bare testen det gjelder underveis. Runner kjører `alt` til slutt.
 - `src/ui/checks.*` – spindelretning mot verktøy. `calc.h` – formlene i kalkulatoren. `measure.*` – måling og flate til linje.
 - `src/ui/fixture.*` – kjoks og bakker (`placeChuck`), treff i `Runner`. `FixGeo::jaws` har én post per bakke; `inside()` (fres), `prof` (dreiing) og `chuckMesh()` må beskrive samme form, og `kjoks.cpp` kontrollerer det. Anslåtte holdermål gir merknad (`fixEst`), ikke feil (`fixHits`).
 - `src/ui/loads.*` – belastning per steg ut fra fjernet volum og `SolidRun::cut` (så langt av steget som skar). `Prim::s0/s1/dir` sier hvor på steget en form ligger. Uten dem blir sidesteget for lite når steget starter i luft.
-- `src/ui/step.*` – STEP-leser uten bibliotek: teksten tolkes ved behov, hver kant deles i punkter én gang, og hver flate trianguleres i (u, v) med `cdt.*` (heltall, eksakt). Avvik høyst 0,005 mm. `NC_STEP_LOGG=1` skriver flater som ikke kunne leses.
+- `src/ui/step.*` – STEP-leser uten bibliotek: teksten tolkes ved behov, hver kant deles i punkter én gang, og hver flate trianguleres i (u, v) med `cdt.*` (heltall, eksakt). `Cdt::startAt` sier hvor letingen begynner; uten den går den gjennom hele nettet. Avvik høyst 0,005 mm. `NC_STEP_LOGG=1` skriver flater som ikke kunne leses.
 - `src/engine/i18n.*` – språket. `i18n::en` sier om engelsk er valgt, `i18n::comments` oversetter kommentarene i eksempler og snutter. `App::setLang` bytter mens programmet går.
 - `src/ui/background.h` – alle bakgrunnstråder går gjennom `bg::start`/`bg::each`/`bg::parallel`, som fanger unntak (tomt minne) i stedet for å la dem stoppe programmet. Bruk aldri `std::thread` direkte til nytt arbeid. `bgfail`/`bgcheck` i skriptet GUI prøver feilene.
 - `src/ui/settings.*` – innstillinger, emne og modell til og fra JSON. `textdoc.*` – teksten med angre og «ulagret», og bokmerker (`marks`) og stoppunkter (`stops`), som følger linjene. `textops.*` – søk, erstatt og kommenter. `history.h` – tidligere versjoner på disken. `files.*` – lesing og trygg lagring.
 - `src/ui/cycles.h` – syklusveiviseren uten vindu: den skriver bare om ordene som er endret. `dbgvalue.h` – systemvariabler i makro-feilsøkeren.
-- `src/ui/app_*.cpp` – vinduer, bånd og innstillinger. `App::fresh()` sier om simuleringen er av programmet som vises; i delt vindu er den ikke alltid det.
+- `src/ui/app_*.cpp` – vinduer, bånd og innstillinger. `App::fresh()` sier om simuleringen er av programmet som vises; rett etter et fanebytte og i delt vindu er den ikke alltid det, så spør den før `sim` brukes sammen med `cur()`. `simPending()` låser; les aldri `pending` direkte.
 - Det første vinduet eier økten (`session.lock`, `ownSession`). Flere vinduer deler innstillingene, og `mergeSettings` skriver bare det som er endret i dette vinduet.
 
 ## Lært underveis

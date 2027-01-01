@@ -24,7 +24,7 @@ Choose **XY**, **ZX**, **YZ**, **3D** or **All** above the plot.
 - The lightning bolt turns rapids on and off.
 - **Simulate selected code** shows only the toolpath for the lines you have selected.
 - The wrench makes the holder transparent, solid or hidden.
-- **Compensated path** shows where the centre of the cutting radius goes with G41/G42.
+- **Compensated path** shows where the centre of the cutting radius goes with G41/G42. It is yellow, and is in the legend.
 
 ## Playing
 

@@ -10,7 +10,7 @@ Fanen **Navigator** i sidepanelet lister det som finnes i programmet.
 2. Skriv i **Filtrer listen** for å snevre inn.
 3. Klikk på en rad for å gå til linjen.
 
-For verktøy vises også tid, S, F og laveste Z. Nederst står utstrekningen av matebevegelsene.
+For verktøy vises også tid, S, F og laveste Z. Nederst står utstrekningen av matebevegelsene. Kall og hopp som står etter ELSE, er også med i listen.
 
 ## Gå til
 
@@ -21,10 +21,10 @@ For verktøy vises også tid, S, F og laveste Z. Nederst står utstrekningen av 
 | Tast | Går til |
 |---|---|
 | <kbd>Alt</kbd>+<kbd>↓</kbd> / <kbd>Alt</kbd>+<kbd>↑</kbd> | Neste / forrige verktøyskifte |
-| <kbd>F12</kbd> eller <kbd>Ctrl</kbd>+klikk | GOTO-mål, underprogram eller der variabelen settes |
+| <kbd>F12</kbd> eller <kbd>Ctrl</kbd>+klikk | GOTO-mål, underprogram, konturen til en dreiesyklus, eller der variabelen settes |
 | <kbd>Alt</kbd>+<kbd>←</kbd> | Tilbake der du var, også i en annen fil |
 
-Et underprogram i en annen fil finnes bare når filen er åpen. Hver fane husker hvor du var i programmet.
+<kbd>F12</kbd> virker også på underprogram med navn (`M98 <NAVN>`), på N-numre i M98 H, M97 og M99 P, og på P og Q i G70–G73 og G270–G273. Et underprogram i en annen fil finnes bare når filen er åpen. Hver fane husker hvor du var i programmet.
 
 ## Bokmerker
 

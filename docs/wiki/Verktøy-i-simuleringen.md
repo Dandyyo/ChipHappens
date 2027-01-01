@@ -33,7 +33,7 @@ Mål du setter selv, går foran kommentaren og huskes for samme verktøynavn og 
 
 ## Holder og utstikk
 
-Mål som ikke er oppgitt, anslås. Et treff med anslåtte mål gir bare en merknad. Skriv inn **Holderdiameter** (eller **Skaftbredde**) og **Utstikk** når du vil ha en ordentlig kontroll. For roterende verktøy viser vinduet hvor langt verktøyet må stikke ut for at holderen skal gå klar.
+Mål som ikke er oppgitt, anslås. Et treff med anslåtte mål gir bare en merknad. Har et dreieverktøy ingen mating i programmet, er det bare spissen som kontrolleres i ilgang. Skriv inn **Holderdiameter** (eller **Skaftbredde**) og **Utstikk** når du vil ha en ordentlig kontroll. For roterende verktøy viser vinduet hvor langt verktøyet må stikke ut for at holderen skal gå klar.
 
 ## Stikkstål
 
@@ -124,3 +124,6 @@ Norske og engelske ord virker, uansett språk.
 - Verktøyordet går foran ord for hva verktøyet brukes til: `BOR D10.2 GJENGE M12` er et bor.
 - Holderkoder kan skrives uten mellomrom, som `PCLNR2525M12`.
 - H- og D-nummer for korreksjon regnes ikke som mål når diameteren også står der.
+- Står det bare en diameter på et dreieverktøy, som `SLETT Ø35H7`, gjelder den delen og ikke verktøyet.
+- Måleprobe, stopp, stangtrekker og roterende senterspiss skjærer ikke i emnet.
+- Har programmet en verktøyliste øverst, slik CAM-systemer skriver den, leses den når hver linje begynner med T-nummeret.

@@ -35,6 +35,8 @@ The distance is important. If it is wrong, everything on the back side is shifte
 2. Wait until the stock is calculated. The progress is shown above the plot.
 3. Play with <kbd>F5</kbd>, or drag the playback bar.
 
+If you only change comments, S, F or M codes and the tool still goes the same way, the stock is kept and not calculated again.
+
 ![The stock coloured by tool](bilder/en/etterverktoy.png)
 
 | Choice | What it does |
@@ -44,7 +46,7 @@ The distance is important. If it is wrong, everything on the back side is shifte
 | Stock: deviation from model | See [Comparing with a CAD model](Comparing-with-a-CAD-model.md) |
 | Fine resolution | Twice as fine resolution. Uses more memory and time. |
 
-The parted-off piece is shown together with the rest of the bar at the end of the program. If the second spindle goes on machining it, it moves along.
+The parted-off piece is shown together with the rest of the bar at the end of the program. If the second spindle goes on machining it, it moves along, and the bar behind the part is removed so it is not in the way.
 
 ## Which line made the surface?
 

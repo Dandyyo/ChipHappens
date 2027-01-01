@@ -28,7 +28,7 @@ Choose CRLF or LF in the status bar. Most controls use CRLF. You choose what new
 
 ## History
 
-Every save is kept, normally the last 60 for each file. If the file has been changed outside the editor, that version is also kept before you save over it. It is listed with the time of the save.
+Every save is kept, normally the last 60 for each file. If the file has been changed outside the editor, that version is also kept before you save over it. It is listed with the time of the save. If the version cannot be written, for example because the disk is full, the program tells you when you save.
 
 1. Open **File → History …**. The file must have been saved at least once.
 2. The column **Differs now** shows how many lines differ from what you have in the editor.

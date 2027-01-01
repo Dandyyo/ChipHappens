@@ -22,7 +22,7 @@ Listen ligger også i programmet, under **Vis → Hurtigtaster**.
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | Søk i alle åpne programmer |
 | <kbd>Ctrl</kbd>+<kbd>G</kbd> | Gå til linje, N, T, O eller tekst |
 | <kbd>Alt</kbd>+<kbd>↓</kbd> / <kbd>Alt</kbd>+<kbd>↑</kbd> | Neste / forrige verktøyskifte |
-| <kbd>F12</kbd> eller <kbd>Ctrl</kbd>+klikk | Gå til GOTO-mål, makro eller der variabelen settes |
+| <kbd>F12</kbd> eller <kbd>Ctrl</kbd>+klikk | Gå til GOTO-mål, underprogram, konturen til en dreiesyklus, eller der variabelen settes |
 | <kbd>Alt</kbd>+<kbd>←</kbd> | Tilbake |
 | <kbd>Ctrl</kbd>+<kbd>B</kbd> | Bokmerke av/på |
 | <kbd>F8</kbd> / <kbd>Shift</kbd>+<kbd>F8</kbd> | Neste / forrige bokmerke |

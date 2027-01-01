@@ -33,7 +33,7 @@ Dimensions you set yourself take precedence over the comment, and are remembered
 
 ## Holder and stick-out
 
-Dimensions that are not given are estimated. A collision with estimated dimensions only gives a note. Enter **Holder diameter** (or **Shank width**) and **Stick-out** when you want a proper check. For rotating tools the window shows how far the tool must stick out for the holder to clear.
+Dimensions that are not given are estimated. A collision with estimated dimensions only gives a note. If a turning tool has no feed moves in the program, only the tip is checked in rapid. Enter **Holder diameter** (or **Shank width**) and **Stick-out** when you want a proper check. For rotating tools the window shows how far the tool must stick out for the holder to clear.
 
 ## Grooving tools
 
@@ -124,3 +124,6 @@ English and Norwegian words both work, in either language.
 - The word for the tool comes before words for what it is used for: `DRILL D10.2 THREAD M12` is a drill.
 - Holder codes can be written without spaces, such as `PCLNR2525M12`.
 - H and D numbers for offsets are not taken as dimensions when the diameter is there too.
+- If a turning tool has only a diameter, such as `FINISH Ø35H7`, it applies to the part and not the tool.
+- Probes, stops, bar pullers and live centres do not cut the stock.
+- If the program has a tool list at the top, the way CAM systems write it, it is read when each line starts with the T number.

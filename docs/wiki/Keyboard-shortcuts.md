@@ -22,7 +22,7 @@ The list is also in the program, under **View → Keyboard shortcuts**.
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> | Search in all open programs |
 | <kbd>Ctrl</kbd>+<kbd>G</kbd> | Go to line, N, T, O or text |
 | <kbd>Alt</kbd>+<kbd>↓</kbd> / <kbd>Alt</kbd>+<kbd>↑</kbd> | Next / previous tool change |
-| <kbd>F12</kbd> or <kbd>Ctrl</kbd>+click | Go to GOTO target, macro or where the variable is set |
+| <kbd>F12</kbd> or <kbd>Ctrl</kbd>+click | Go to GOTO target, subprogram, the contour of a turning cycle, or where the variable is set |
 | <kbd>Alt</kbd>+<kbd>←</kbd> | Back |
 | <kbd>Ctrl</kbd>+<kbd>B</kbd> | Bookmark on/off |
 | <kbd>F8</kbd> / <kbd>Shift</kbd>+<kbd>F8</kbd> | Next / previous bookmark |

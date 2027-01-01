@@ -15,6 +15,7 @@
 ## Adapting the window
 
 - **Hide the ribbon:** click the tab that is open, or the arrow at the top right.
+- **Narrow window:** if there is not room for all the buttons, the ribbon can be scrolled with the arrows at the edges or with the mouse wheel.
 - **Show or hide parts:** **View → Side panel**, **Split view** and **Plot**.
 - **Change the width:** drag the lines between the side panel, the editor and the plot.
 - **Two programs next to each other:** <kbd>Ctrl</kbd>+<kbd>\</kbd>. Click a tab in the pane where you want the program.

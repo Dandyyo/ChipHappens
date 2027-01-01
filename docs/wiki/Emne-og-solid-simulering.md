@@ -35,6 +35,8 @@ Avstanden er viktig. Er den feil, blir alt på baksiden forskjøvet. Har du en C
 2. Vent til emnet er regnet ut. Framdriften vises over plottet.
 3. Spill av med <kbd>F5</kbd>, eller dra i avspillingslinjen.
 
+Endrer du bare kommentarer, S, F eller M-koder uten at verktøyet går en annen vei, beholdes emnet og regnes ikke ut på nytt.
+
 ![Emnet farget etter verktøy](bilder/etterverktoy.png)
 
 | Valg | Gjør |
@@ -44,7 +46,7 @@ Avstanden er viktig. Er den feil, blir alt på baksiden forskjøvet. Har du en C
 | Emne: avvik fra modell | Se [Sammenligne med CAD-modell](Sammenligne-med-CAD-modell.md) |
 | Fin oppløsning | Dobbelt så fin oppløsning. Bruker mer minne og tid. |
 
-Delen som stikkes av, vises sammen med resten av stangen når programmet er ferdig. Arbeider andre spindel videre på den, følger den med dit.
+Delen som stikkes av, vises sammen med resten av stangen når programmet er ferdig. Arbeider andre spindel videre på den, følger den med dit, og stangen bak delen tas bort så den ikke er i veien.
 
 ## Hvilken linje laget flaten?
 

@@ -24,7 +24,7 @@ Velg **XY**, **ZX**, **YZ**, **3D** eller **Alle** over plottet.
 - Lynet slår ilgang av og på.
 - **Simuler merket kode** viser bare banen for linjene du har merket.
 - Skiftenøkkelen gjør holderen gjennomsiktig, hel eller skjult.
-- **Kompensert bane** viser hvor senteret av skjærradien går med G41/G42.
+- **Kompensert bane** viser hvor senteret av skjærradien går med G41/G42. Den er gul, og står i tegnforklaringen.
 
 ## Spille av
 

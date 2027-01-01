@@ -25,7 +25,7 @@ N kan ha høyst fem sifre. Blir numrene større, stopper omnummereringen, og du 
 2. Velg **Legg til**, **Gang med** eller **Sett til**, og skriv verdien.
 3. Velg hele programmet eller de merkede linjene.
 
-Eksempel: for å senke matingen 20 %, velg F, **Gang med** og `0.8`. Linjer med variabler, G28, G53, G65, G10 og lignende røres ikke. F i gjenging og gjengetapping er stigningen, og blir også stående.
+Eksempel: for å senke matingen 20 %, velg F, **Gang med** og `0.8`. Linjer med variabler, G28, G53, G65, G10 og lignende røres ikke. Turtallsgrensen, nullpunkter, programnumre og antall blir også stående. F i gjenging og gjengetapping er stigningen, og endres ikke. Går gjengetappingen i mm/min, varsler programmet når en ny S eller F gir feil stigning.
 
 ## Flytt, speil og roter
 
@@ -40,12 +40,23 @@ Merk linjene først hvis bare en del av programmet skal endres. Listen viser hve
 | Flytt | Legger en verdi til X, Y og Z. X legges til slik den er skrevet, altså i diameter når programmet bruker diameter. G53 flyttes ikke, og mellompunktet i G28 og G30 meldes. |
 | Speil | Speiler om en verdi på X, Y eller Z. G2/G3 og G41/G42 byttes når speilingen ligger i arbeidsplanet. Ta med alt fra G41/G42 til G40. |
 | Roter | Dreier om et senter. Positiv vinkel går samme vei som G3. |
-| Skaler | Samme faktor på alle akser, eller én per akse. Mating, turtall og stikkdybden Q i borsykluser endres ikke. |
-| Bytt adresse / Fjern adresse | Bytter en bokstav, eller fjerner den. Kommentarer og makrouttrykk røres ikke. |
+| Skaler | Samme faktor på alle akser, eller én per akse. Faktoren må være større enn 0, så bruk **Speil** for å speile. Mating, turtall og stikkdybden Q i borsykluser endres ikke. |
+| Bytt adresse / Fjern adresse | Bytter en bokstav, eller fjerner den. Kommentarer og makrouttrykk røres ikke. Linjer som alt har den nye adressen, hoppes over og meldes. |
 | R → I/J/K og I/J/K → R | Skriver om sentrum på buer. Hele sirkler, og buer så nær 180° at R ville flyttet sentrum, blir stående. |
 | Absolutt → inkrementelt og tilbake | G90 til G91. På dreiebenk med U, V og W byttes X/Y/Z med dem. Omregningen nektes når utvalget deler en løkke, hopper ut, kaller underprogram eller har G53. |
 
 Kontroller alltid resultatet i plottet før du kjører det.
+
+### Det du må endre selv
+
+Noe kan ikke regnes om. Da blir linjen stående, og listen sier hvorfor. Det gjelder blant annet
+
+- hullmønster, sirkelfresing, gravering (G140) og G130
+- vinkelen i G68 og G68.2 når du speiler eller roterer
+- I, J og K som retning: ved G41, G38 og fas
+- verktøyretningen i G43.4 og G43.5
+- X og C i G12.1 og G7.1. Dybden kan flyttes.
+- buer og linjer med vinkel (`A`) når aksene har ulik faktor
 
 ## Fas og radius i hjørner
 
@@ -67,7 +78,7 @@ Følger det noe annet enn en rett linje med mating, vises hjørnet skarpt, og du
 | Store bokstaver | Gjør koden om til store bokstaver |
 | Fjern kommentarer / Fjern tomme linjer | Rydder bort det maskinen ikke trenger |
 | Blokkhopp (<kbd>Ctrl</kbd>+<kbd>/</kbd>) | Setter eller fjerner `/` foran linjen |
-| Kommenter | Setter linjen i parentes, eller tar den bort |
+| Kommenter | Setter linjene i parentes. Er alle de merkede linjene kommentert fra før, tas parentesene bort. |
 
 Linjene er fortsatt merket etterpå, så samme knapp tar det bort igjen. Kommentarer i linjen får `<` og `>` i stedet for parentes, og `<` og `>` som sto der fra før, blir `&<` og `&>`. Alt kommer tilbake når kommentaren tas bort.
 

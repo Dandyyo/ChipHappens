@@ -11,6 +11,9 @@ Simuleringen erstatter ikke innkjøring på maskinen. Dette bør du vite:
 - **Tiden** er kalibrert bare for Integrex.
 - **Linje med bare vinkel** (`A` eller `,A` uten X og Z, der neste linje gir krysningspunktet) regnes ikke ut. Programmet varsler.
 - **Mazak:** dreiing av nullpunktet med G92.5, speiling av B-aksen (M93) og figurrotasjon sammen med G68 er ikke med i simuleringen. Programmet varsler.
+- **Hullmønster og enkelte sykluser på Mazak:** G34.1, G35, G36, G37.1, G68.4, G130 (tornadogjenging) og G148 er ikke med i simuleringen. Programmet varsler.
+- **Spiral, evolvent, spline og NURBS** (G2.1, G3.1, G2.2, G3.2, G6.1 og G6.2) og gjenging med C-aksen (G1.1) vises forenklet, som rette linjer med mating. Programmet varsler.
+- **Forskyvning og speiling av rundaksene:** B og C i G52 og G51.1 er ikke med i simuleringen. Programmet varsler.
 - **Tommer (G20):** banen blir riktig, men emne, verktøy, grenser og tid regnes i mm. Programmet varsler i Kontroll.
 - **Skjæredata** i kalkulatoren er typiske verdier.
 - **Spindelretning** for roterende verktøy kontrolleres ikke i fresemodus på NTX.

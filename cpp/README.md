@@ -5,57 +5,62 @@ Skrevet i C++17 med Dear ImGui, GLFW og OpenGL 3.3. Samme kode for Windows og Li
 
 ## Nytt i 2.14.0
 
-ChipHappens 2.14.0 er en gjennomgang av hele koden: rundt 200 feil er rettet, og programmet er raskere. Det er ingen nye funksjoner.
+ChipHappens 2.14.0 er en gjennomgang av hele koden: rundt 300 feil er rettet, og programmet er raskere. Det er ingen nye funksjoner.
 
 ### Editor og filer
 
 - **Krasj** når du slettet linjer nær slutten av et program, hoppet med F12 til et kortere underprogram, kopierte i sammenligningen, eller åpnet og lukket programmer fra båndet.
 - **Filen med de åpne programmene:** ble den ødelagt, for eksempel av et strømbrudd, forsvant ulagret arbeid uten beskjed. Nå hentes det fra en kopi.
 - **To vinduer samtidig** sletter ikke lenger innstillinger, jobbinfo og åpne programmer for hverandre. Det første vinduet husker programmene til neste gang, og det andre spør om å lagre når du lukker det.
-- **Full disk** under lagring gir feilmelding, og den gamle filen blir stående. Før kunne programmet si «Lagret» likevel. «Lagre som» og oppsettarket spør før de erstatter en annen fil.
-- **Filer som er endret av andre programmer** leses inn på nytt når du åpner dem igjen, og «Last inn fra disk» kan angres.
-- **Skriving:** tegn forsvinner ikke lenger når du skriver fort og trykker Enter. Tab rykker inn de merkede linjene i stedet for å slette dem, og Ctrl+Z virker rett etter at du har brukt en knapp i båndet.
-- **Hopp:** programmet husker hvor du var i hver fil, og Alt+venstre går tilbake dit hoppet startet, også i en annen fil.
-- **Bokmerker og stoppunkter** følger linjen de ble satt på.
-- **Klikk i en meny** som ligger over sidepanelet, setter ikke lenger inn kode i programmet.
+- **Full disk** under lagring gir feilmelding, og den gamle filen blir stående. Før kunne programmet si «Lagret» likevel. Programmet sier også fra når en lagring ikke kom med i historikken. «Lagre som» og oppsettarket spør før de erstatter en annen fil.
+- **Filer som er endret av andre programmer** leses inn på nytt når du åpner dem igjen, og «Last inn fra disk» kan angres. «Lagre alle» spør om hver fil det gjelder, ikke bare den siste.
+- **Skriving:** tegn og hurtigtaster forsvinner ikke lenger når du skriver fort. Tab rykker inn de merkede linjene i stedet for å slette dem, og Ctrl+Z virker rett etter at du har brukt en knapp i båndet.
+- **F12 og hopp:** F12 går også til konturen i G70–G73 og G270–G273, til program med navn og til N-numre i M98 H, M97 og M99 P. Programmet husker hvor du var i hver fil, og Alt+venstre går tilbake dit hoppet startet.
+- **Bokmerker og stoppunkter** følger linjen de ble satt på, og kommer tilbake når du angrer en sletting.
+- **Dialoger og bånd** får plass også i små vinduer og med stor skrift. Klikk i en meny som ligger over sidepanelet, setter ikke lenger inn kode i programmet.
+- **Windows:** lagring prøver på nytt når et annet program holder filen et øyeblikk, og kode som kopieres til andre programmer, beholder linjene.
 
 ### Endre kode
 
-- **Flytt, speil, roter, skaler og G90/G91** følger nå reglene for dreiesykluser, borsykluser på dreiebenk, G12.1 og G7.1. Kan en endring ikke gjøres riktig, for eksempel når hopp eller løkker ville gitt feil bane, sier programmet fra i stedet for å skrive feil kode.
+- **Flytt, speil, roter, skaler og G90/G91** følger nå reglene for dreiesykluser, borsykluser på dreiebenk, linjer med vinkel, G12.1 og G7.1. Kan en endring ikke gjøres riktig, for eksempel hullmønster, G68 ved speiling, eller når hopp og løkker ville gitt feil bane, sier programmet fra i stedet for å skrive feil kode. Skaler tar bare faktorer over 0.
 - **Omnummerer** retter også P og Q i G270–G273 og nummer i ELSE-delen, og lar stikkdybden Q i G73 og parameternumrene i G10 L50 stå.
-- **Endre verdier** på F lar stigningen i gjenger stå, og lager ikke desimaler i Q, P og S.
+- **Endre verdier** lar stigning, turtallsgrense, nullpunkter og antall stå, lager ikke desimaler i Q, P og S, og varsler når ny S eller F gir feil stigning i gjengetapping.
 - **Syklusveiviseren og NC-assistenten** endrer bare feltet du endrer. N-nummer, M-koder og kommentarer på linjen blir stående.
+- **Kommenter** slår ikke lenger på kode som var kommentert bort fra før.
 
 ### Bane og tid
 
 - **G96:** tiden ble regnet med turtallet der steget slutter. Nå regnes den over hele steget, så anslaget blir litt lengre for de fleste dreieprogrammer.
-- **Nye regler i simuleringen:** linjer gitt med vinkel (A og ,A), figurrotasjon (M98 med I, J og L), speiling med M91/M92, ELSE uten THEN, underprogram med navn (M98 <DEL>), G10 uten P, stigning med E, G93, G16 og G91 i G12.1.
+- **Nye regler i simuleringen:** linjer gitt med vinkel (A og ,A), figurrotasjon (M98 med I, J og L), speiling med M91/M92, ELSE uten THEN, underprogram med navn (M98 <DEL>), G10 uten P, stigning med E, G93, G16 og G91 i G12.1. Speiling sammen med G68 dreier riktig vei.
 - **Gjenging og tapping** i G94/G98 får riktig tid.
 - **G70 og G270** bruker mating, turtall og G41/G42 fra konturen.
-- **Integrex:** G53 går i ilgang også etter G1, R i G283–G289 gir riktig R-punkt, G87 går tilbake til startpunktet i G99, og G112 leses som koder til den andre kanalen.
+- **Integrex:** G53 går i ilgang også etter G1, R i G283–G289 gir riktig R-punkt og syklusene følger G91, G87 går tilbake til startpunktet i G99, og G112 leses som koder til den andre kanalen. Det simuleringen ikke regner, som hullmønster, spiral, spline og G130, gir et varsel og ikke falske bevegelser i ilgang.
 - **Fanuc dreiebenk:** #5002, #5042 og #5222 er Z.
-- **Makro-feilsøkeren** viser stilling, modalkoder og nullpunkter (#5001, #4001, #5221 …).
-- **Falske advarsler** om spindel som står, H1 til T1.01 og bueblokker med både R og I/J/K er borte.
+- **Makro-feilsøkeren og variabellisten** viser stilling, modalkoder og nullpunkter (#5001, #4001, #5221 …).
+- **Falske advarsler** om spindel som står, H1 til T1.01, måleprober og bueblokker med både R og I/J/K er borte.
 
 ### Solid emne
 
-- **Dreieplaten** snus ikke lenger feil vei etter en liten retrett på skrå, som i G71. Borestål som går rett ut av hullet, tar ikke lenger av godset.
-- **Flere kollisjoner varsles:** ilgang inn i materialet med bor, brotsj, tapp, stikkstål og gjengestål, holder mot enden av delen, og gjengestål mot kjoks og bakker. Du kan derfor få nye advarsler på programmer du har fra før.
-- **G41/G42** blir riktig når Z går ned rett etter innkjøringen eller midt i et hjørne, og sammen med G7.1.
-- **Avstikking:** delen blir stående når den stikkes av fra en lang stang, og forslaget til emne tar hensyn til avstikkingen.
+- **Dreieplaten** snus ikke lenger feil vei etter en liten retrett på skrå, som i G71. Borestål som går rett ut av hullet, tar ikke lenger av godset. Dreiestål uten holder i kommentaren lager rette vegger.
+- **Flere kollisjoner varsles:** ilgang inn i materialet med bor, brotsj, tapp, stikkstål og gjengestål, også når G1 er glemt i hele operasjonen, holder mot enden av delen, og gjengestål mot kjoks og bakker. Du kan derfor få nye advarsler på programmer du har fra før.
+- **G41/G42** blir riktig når Z går ned rett etter innkjøringen eller midt i et hjørne, i innerhjørner mellom linje og bue, og sammen med G7.1.
+- **Avstikking:** delen blir stående når den stikkes av fra en lang stang, og stangen bak den er borte når andre spindel tar over. Forslaget til emne tar hensyn til avstikkingen, og til hull og fresing utenfor senter.
 - **Gjengetapper** lager gjenge i hullet også på dreiebenk.
 - **Belastning** viser riktig mating og sponlykkelse ved G96.
 
 ### Verktøy, måling og CAD-modell
 
-- **Verktøy fra kommentarene:** mange flere skrivemåter leses, som «A25R-SCLCR», «B=4 R=0.4», «PINNEFRES 10MM R1», «DRILL DIA 8.5», «D10R1» og «DCLNL2525M12». H- og D-nummer leses ikke lenger som diameter.
-- **Måling** av diameter på faser, kjegler, radier og skruelinjer viser riktig mål. Før kunne en fas på Ø20 vise Ø25,7.
-- **STEP:** modeller med ellipse-, parabel- eller ogivformet nese, store kuleflater, filer fra eldre systemer og noen sammenstillinger ble feil uten varsel. Nå blir de riktige.
+- **Verktøy fra kommentarene:** mange flere skrivemåter leses, som «A25R-SCLCR», «B=4 R=0.4», «PINNEFRES 10MM R1», «DRILL DIA 8.5», «D10R1» og «DCLNL2525M12». H- og D-nummer leses ikke lenger som diameter. Verktøylisten øverst i programmer fra CAM gir riktig mål på hvert verktøy.
+- **Måling** av diameter på faser, kjegler, radier, skruelinjer og hull med rund bunn viser riktig mål. Før kunne en fas på Ø20 vise Ø25,7.
+- **STEP:** modeller med ellipse-, parabel- eller ogivformet nese, hull i en rund nese, store kuleflater, filer fra eldre systemer og noen sammenstillinger ble feil uten varsel. Nå blir de riktige.
 - **Avvik mot CAD:** skjæres det mer enn 5 mm for dypt, vises flaten rødt som tatt for mye, ikke blått.
+- **Kompensert bane** har fått egen farge og står i tegnforklaringen.
+- **Simuleringsrapporten og oppsettarket:** rapporten viser alle funnene, også i lange programmer. Arket har med verktøy fra underprogrammer i andre åpne filer.
 
 ### Raskere
 
 - Solid emne regnes omtrent dobbelt så fort på lange programmer, og avviket mot CAD-modellen omtrent tre ganger så fort.
+- Emnet beholdes når du endrer kommentarer, S, F eller M-koder uten at verktøyet går en annen vei.
 - Rask avspilling og hopp i tidslinjen går jevnere med solid emne.
 - «Erstatt alle» med regulære uttrykk, historikken, belastningsvinduet, sidepanelet på store programmer og filer med svært lange linjer.
 
@@ -65,6 +70,7 @@ Linux-versjonen er startet og prøvd. Windows-versjonen er prøvd i Wine på Lin
 
 ## Vær oppmerksom på
 
+- Har programmet en verktøyliste øverst fra CAM, og du har lagret egne mål på verktøyene, må du legge dem inn på nytt. Målene hører til teksten på verktøyet, og den var feil før.
 - Mål på kjoks og bakker, også segmentbakkene, er typiske katalogmål. Kontroller dem mot din egen maskin.
 - Skjærvinkelen som finnes fra banen, er et anslag. Kontroller den mot verktøyet i maskinen.
 - Krysningspunkt brukes bare når du velger det. Kontroller at verktøyet er målt likt i maskinen.
@@ -196,7 +202,7 @@ ChipHappens 2.9.0 er en gjennomgang av hele programmet: feil som kunne gi tapte 
 - **Spindelavstand fra modellen:** når CAD-modellen er lagt inn, foreslår modellvinduet lengden på delen som avstand mellom spindlenes nullpunkt.
 - **Finn mål på stikkstål fra modellen:** finner stikkbredde og programmert hjørne ved å prøve standardbredder mot modellen.
 - **Hele kommentarblokken** ved verktøyskiftet leses, ikke bare linjen med TOOL ID: fabrikantkode, platetype og spissvinkel («ARES 60 GRADER»).
-- **Trinnbor** (bor med forsenker), også fra koder som `462.2-0660-021`.
+- **Trinnbor** (bor med forsenker), også fra koder som `462.1-0850-026`.
 - Formverktøy (FORM) regnes med hals, så de ikke skjærer med skaftet.
 
 ## Rettet i 2.5.1
