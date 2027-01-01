@@ -324,7 +324,7 @@ void App::dialogs() {
       std::vector<std::pair<std::string, std::string>> out;
       std::set<std::string> seen;
       if (sim && (q.empty() || q[0] == '#'))
-        for (auto& [k, v] : sim->ana->vars) { std::string t = v.n.str ? "#<" + v.n.name + ">" : "#" + std::to_string(v.n.n); if (startsWith(t, q) && seen.insert(t).second) out.push_back({t, v.note.empty() ? varInfo(v.n) : v.note}); }
+        for (auto& [k, v] : sim->ana->vars) { std::string t = v.n.str ? "#<" + v.n.name + ">" : "#" + std::to_string(v.n.n); if (startsWith(t, q) && seen.insert(t).second) out.push_back({t, v.note.empty() ? varInfo(v.n, sim->m->ctl) : v.note}); }
       for (auto& g : data["ref"]) {
         if (!lang::fits(g["t"], cur()->ctl)) continue;
         for (auto& e : g["e"]) {

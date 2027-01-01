@@ -25,6 +25,8 @@ struct MachineDef {
   bool g75bore = false;  // G75, G77, G78 og G79 er borsykluser
   bool g109 = false;     // to revolvere i samme program: G109 L1/L2, og P alene som ventekode
   int waitLo = 0, waitHi = -1;  // M-koder som venter på den andre kanalen
+  bool matrix = false;   // fra håndboken til Mazatrol Matrix (Integrex): G4 i omdreininger i G95, og speiling med M91/M92. Ikke kjent for andre
+  std::string sysAx = "XYZABC";  // akserekkefølgen i #5001–, #5021–, #5041–, #5061–, #5201– og #7001–
 
   // ---- Akser ----
   bool mt = false;       // fresehode med B-akse

@@ -55,6 +55,6 @@ Values values(const std::vector<std::string>& ls, char L, char op, double val, b
 }  // namespace ops
 
 std::string subText(const Item& i);     // Item::sub slik den vises. Selve sub er på norsk på alle språk, for den er nøkkel til verktøyene
-std::string varInfo(const VK& n);  // beskrivelse av variabel
+std::string varInfo(const VK& n, const std::string& ctl = "");  // beskrivelse av variabel. Rekkefølgen på aksene følger maskinen
 
 }  // namespace nc

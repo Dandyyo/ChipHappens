@@ -423,7 +423,7 @@ void App::varTab() {
     if (!q.empty()) {
       std::string ns = v.n.str ? lower(v.n.name) : std::to_string(n);
       if (qnum) { if (!startsWith(ns, q)) continue; }
-      else if (!containsI(ns + " " + v.note + " " + varInfo(v.n), q)) continue;
+      else if (!containsI(ns + " " + v.note + " " + varInfo(v.n, m.ctl), q)) continue;
     }
     vs.push_back(&v);
   }
@@ -473,7 +473,7 @@ void App::varTab() {
       }
     }
     ImGui::PushTextWrapPos(0);
-    ImGui::TextDisabled("%s", (v->note.empty() ? varInfo(v->n) : v->note).c_str());
+    ImGui::TextDisabled("%s", (v->note.empty() ? varInfo(v->n, m.ctl) : v->note).c_str());
     std::vector<int> wr, rd;
     for (auto& u : v->uses) (u.w ? wr : rd).push_back(u.line);
     auto links = [&](const char* lbl, std::vector<int>& a) {

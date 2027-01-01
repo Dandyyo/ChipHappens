@@ -537,7 +537,7 @@ std::string subText(const Item& it) {
   for (const char* t : {N_(", dreieverktøy "), N_(", roterende")}) if (auto p = s.rfind(t); p != std::string::npos) s.replace(p, std::strlen(t), tr(t));
   return s;
 }
-std::string varInfo(const VK& k) {
+std::string varInfo(const VK& k, const std::string& ctl) {
   if (k.str) return tr("Navngitt variabel");
   long long n = k.n;
   static const char* argN[34] = {nullptr, "A", "B", "C", "I", "J", "K", "D", "E", "F", nullptr, "H", nullptr, "M", nullptr, nullptr, nullptr, "Q", "R", "S", "T", "U", "V", "W", "X", "Y", "Z"};
@@ -550,15 +550,15 @@ std::string varInfo(const VK& k) {
   static const std::map<long long, const char*> S = {{3000, N_("Alarm")}, {3001, N_("Timer, ms")}, {3002, N_("Timer, timer")}, {3003, N_("Enkeltblokk-kontroll")}, {3004, N_("Sperr overstyring")}, {3005, N_("Innstillinger")}, {3006, N_("Stopp med melding")}, {3011, N_("Dato")}, {3012, N_("Klokke")}, {3901, N_("Ferdige deler")}, {3902, N_("Antall deler som kreves")}, {4001, N_("Modal bevegelse")}, {4002, N_("Modalt plan")}, {4003, "G90/G91"}, {4005, "G94/G95"}, {4006, "G20/G21"}, {4007, "G40–G42"}, {4008, "G43/G49"}, {4010, "G98/G99"}, {4012, N_("Aktivt nullpunkt")}, {4107, N_("Modal D")}, {4109, N_("Modal F")}, {4111, N_("Modal H")}, {4113, N_("Modal M")}, {4114, N_("Modalt N")}, {4115, N_("Programnummer")}, {4119, N_("Modal S")}, {4120, N_("Modal T")}, {4130, N_("Aktiv G54.1 P")}};
   auto it = S.find(n);
   if (it != S.end()) return tr(it->second);
-  const char* ax = "XYZABC";
+  const std::string ax = ctl.empty() ? "XYZABC" : machineDef(ctl).sysAx;
   static const char* WCS[] = {"EXT", "G54", "G55", "G56", "G57", "G58", "G59"};
   if (n >= 5001 && n <= 5086) {
     int g = int((n - 5001) / 20), a = int((n - 5001) % 20);
     const char* GN[] = {tr("Sluttpunkt"), tr("Maskinposisjon"), tr("Nåværende posisjon"), tr("Målt posisjon (G31)"), tr("Verktøylengde")};
-    if (a < 6) return std::string(GN[g]) + " " + ax[a];
+    if (a < (int)ax.size()) return std::string(GN[g]) + " " + ax[a];
   }
-  if (n >= 5201 && n <= 5326) { int a = int((n - 5201) % 20); if (a < 6) return std::string(tr("Nullpunkt ")) + WCS[(n - 5201) / 20] + " " + ax[a]; }
-  if (n >= 7001 && n <= 7956) { int a = int((n - 7001) % 20); if (a < 6) return tr("Nullpunkt G54.1 P") + std::to_string((n - 7001) / 20 + 1) + " " + ax[a]; }
+  if (n >= 5201 && n <= 5326) { int a = int((n - 5201) % 20); if (a < (int)ax.size()) return std::string(tr("Nullpunkt ")) + WCS[(n - 5201) / 20] + " " + ax[a]; }
+  if (n >= 7001 && n <= 7956) { int a = int((n - 7001) % 20); if (a < (int)ax.size()) return tr("Nullpunkt G54.1 P") + std::to_string((n - 7001) / 20 + 1) + " " + ax[a]; }
   if (n >= 1000 && n < 1200) return tr("Inn-/utgang mot PLS");
   if ((n >= 2000 && n < 3000) || (n >= 10000 && n < 14000)) return tr("Verktøykorreksjon");
   if (n >= 4000 && n < 4400) return tr("Modal informasjon");

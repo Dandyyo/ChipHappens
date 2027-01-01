@@ -9,7 +9,7 @@ static std::vector<MachineDef> table() {
     MachineDef d;
     d.id = "maz"; d.name = N_("Mazak Integrex"); d.ref = "Integrex";
     d.note = N_("Tidsmodellen er stilt inn etter et virkelig program (1 t 18 min).");
-    d.sysA = false; d.mazatrol = true; d.g92S = true; d.g75bore = true; d.g109 = true; d.waitLo = 950; d.waitHi = 997;
+    d.sysA = false; d.mazatrol = true; d.g92S = true; d.g75bore = true; d.g109 = true; d.matrix = true; d.waitLo = 950; d.waitHi = 997;
     d.mt = true; d.uIsC = true; d.tcpOpt = true;
     d.spin = {{3, 0}, {4, 0}, {203, 1}, {204, 1}, {303, 2}, {304, 2}}; d.m5mill = true;
     d.sub1 = 901; d.sub2 = 902; d.cOff = {202, 302, 203, 204, 303, 304};
@@ -39,6 +39,7 @@ static std::vector<MachineDef> table() {
     MachineDef d;
     d.id = "fl"; d.name = N_("Fanuc dreiebenk C/Y"); d.ref = "Fanuc dreiebenk";
     d.note = N_("Tidene er anslått.");
+    d.sysAx = "XZCY";
     auto& c = d.time;
     c.rapX = 24000; c.rapY = 10000; c.rapZ = 30000; c.rapC = 36000; c.turret = 1.0; c.toolChange = 1.0; c.spAccTurn = 1000; c.spAccMill = 5000;
     d.snippets = {{N_("Sikker start"), "G21 G40 G80 G97 G99\nG28 U0.\nG28 W0."}, {N_("Programslutt"), "M5\nM9\nG28 U0.\nG28 W0.\nM30"}};
