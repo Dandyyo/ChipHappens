@@ -29,7 +29,9 @@ def first_diff(a, b, path=''):
     return None if a == b else f'{path}: {str(a)[:200]} != {str(b)[:200]}'
 def en(f):
     c = os.path.join(D, f); oc = f'{U}/{f}.cpp'; oj = f'{U}/{f}.js'
-    subprocess.run([cli, c, oc], check=False)
+    if os.path.exists(oc): os.remove(oc)  # ellers blir svaret fra forrige gang brukt når nccli krasjer
+    k = subprocess.run([cli, c, oc]).returncode
+    if k or not os.path.exists(oc): return f, f'nccli stoppet med kode {k}'
     if not os.path.exists(oj) or os.path.getmtime(oj) < os.path.getmtime(c):
         subprocess.run(['node', os.path.join(os.path.dirname(__file__), 'js_dump.js'), c, oj], check=True)
     return f, first_diff(json.load(open(oc)), json.load(open(oj)))
@@ -38,4 +40,4 @@ with ThreadPoolExecutor(os.cpu_count()) as P:
         tot += 1
         if r: bad += 1; print(f, r) if bad <= 40 else None
 print(f'{tot - bad} av {tot} like')
-sys.exit(1 if bad else 0)
+sys.exit(1 if bad or not tot else 0)

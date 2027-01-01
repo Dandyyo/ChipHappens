@@ -9,7 +9,8 @@ grep -q "^## Nytt i $V\$" README.md || { echo "README.md mangler «## Nytt i $V�
 ./build-linux.sh > "$O/linux.log" 2>&1 || { tail -30 "$O/linux.log"; exit 1; }
 wait $PW || { tail -30 "$O/windows.log"; exit 1; }
 cp build-win/chiphappens.exe "$O/ChipHappens-$V-Windows.exe"
-if [ -x build-zig/chiphappens ]; then B=build-zig/chiphappens; else B=build/chiphappens; fi
+# det build-linux.sh nettopp bygget. En gammel build-zig kan ligge igjen fra før, også når Zig er borte
+B=$(sed -n 's/^Ferdig: \([^ ]*\).*/\1/p' "$O/linux.log" | tail -1); [ -x "$B" ] || { echo "Linux-programmet mangler. Se $O/linux.log"; exit 1; }
 W=$(mktemp -d); mkdir -p "$W/ChipHappens-$V" "$W/App/usr/bin"
 cp $B "$W/ChipHappens-$V/chiphappens"; strip "$W/ChipHappens-$V/chiphappens"; cp README.md "$W/ChipHappens-$V/"
 tar czf "$O/ChipHappens-$V-Linux.tar.gz" -C "$W" "ChipHappens-$V"
