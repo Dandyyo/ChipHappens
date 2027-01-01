@@ -231,6 +231,16 @@ int main() {
       files::unlock(); ok("låsen slippes", barn() == (int)files::Lock::OURS && files::lock(l) == files::Lock::OURS);
       files::unlock(); ok("mappe uten lås", files::lock((dir / "finnes-ikke" / "x").string()) == files::Lock::NONE);
     }
+    {  // to vinduer skriver innstillingene samtidig: filen er hele tiden hel, og er den enes eller den andres
+      const std::string p = (dir / "begge").string(); files::writeAtomic(p, std::string(20000, 'A')); std::fflush(stdout);
+      for (int k = 0; k < 2; k++) if (!fork()) { const std::string q((size_t)(20000 + 9000 * k), k ? 'B' : 'A'); int fail = 0; for (int i = 0; i < 400; i++) fail += !files::writeAtomic(p, q); _exit(fail ? 1 : 0); }
+      int left = 2, n = 0, broken = 0, st = 0; bool fine = true;
+      while (left) {
+        if (waitpid(-1, &st, WNOHANG) > 0) { left--; fine = fine && st == 0; }
+        n++; if (!files::read(p, t) || t.size() != (t[0] == 'A' ? 20000u : 29000u) || t.find_first_not_of(t[0]) != std::string::npos) broken++;
+      }
+      ok("to som skriver samtidig", fine && !broken, std::to_string(broken) + " av " + std::to_string(n) + " ødelagt");
+    }
 #endif
     fs::remove_all(dir);
   }

@@ -13,6 +13,32 @@ type (H2)
 saveas @UT@/h.nc
 msgis Lagret h.nc
 closedoc
+; En tom fil har ingen linjeslutt selv: da gjelder innstillingen, som for nye programmer
+putfile @UT@/tom.nc
+open @UT@/tom.nc
+eolis crlf
+type %
+closedoc
+wbtn 98 75
+; Går det ikke å skrive over (her er filen blitt en mappe), spørres det igjen neste gang
+putfile @UT@/e.nc %\n(E)\n%\n
+open @UT@/e.nc
+type (MIN E)
+rmfile @UT@/e.nc
+mkfiles 0 @UT@/e.nc
+keys ctrl+s
+dlgis conflict
+wbtn 230 69
+msgis Lagring feilet
+dirtyis 1
+rmfile @UT@/e.nc
+putfile @UT@/e.nc %\n(NY E)\n%\n
+keys ctrl+s
+dlgis conflict
+filehas @UT@/e.nc (NY E)
+wbtn 120 69
+line 2 (NY E)
+closedoc
 ; «Lagre alle» når to filer er endret på disken: det spørres om begge, én etter én
 putfile @UT@/c.nc %\n(C)\n%\n
 putfile @UT@/d.nc %\n(D)\n%\n
@@ -70,11 +96,13 @@ undo
 dirtyis 1
 line 1 (A)%
 marksis 2 2
-; Sammenligningen skjuler plottet når vinduet er smalt. Lukkes programmet imens, skal plottet være på neste gang
+; Sammenligningen skjuler plottet når vinduet er smalt. Lukkes programmet imens, skal plottet være på neste gang, også når
+; en ny sammenligning ble startet midt i den første («Sammenlign» i historikken)
 putfile @UT@/cfg/chiphappens/settings.json {"lang":"nb","plot":true,"ui":1.3}
 powercut
 === ny start
 ro
+cmp 1
 cmp 1
 quit
 === ny start

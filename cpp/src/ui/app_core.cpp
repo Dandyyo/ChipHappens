@@ -170,12 +170,14 @@ void App::loadSession() {
     try {
       std::string path = x.value("path", ""), text, enc = x.value("enc", "utf8"), raw;
       const bool stored = x.contains("text") && x["text"].is_string();
+      const int64_t t = path.empty() ? -1 : files::mtime(path);  // før lesingen, som i openFiles()
       if (stored) text = x["text"];
       else if (path.empty()) { bad = true; continue; }
       else if (files::read(path, raw)) text = decodeText(raw, enc);
       else { lost.push_back(x.value("name", files::baseName(path))); gone.push_back(x); continue; }
       // linjeslutten tas fra filen når teksten gjør det: den kan være endret siden sist
       Document* d = at.back() = addDoc(x.value("name", tr("uten navn.nc")), text, path, enc, stored ? x.value("eol", "") : "", str(x, "ctl"));
+      if (!stored) d->mtime = t;
       if (x.value("dirty", false)) d->text.setDirty();
       // tiden fra da filen ble lest: er den endret på disken siden, skal lagring spørre
       if (stored && !path.empty() && x.contains("mtime") && x["mtime"].is_number_integer()) d->mtime = x["mtime"].get<int64_t>();
@@ -230,15 +232,15 @@ nc::Doc App::engineDoc(const Document& d) const {
   return e;
 }
 void App::setCtl(Document* d, const std::string& c) { d->ctl = normCtl(c); }
-// Linjeslutten i en tekst. file: lest fra en fil. Har teksten ingen, gjelder standarden
-static std::string eolOf(const std::string& text, bool file, const std::string& std_) {
-  return text.find("\r\n") != std::string::npos ? "crlf" : file || text.find('\n') != std::string::npos ? "lf" : std_;
+// Linjeslutten i en tekst. Har teksten ingen (en tom fil, eller bare én linje), gjelder standarden
+static std::string eolOf(const std::string& text, const std::string& std_) {
+  return text.find("\r\n") != std::string::npos ? "crlf" : text.find('\n') != std::string::npos ? "lf" : std_;
 }
 Document* App::addDoc(const std::string& name, const std::string& text, const std::string& path, const std::string& enc, const std::string& eol, const std::string& ctl, bool fresh) {
   auto d = std::make_unique<Document>();
   d->id = uid++;
   d->name = name; d->path = path; d->enc = enc;
-  d->eol = !eol.empty() ? eol : fresh && path.empty() ? O.eol : eolOf(text, !path.empty(), O.eol);
+  d->eol = !eol.empty() ? eol : fresh && path.empty() ? O.eol : eolOf(text, O.eol);
   d->text.setText(text);
   d->autoCtl = ctl.empty();
   setCtl(d.get(), ctl.empty() ? detect(d->text.lines, O.mach) : ctl);
@@ -318,6 +320,7 @@ void App::openFiles(const std::vector<std::string>& paths) {
       continue;
     }
     std::string raw;
+    const int64_t t = files::mtime(p);  // før lesingen: skrives filen imens, skal lagring spørre
     if (!files::read(p, raw)) { msg(tr("Kan ikke åpne ") + files::baseName(p)); continue; }
     // en CAD-modell er ikke et program: legg den i sammenligningen
     const auto dot = p.rfind('.');
@@ -326,6 +329,7 @@ void App::openFiles(const std::vector<std::string>& paths) {
     if (raw.substr(0, 4000).find('\0') != std::string::npos) { msg(files::baseName(p) + tr(" er ikke en tekstfil")); continue; }
     std::string enc, text = decodeText(raw, enc);
     last = addDoc(files::baseName(p), text, p, enc);
+    last->mtime = t;
     for (auto i = gone.begin(); i != gone.end(); ++i) if (str(*i, "path") == p) {  // den var borte ved en tidligere start
       if (const std::string c = str(*i, "ctl"); !c.empty()) { setCtl(last, c); last->autoCtl = false; }
       try { sessionExtras(last, *i); } catch (const std::exception&) {}
@@ -377,9 +381,10 @@ bool App::reload(Document* d) {
     Pos c;
     for (auto& p : panes) if (p.d == d) c = p.ed.cur;
     d->text.replaceAll(n.lines, c);
+    for (auto& p : panes) if (p.d == d) { p.ed.cur = d->text.clamp(p.ed.cur); p.ed.anchor = d->text.clamp(p.ed.anchor); }  // en hurtigtast kan komme før teksten er tegnet
     changed(d);
   }
-  d->eol = eolOf(raw, true, O.eol);
+  d->eol = eolOf(raw, O.eol);
   d->mtime = t;
   d->text.markClean();
   return other;
@@ -649,7 +654,7 @@ void App::back() {
   }
 }
 void App::hopTool(int k) {
-  if (!sim) return;
+  if (!fresh()) { msg(tr("Simuleringen er ikke ferdig ennå.")); return; }
   int l = ed().cur.line, n = -1;
   for (auto& i : sim->ana->items) {
     if (i.k != "tool") continue;
@@ -660,11 +665,11 @@ void App::hopTool(int k) {
   else gotoLine(n);
 }
 bool App::goDef(Pos c, bool click) {
-  if (!sim) return false;
   const std::string& t = cur()->text.lines[c.line];
   auto bp = parse(t);
   const Block& b = *bp;
-  const Prog* p = progOf(*sim->ana->ix, c.line);
+  const auto here = index(engineDoc(*cur()));  // av teksten nå: simuleringen kan være av et annet program, eller av teksten før den ble endret
+  const Prog* p = progOf(*here, c.line);
   const Word* w = nullptr;
   for (auto& x : b.st.words) if (c.col >= x.s && c.col <= x.e) { w = &x; break; }
   auto lab = [&](double v) -> bool {
@@ -695,7 +700,7 @@ bool App::goDef(Pos c, bool click) {
   for (auto& r : b.refs) if (c.col >= r.s && c.col <= r.e) {
     O.tab = "var";
     vq = r.n.str ? r.n.name : "#" + std::to_string(r.n.n);
-    if (click) {
+    if (click && fresh()) {
       for (auto& [k, v] : sim->ana->vars) if (v.n == r.n) for (auto& u : v.uses) if (u.w) { gotoLine(u.line); return true; }
     }
     return true;
@@ -820,7 +825,8 @@ void App::startCmp() {
   if (docs.size() < 2) { msg(tr("Åpne to programmer for å sammenligne")); return; }
   if (!O.split) setSplit(true);
   if (panes[0].d == panes[1].d) for (auto& d : docs) if (d.get() != cur()) { show(1 - act, d.get()); break; }
-  cmp.on = true; cmp.i = -1; cmp.plotWas = O.plot;
+  if (!cmp.on) cmp.plotWas = O.plot;  // den kan være på: «Sammenlign» i historikken
+  cmp.on = true; cmp.i = -1;
   if (scale * 1500 > ImGui::GetIO().DisplaySize.x) O.plot = false;
   doDiff();
   if (!cmp.b.empty()) goDiff(0);

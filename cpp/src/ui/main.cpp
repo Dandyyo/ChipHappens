@@ -712,9 +712,10 @@ int main(int argc, char** argv) {
     if (!gShotPath.empty() && app.frame == 40) { gPending.push_back({gShotPath, ImVec4(0, 0, 0, 0)}); }
     if (!gShotPath.empty() && app.frame > 42) app.quit = true;
   }
-  // husk vindusstørrelse
-  app.O.winMax = glfwGetWindowAttrib(win, GLFW_MAXIMIZED);
-  if (!app.O.winMax) { glfwGetWindowSize(win, &app.O.winW, &app.O.winH); glfwGetWindowPos(win, &app.O.winX, &app.O.winY); }
+  // husk vindusstørrelse. Lukkes det mens det er minimert, gir Windows størrelsen 0 og en plass utenfor skjermen: da gjelder den forrige
+  const bool mini = glfwGetWindowAttrib(win, GLFW_ICONIFIED);
+  if (!mini) app.O.winMax = glfwGetWindowAttrib(win, GLFW_MAXIMIZED);
+  if (!mini && !app.O.winMax) { glfwGetWindowSize(win, &app.O.winW, &app.O.winH); glfwGetWindowPos(win, &app.O.winX, &app.O.winY); }
   app.shutdown();
   bg::wakeFn = nullptr;
   ImGui_ImplOpenGL3_Shutdown();

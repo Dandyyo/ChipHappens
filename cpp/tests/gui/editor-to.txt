@@ -25,6 +25,19 @@ closedoc
 open @UT@/ny.nc
 keys alt+leftarrow
 docis hoved.nc
+; F12 rett etter at et annet program er vist: det forrige er fortsatt det som er simulert, men N10 er den i dette
+putfile @UT@/forst.nc %\nO1\nN10 G0 X1.\nGOTO10\nM30\n%
+putfile @UT@/tung.nc %\nO2\n#1=0\nWHILE[#1LT100000]DO1\nG1 X#1 F100\n#1=#1+1\nEND1\nGOTO10\nG0 X1.\nN10 G0 X2.\nM30\n%
+open @UT@/forst.nc
+ro
+open @UT@/tung.nc
+goto 8
+keys f12
+curis 10
+closedoc
+pick forst.nc
+closedoc
+pick hoved.nc
 ; Plassen i programmet huskes når en annen fil vises
 goto 50
 wait 5

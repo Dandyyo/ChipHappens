@@ -34,9 +34,11 @@ static std::string U(const std::wstring& w) {
 }
 static FILE* fop(const std::string& p, const char* m) { return _wfopen(W(p).c_str(), W(m).c_str()); }
 static void del(const std::string& p) { DeleteFileW(W(p).c_str()); }
+static long pid() { return (long)GetCurrentProcessId(); }
 #else
 static FILE* fop(const std::string& p, const char* m) { return std::fopen(p.c_str(), m); }
 static void del(const std::string& p) { std::remove(p.c_str()); }
+static long pid() { return (long)::getpid(); }
 // Vent til disken har skrevet. En nettverksmappe melder ofte først her at disken eller kvoten er full, og bare én gang.
 // Noen nettverksmapper har ikke fsync, og det er ikke en feil
 static bool synced(FILE* f) {
@@ -90,7 +92,7 @@ bool writeAtomic(const std::string& path, const std::string& data, std::string* 
   const bool there = ::access(to.c_str(), F_OK) == 0;
   if (there && ::access(to.c_str(), W_OK) != 0) { if (err) *err = tr("Filen er skrivebeskyttet: ") + path; return false; }
 #endif
-  std::string tmp = to + ".tmp-nc";
+  const std::string tmp = to + ".tmp-nc" + std::to_string(pid());  // to vinduer kan skrive innstillingene samtidig («Lukk alle vinduer»)
   FILE* f = fop(tmp, "wb");
 #ifndef _WIN32
   if (!f && there && overwrite(to, data, sync)) return true;
@@ -107,7 +109,11 @@ bool writeAtomic(const std::string& path, const std::string& data, std::string* 
   ok = std::fclose(f) == 0 && ok;
   if (!ok) { if (err) *err = tr("Disken er full eller skrivebeskyttet"); del(tmp); return false; }
 #ifdef _WIN32
-  if (!MoveFileExW(W(tmp).c_str(), W(path).c_str(), MOVEFILE_REPLACE_EXISTING | (sync ? MOVEFILE_WRITE_THROUGH : 0))) {
+  auto swap = [&] { return MoveFileExW(W(tmp).c_str(), W(path).c_str(), MOVEFILE_REPLACE_EXISTING | (sync ? MOVEFILE_WRITE_THROUGH : 0)) != 0; };
+  ok = swap();
+  // et virusprogram, en sikkerhetskopi eller et annet vindu kan ha filen åpen et øyeblikk
+  for (int i = 0; !ok && i < 5 && (GetLastError() == ERROR_SHARING_VIOLATION || GetLastError() == ERROR_ACCESS_DENIED); i++) { Sleep(60); ok = swap(); }
+  if (!ok) {
     if (err) *err = tr("Kan ikke erstatte ") + path + tr(" (er filen åpen i et annet program?)");
     del(tmp);
     return false;
