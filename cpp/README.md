@@ -56,7 +56,7 @@ ChipHappens 2.14.0 er en gjennomgang av hele programmet: rundt 300 feil er rette
 - **Planing litt forbi senter** etterlater ikke lenger en tapp midt på flaten.
 - **Falske treff i ilgang** er borte for bor med usikkert mål på vei ut av hullet, for stålet når det går rett ut av sitt eget spor, og ved bytte til andre spindel.
 - **G41/G42** blir riktig når Z går ned rett etter innkjøringen eller midt i et hjørne, i innerhjørner mellom linje og bue, og sammen med G7.1.
-- **Avstikking:** delen blir stående når den stikkes av fra en lang stang, og stangen bak den er borte når andre spindel tar over. Forslaget til emne tar også hensyn til avstikkingen.
+- **Avstikking:** delen blir stående når den stikkes av fra en lang stang, og stangen bak den er borte når hovedspindelen er ferdig og andre spindel tar over. Forslaget til emne tar også hensyn til avstikkingen.
 - **Gjengetapper** lager gjenge i hullet også på dreiebenk.
 - **Belastning** viser riktig mating og sponlykkelse ved G96.
 

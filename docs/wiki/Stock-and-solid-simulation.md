@@ -46,7 +46,7 @@ If you only change comments, S, F or M codes and the tool still goes the same wa
 | Stock: deviation from model | See [Comparing with a CAD model](Comparing-with-a-CAD-model.md) |
 | Fine resolution | Twice as fine resolution. Uses more memory and time. |
 
-The parted-off piece is shown together with the rest of the bar at the end of the program. If the second spindle goes on machining it, it moves along, and the bar behind the part is removed so it is not in the way.
+The parted-off piece is shown together with the rest of the bar at the end of the program. If the second spindle goes on machining it, it moves along, and the bar behind the part is removed so it is not in the way. If the main spindle has more to do afterwards, the bar stays.
 
 ## Which line made the surface?
 

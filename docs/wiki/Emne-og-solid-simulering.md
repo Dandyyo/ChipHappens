@@ -46,7 +46,7 @@ Endrer du bare kommentarer, S, F eller M-koder uten at verktøyet går en annen 
 | Emne: avvik fra modell | Se [Sammenligne med CAD-modell](Sammenligne-med-CAD-modell.md) |
 | Fin oppløsning | Dobbelt så fin oppløsning. Bruker mer minne og tid. |
 
-Delen som stikkes av, vises sammen med resten av stangen når programmet er ferdig. Arbeider andre spindel videre på den, følger den med dit, og stangen bak delen tas bort så den ikke er i veien.
+Delen som stikkes av, vises sammen med resten av stangen når programmet er ferdig. Arbeider andre spindel videre på den, følger den med dit, og stangen bak delen tas bort så den ikke er i veien. Har hovedspindelen mer å gjøre etterpå, blir stangen stående.
 
 ## Hvilken linje laget flaten?
 
