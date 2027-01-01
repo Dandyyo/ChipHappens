@@ -80,6 +80,15 @@ static void plate() {
     k = go(H + "G0 X104. Z-3.\nG1 X40. F0.2\nG0 Z5.\n" + SLUTT, "fl");  // planing inn til et trinn
     near(n + "planing inn til et trinn", k->tatt(), ring(100, 40, 3), 0.03 * ring(100, 40, 3));
   }
+  // Et langsgående kutt med vegg og et kutt på skrå innover: platen skal ligge utenfor banen, ikke snus inn i godset. Ilgangen ut er et treff
+  for (const char* T : {"DNMG R0.8", "DNMG 150608", "CNMG 120408", "VNMG 160404"}) for (bool inne : {false, true}) {
+    const std::string n = std::string(T) + (inne ? ", innvendig" : "") + ": ";
+    auto k = go(FL + T + SP + (inne ? "G0 X50. Z2.\nG1 Z-30. F0.2\nG0 X30. Z50.\nG0 X50. Z2.\nG1 X80. Z-10. F0.1\nG0 X30. Z50.\n" : "G0 X50. Z2.\nG1 Z-30. F0.2\nG0 X100. Z50.\nG0 X50. Z2.\nG1 X20. Z-10. F0.1\nG0 X100. Z50.\n") + SLUTT, "fl",
+                inne ? Emne{100, 60, 40} : Emne{60, 60});
+    const auto z = langsZ(solidAt(k->run, *k->m, (int)k->m->steps.size()), inne ? 45 : 7);
+    ok(n + "godset på den andre siden av banen står igjen", z.size() == 1 && std::fabs(z[0][0] + 60) < 0.01 && std::fabs(z[0][1]) < 0.01, z.size() ? fmt(z[0][0], 2) + " til " + fmt(z[0][1], 2) : "ingenting");
+    ok(n + "ilgang ut gjennom godset", k->pa(11, k->run.hits) == 1 && (*T == 'C' || k->run.hits.size() == 1), std::to_string(k->run.hits.size()) + " treff");  // 80° får ikke plass mellom veggen og skråen
+  }
   // ilgang på tvers av en vegg er fortsatt et treff
   auto t = go(FL + "CNMG 120408" + SP + "G0 X90. Z2.\nG1 Z-20. F0.2\nG0 Z-26.\nG0 X110.\n" + SLUTT, "fl");
   ok("ilgang videre inn i veggen", t->pa(8, t->run.hits) == 1);
@@ -221,6 +230,14 @@ static void ukjentBor() {
   ok("ukjent bor i eget hull", a->run.hits.empty() && a->run.estHits.empty(), std::to_string(a->run.hits.size()) + " og " + std::to_string(a->run.estHits.size()));
   const auto b = go(FL + SP + "G0 X0. Z5.\nG1 Z-10. F0.1\nG0 Z5.\nZ-14.\n" + SLUTT, "fl");
   ok("ukjent bor i ilgang 4 mm inn i bunnen", b->pa(9, b->run.hits) == 1 && b->run.hits.size() == 1, std::to_string(b->run.hits.size()));
+  // Roterende bor der målet i kommentaren er usikkert: spissen etterlater en kjegle, og veien ut av den er ikke et treff
+  for (const char* T : {"DRILL 6.8", "DRILL 12", "TAPPEBOR", "CENTER DRILL"}) for (const char* G : {"G81 X0. Y0. Z-20. R3. F200\nG80\n", "G83 X0. Y0. Z-20. R3. Q5. F200\nG80\n", "G73 X0. Y0. Z-20. R3. Q5. F200\nG80\n", "G0 Z3.\nG1 Z-20. F200\nG0 Z5.\n"}) {
+    const std::string M = std::string("%\nO1\nG21 G90 G94 G40 G80\nN1 T01 T02 M6 (") + T + ")\nM200\nG17\nG97 S800 M3\nG0 B0. C0. X0. Y0. Z5.\n" + G;
+    const auto c = go(M + "G0 Z50.\n" + SLUTT, "maz", {60, 60});
+    ok(std::string(T) + ", " + std::string(G).substr(0, 3) + ": ingen treff på vei ut", c->run.hits.empty() && c->tatt() > 1, std::to_string(c->run.hits.size()) + " treff");
+    const auto d = go(M + "G0 Z5.\nX30.\nZ-10.\n" + SLUTT, "maz", {60, 60});
+    ok(std::string(T) + ", " + std::string(G).substr(0, 3) + ": ilgang ned i fullt emne", d->run.hits.size() == 1, std::to_string(d->run.hits.size()) + " treff");
+  }
 }
 
 // Gjengestål inn i bakkene meldes som et vanlig stål

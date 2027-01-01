@@ -260,6 +260,20 @@ static void hull() {
   u = go("maz", R + "G283 X40. U90. Z-10. R2. F100.\nG80\nM30"); lik(std::hypot(u->slutt(u->steg(7, -1))[0], u->slutt(u->steg(7, -1))[1]), 20, "U i G283 flytter ikke X");
   // Q uten desimalpunkt er tusendeler (13-3-9: Q5000), og P.2 er sekunder. 20 mm med Q5. gir fire stikk
   for (const char* q : {"Q5000", "Q5.", "Q5"}) { u = go("maz", R + "G283 X40. C30. Z-20. R5. " + q + " P.2 F200.\nG80\nM30"); int k = 0; for (auto& x : u->m->steps) k += x.line == 6 && x.t == 1; ok(k == 4, std::string("G283 ") + q + ": " + std::to_string(k) + " stikk"); lik(u->pause(), 0.2, std::string("P.2 i G283 ") + q); }
+  // Oppslagets egne linjer for G74–G76 gir like mange kutt på QuickTurn som på Fanuc: Q uten desimalpunkt er tusendeler
+  for (const char* c : {"G0 X0 Z5.\nG74 R0.5\nG74 Z-40. Q5000 F0.1", "G0 X60. Z-5.\nG75 R0.5\nG75 X20. Z-15. P2000 Q2000 F0.08", "G0 X35. Z5.\nG76 P020060 Q80 R0.04\nG76 X27.546 Z-27. P1227 Q350 F2.", "G0 X35. Z5.\nG76 P020060 Q100 R50\nG76 X27.546 Z-27. P1227 Q350 F2."}) {
+    int n[2]; for (int k : {0, 1}) { u = go(k ? "qt" : "fl", std::string("G21 G40 G99\nT0101\nG97 S800 M3\n") + c + "\nG0 X100.\nM30"); n[k] = 0; for (auto& s : u->m->steps) n[k] += s.t > 0; }
+    ok(n[0] > 5 && n[0] == n[1], std::string(c).substr(std::string(c).rfind('\n') + 1) + ": " + std::to_string(n[0]) + " kutt på Fanuc, " + std::to_string(n[1]) + " på QuickTurn");
+  }
+  // Kommentarer og tomme linjer mellom syklusen og konturen endrer ingenting: konturen kjøres ikke en gang til etterpå
+  for (const char* g : {"G71", "G72", "G73", "G271"}) {
+    const bool mz = std::string(g) == "G271";
+    auto prg = [&](const std::string& mellom) { return std::string(mz ? "G21 G90 G18 G95\nG10.9 X1\nT1 M6\nG97 S800 M203\n" : "G21 G40 G99\nT0101 (CNMG 120408)\nG97 S800 M3\n") + "G0 X64. Z2.\n" + (std::string(g) == "G73" ? "G73 U4. W1. R3\n" : std::string(g) + (g[2] == '2' && !mz ? " W2. R0.5\n" : " U2. R0.5\n")) + g + " P10 Q20 U0.4 W0.1 F0.3\n" + mellom + (std::string(g) == "G72" ? "N10 G0 Z-20.\nG1 X30. F0.1\nN20 Z2.\n" : "N10 G0 X30.\nG1 Z-10. F0.1\nN20 X62.\n") + mellom + (mz ? "G270" : "G70") + " P10 Q20\nG0 X100. Z50.\nM30"; };
+    const auto x = go(mz ? "maz" : "fl", prg("")), y = go(mz ? "maz" : "fl", prg("(KONTUR)\n\n"));
+    ok(x->m->steps.size() > 8 && x->m->steps.size() == y->m->steps.size() && std::fabs(x->m->time - y->m->time) < 1e-9, std::string(g) + " med kommentar før konturen: " + std::to_string(y->m->steps.size()) + " steg, skal være " + std::to_string(x->m->steps.size()));
+  }
+  // R i den første G76-blokken er sletterommet, og uten desimalpunkt er det tusendeler som Q: gjengen stopper i bunnen, ikke 50 mm forbi
+  for (const char* r : {"R50", "R0.05", ""}) for (const char* q : {"", "uten"}) { u = go("fl", std::string("G21 G40 G99\nT0101 (GJENGESTAL 60)\nG97 S800 M3\nG0 X26. Z5.\nG76 P021060 Q100 ") + r + "\nG76 X22. Z-20. P1227 Q400 F2.\nG0 X50.\nM30", *q ? uten() : Opt()); double x = 1e9; for (auto& s : u->m->steps) if (s.t == 4) x = std::min(x, u->slutt(s)[0]); lik(x, 11, std::string("bunnen i G76 med ") + r + " " + q); }
   // K er antall hull også på QuickTurn, og svært små stikk gir likevel et helt hull
   u = go("qt", "G98\nM200\nS2000 M203\nG0 X30. Z5. C0.\nG83 Z-15. H90. R-3. F150. K3\nG80\nM30"); lik(u->steg(5, -1).C, 270, "G83 H90. K3 på QuickTurn");
   u = go("maz", MAZ + "G0 X0. Y0. Z5.\nG83 Z-150. R2. Q0.01 F200.\nG80\nM30"); { double z = 1e9; for (auto& x : u->m->steps) z = std::min(z, u->slutt(x)[2]); lik(z, -150, "G83 med Q0.01"); }

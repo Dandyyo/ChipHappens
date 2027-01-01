@@ -504,7 +504,9 @@ void Machine::checkOffsets() {
     std::set<double> all_;
     // desimalene i T på Mazak er en ID-kode: T1.01 og T1.02 bruker H1
     auto tn = [](const Off& o) { return std::floor(o.T); };
-    for (auto& o : offs) if (o.L == L) { by[o.n - tn(o)].insert(tn(o)); all_.insert(tn(o)); }
+    // H#3020 gir hele verktøynummeret, 1.01. På NTX er H5 korreksjonen til T1005
+    auto df = [&](const Off& o) { return o.n == o.T || (o.T >= 1000 && o.n == std::fmod(tn(o), 1000)) ? 0 : o.n - tn(o); };
+    for (auto& o : offs) if (o.L == L) { by[df(o)].insert(tn(o)); all_.insert(tn(o)); }
     if (by.empty()) continue;
     std::set<double> ns;
     for (auto& o : offs) if (o.L == L) ns.insert(o.n);
@@ -512,7 +514,7 @@ void Machine::checkOffsets() {
     double d = 0; size_t best = 0;
     for (auto& [k, s] : by) if (k != 0 && s.size() >= 3 && s.size() * 2 > all_.size() && s.size() > best) { best = s.size(); d = k; }
     if (L == 'H') dH = d;
-    for (auto& o : offs) if (o.L == L && o.n != tn(o) && o.n - tn(o) != d && o.n - tn(o) != dH)
+    for (auto& o : offs) if (o.L == L && df(o) != 0 && df(o) != d && df(o) != dH)
       warnAt(o.line, o.doc, std::string(1, L) + fmt(o.n) + tr(" brukes sammen med T") + fmt(o.T) + (d ? tr(" (de andre verktøyene bruker T + ") + fmt(d) + ")" : "") + tr(". Kontroller at det er riktig korreksjon."), "advarsel");
   }
   for (auto& o : offs) if (o.L == 'T' && o.n != o.T) warnAt(o.line, o.doc, "T" + fmt(o.T * 100 + o.n) + tr(": verktøy ") + fmt(o.T) + tr(" bruker korreksjon ") + fmt(o.n), "info");
@@ -1614,13 +1616,17 @@ Machine::Contour Machine::contour(double P, double Q, bool finish) {
 }
 void Machine::skipTo(const Contour& k) {
   Frame& f = top();
-  if ((f.pc >= k.i0 && f.pc <= k.i1 + 1) || f.pc == k.i0) f.pc = k.i1 + 1;
+  int pc = f.pc;  // tomme linjer og kommentarer mellom syklusen og konturen teller ikke. Uten dette ble konturen kjørt som vanlig dreiing etterpå
+  if (!opt.legacyTime) while (pc < k.i0 && pc < (int)f.ix->bl.size() && f.ix->bl[pc]->empty) pc++;
+  if (pc >= k.i0 && pc <= k.i1 + 1) f.pc = k.i1 + 1;
 }
 void Machine::turn(int g, double* W, bool* has, bool* dec) {
   auto H = [&](char L) { return has[Li(L)]; };
   auto Wv = [&](char L) { return W[Li(L)]; };
   auto um = [&](char k) -> double {
     if (!H(k)) return NIL;
+    // Q5000 i G274 og Q350 og R50 i G276 er tusendeler også på Mazak, som Q5000 i borsyklusene: ingen gjenger tas 10 mm dypt
+    if (maz && opt.calc && !opt.legacyTime && !dec[Li(k)] && k != 'P' && Wv(k) >= (g == 76 ? 10 : 100)) return Wv(k) / 1000;
     return dec[Li(k)] || (maz && opt.calc && k != 'P') || (!opt.calc && (k == 'Q' || k == 'R')) ? Wv(k) : Wv(k) / 1000;
   };
   V3 s = p;
@@ -1744,7 +1750,7 @@ void Machine::turn(int g, double* W, bool* has, bool* dec) {
   if (g == 76) {
     if (isNil(X) && isNil(Z)) {
       double tm = std::floor((H('P') ? Wv('P') : 0) / 10000);
-      c.tm = tm ? tm : 1; c.tq = std::fabs(N0(um('Q'))); c.tr = std::fabs(H('R') ? Wv('R') : 0);
+      c.tm = tm ? tm : 1; c.tq = std::fabs(N0(um('Q'))); c.tr = std::fabs(H('R') ? (opt.legacyTime ? Wv('R') : um('R')) : 0);  // R50 er 0,05 mm, som Q
       return;
     }
     double h = std::fabs(H('K') ? Wv('K') : !isNil(um('P')) ? um('P') : 0);

@@ -85,6 +85,7 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs, bool legac
   auto pr0 = [&](int i) { auto p = progOf(ix, i); return p && p->par.count(i); };
   std::vector<std::pair<std::string, std::vector<int>>> miss;
   auto cycK = [](const Block& b) { for (int g : b.G) if ((g >= 730 && g <= 890) || (g >= 2830 && g <= 2890)) return true; return false; };
+  const Prog* drillPr = nullptr;  // programmet der en borsyklus er aktiv: K på linjene etter den er antall hull
   for (int i = 0; i < (int)ix.bl.size(); i++) {
     if (pr0(i)) continue;
     const Block& b = *ix.bl[i];
@@ -92,6 +93,7 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs, bool legac
     if (b.empty && b.cm.empty()) continue;
     auto w = [&](char L) { return b.word(L); };
     const Prog* pr = progOf(ix, i);
+    for (int g : b.G) if (g < 40 || g == 800) drillPr = nullptr; else if ((g > 800 && g <= 890) || (g >= 2830 && g <= 2890)) drillPr = pr;
     const std::string& text = doc.lines[i];
     auto tx = [&](const Word* v) -> std::string {
       if (!v) return "";
@@ -241,7 +243,8 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs, bool legac
     if (cy) for (auto& x : b.st.words) {
       if (x.comma || !x.hasStatic() || x.dec || x.v == 0) continue;
       if (!hasLetter("XYZUVWIJKR", x.L) && (legacy || !md.sysA || !(x.L == 'C' || (x.L == 'H' && hInc) || (x.L == 'B' && md.mt)))) continue;
-      if (x.L == 'K' && cycK(b)) continue;
+      if (x.L == 'K' && (cycK(b) || (!legacy && pr && drillPr == pr))) continue;
+      if (b.hasG(680) && hasLetter("IJK", x.L)) continue;  // retningen til dreieaksen: bare forholdet mellom tallene betyr noe
       if (x.L == 'R' && md.mt && !dim) continue;  // G5.1 Q1 R5 og lignende: R er et valg, ikke et mål
       if (x.L == 'R' && md.mazatrol && !b.M.empty()) continue;
       prob(i, "advarsel", std::string(1, x.L) + jsNum(x.v) + tr(" mangler desimalpunkt – kan bli ") + jsNum(x.v / 1000) + tr(" på maskinen"), x.s, x.e);

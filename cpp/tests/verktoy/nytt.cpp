@@ -69,6 +69,10 @@ static void checks() {
   for (int i = 1; i < 5; i++) { std::string q = std::to_string(i); t += "T" + q + " M6\nG97 S1000 M3\nG43 H" + (i == 3 ? "2" : q) + " Z50.\nG41 D" + std::to_string(50 + i) + " G1 X10. F100\nG40 X0.\n"; }
   r = run(t + "M30\n%", "maz", o);
   ok(has(*r->m, "H2 brukes sammen med T3"), "H mot T"); ok(!has(*r->m, "D5"), "D = T + 50 godtas");
+  r = run("%\nO1\nG21 G90 G17 G94\nT01.01 M6\nG97 S1000 M3\nG43 H#3020 Z50.\nG1 X10. F100\nT02.01 M6\nG43 H1 Z50.\nG1 X20.\nM30\n%", "maz", o);
+  ok(!has(*r->m, "sammen med T1.01"), "H#3020 er verktøyet i spindelen"); ok(has(*r->m, "H1 brukes sammen med T2.01"), "H1 med T2.01");
+  r = run("%\nO1\nG21 G90 G17 G94\nT1005\nG361 B0 D0\nG97 S1000 M13\nG43 H5 Z50.\nG1 X10. F100\nT1006\nG361 B0 D0\nG43 H5 Z50.\nG1 X20.\nM30\n%", "ntx", o);
+  ok(!has(*r->m, "sammen med T1005"), "H5 er korreksjonen til T1005"); ok(has(*r->m, "H5 brukes sammen med T1006"), "H5 med T1006");
   // endegrenser
   Limits L; L.z = L.b = L.c = true; L.z0 = -100; L.b0 = -30; L.b1 = 120; L.c0 = 0; L.c1 = 180;
   o.lim = L;
