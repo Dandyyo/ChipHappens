@@ -309,7 +309,8 @@ void Machine::emit(int t, const std::vector<Pt>& list, bool ref, int ln) {
       }
     } else if (!opt.legacyTime && !ref) checkSpeed(rpm);
     // Ved gjenging er F (eller E) stigningen også i G94/G98. G93: 1/min for en linje, og fart delt på radien for en bue.
-    const bool lead = !opt.legacyTime && (tap ? tap == 2 : t == 4);
+    // Mange Integrex-programmer har likevel mm/min i G84. Over 20 mm finnes ikke som stigning, så da er det det.
+    const bool lead = !opt.legacyTime && (tap ? tap == 2 && (m.fm == 95 || m.F * inch <= 20) : t == 4);
     const double F = lead && !tap && !isNil(m.E) ? m.E : m.F;
     rate = lead || m.fm == 95 ? F * rpm : m.fm == 93 ? F * (t == 2 || t == 3 ? arcR : fl) : F;
     if (!(rate > 0)) {
@@ -351,7 +352,7 @@ void Machine::emit(int t, const std::vector<Pt>& list, bool ref, int ln) {
     if (isNil((*mir)[(size_t)ax[0]]) != isNil((*mir)[(size_t)ax[1]])) s.comp = m.comp == 41 ? 42 : 41;
   }
   if (!isNil(cyl)) s.cyl = cyl;
-  if (t > 0 && !ref && len > 1e-6 && opt.spinCheck && !opt.legacyTime && !spinRun[0] && !spinRun[1] && !spinRun[2] && !(m.mot == 33 || t == 4))
+  if (t > 0 && !ref && len > 1e-6 && opt.spinCheck && !opt.legacyTime && !spinRun[0] && !spinRun[1] && !spinRun[2] && !(m.mot == 33 || t == 4 || tap))
     warn(tr("Matebevegelse mens ingen spindel går"), "advarsel");
   if (tool < 0) mkTool(m.T, line, -1);
   s.ti = tool;
@@ -472,7 +473,9 @@ void Machine::checkSpeed(double rpm) {
 }
 // H og D mot T: nummeret er vanligvis likt T, eller T pluss et fast tall (f.eks. D = T + 50).
 // Fast tall godtas når minst tre verktøy bruker det. T0101 på dreiebenk regnes på samme måte.
+// Har H et fast tall (H1 til T1001), gjelder det også D: den brukes gjerne på så få verktøy at den ikke viser det selv.
 void Machine::checkOffsets() {
+  double dH = 0;
   for (char L : {'H', 'D'}) {
     std::map<double, std::set<double>> by;  // forskjell -> verktøy
     std::set<double> all_;
@@ -485,7 +488,8 @@ void Machine::checkOffsets() {
     if (all_.size() >= 3 && ns.size() == 1) continue;  // samme nummer for alle: skjærkantnummer (f.eks. H1), ikke korreksjon per verktøy
     double d = 0; size_t best = 0;
     for (auto& [k, s] : by) if (k != 0 && s.size() >= 3 && s.size() * 2 > all_.size() && s.size() > best) { best = s.size(); d = k; }
-    for (auto& o : offs) if (o.L == L && o.n != tn(o) && o.n - tn(o) != d)
+    if (L == 'H') dH = d;
+    for (auto& o : offs) if (o.L == L && o.n != tn(o) && o.n - tn(o) != d && o.n - tn(o) != dH)
       warnAt(o.line, o.doc, std::string(1, L) + fmt(o.n) + tr(" brukes sammen med T") + fmt(o.T) + (d ? tr(" (de andre verktøyene bruker T + ") + fmt(d) + ")" : "") + tr(". Kontroller at det er riktig korreksjon."), "advarsel");
   }
   for (auto& o : offs) if (o.L == 'T' && o.n != o.T) warnAt(o.line, o.doc, "T" + fmt(o.T * 100 + o.n) + tr(": verktøy ") + fmt(o.T) + tr(" bruker korreksjon ") + fmt(o.n), "info");
@@ -931,6 +935,7 @@ void Machine::words(const Block& blk, const Stmts& st) {
     if (k >= 0) { spinDir[(size_t)k] = (uint8_t)(x % 10); spinMode = k; spinRun[(size_t)k] = true; }
     else if (x == 30 || x == 2) spinRun = {false, false, false};
     else if (x == 200 || x == 202) spinMode = x == 200 ? 0 : 1;
+    else if (md->offC(x)) spinMode = sp;  // M46 og M302: C-aksen er sluppet, og da dreies det igjen
     // En ukjent kode med S starter trolig en spindel: M29 S…, eller roterende verktøy på en dreiebenk der koden varierer.
     // Da er det bedre å tie enn å si at ingen spindel går
     else if (!off && x > 9 && x != 19 && (x < 96 || x > 99) && x != 198 && (H('S') || (cm && !md->ownSpin()))) spinRun[0] = true;
