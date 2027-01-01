@@ -143,6 +143,7 @@ struct Gen {
       const double rr = U(1, 4);
       add(std::string(r99 ? "G99 " : "G98 ") + (R(2) ? "G81" : "G83 Q2.") + to(0, U(5, 50)) + to(1, U(-30, 30)) + " Z" + num(U(-15, -3)) + " R" + num(rr) + " F100");
       if (R(2)) add(to(0, U(5, 50)).substr(1));
+      if (R(3) == 0) { const int k = 1 + R(4); const double d = U(-6, 6); add("G91 X" + num(d) + " L" + std::to_string(k)); add("G90"); p[0] = r3(p[0] + k * d); }  // hull på rad
       if (r99) p[2] = rr;
       add("G80");
     } else {

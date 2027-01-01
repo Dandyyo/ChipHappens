@@ -397,6 +397,8 @@ void Job::block(const Block& b, bool edit) {
   if (t.abs || t.la) for (int i = 0; i < 3; i++) if (find(b, AXES[i])) t.rest[(size_t)i] = 0;
   if (t.cyc) {  // verktøyet står over hullet igjen: i startpunktet (G98) eller i R-planet (G99)
     const int d = t.drillAxis();
+    const Word* times = find(b, 'L') ? find(b, 'L') : find(b, 'K');  // hull på rad: veien gjentas
+    if (times && !(times->hasStatic() && times->v == 1)) for (size_t i = 0; i < 6; i++) if (p1[i] != p0[i] && (!t.abs || !find(b, AXES[i]))) p1[i] = NIL;
     p1[(size_t)d] = p0[(size_t)d];
     const bool home = t.cyc == 770 || t.cyc == 870;  // G77 og G87 går til startpunktet også i G99
     if (t.retR && (t.rInc() || !home)) if (auto r = find(b, 'R')) p1[(size_t)d] = t.abs && !t.rInc() ? val(*r) * t.xs(d) : NIL;
