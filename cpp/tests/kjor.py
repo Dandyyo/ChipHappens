@@ -120,7 +120,7 @@ def tid_privat():
     if not os.path.exists(EIA): raise Hopp('mangler privat program')
     k, u = kjor(['build/nccli', '--file', EIA], 'tid-privat')
     m = re.search(r'^total\s+(\S+)', u, re.M)
-    return bool(m) and m[1] == '1:18:02', f'{m and m[1]} (fasit 1:18:02)'
+    return bool(m) and m[1] == '1:18:41', f'{m and m[1]} (fasit 1:18:41)'
 
 
 def fuzz(fil):
@@ -161,7 +161,7 @@ def gui(skript, win=False):
 
 
 enkle = {  # navn: hva den viser. Regnet for hånd, uten filer
-    'nytt': (), 'skjaredata': (), 'maal': (), 'kjoks': (), 'skjaervinkel': (), 'holdere': (), 'g40': (), 'belastning': (), 'stikk': (), 'fortegn': (), 'innstillinger': (), 'maskiner': (), 'engelsk': (),
+    'nytt': (), 'skjaredata': (), 'maal': (), 'kjoks': (), 'skjaervinkel': (), 'holdere': (), 'g40': (), 'styring': (), 'belastning': (), 'stikk': (), 'fortegn': (), 'innstillinger': (), 'maskiner': (), 'engelsk': (),
 }
 
 

@@ -1,0 +1,217 @@
+// styring: reglene i styringen som JavaScript-versjonen ikke har. Posisjoner, tider og turtall er regnet for hånd.
+// Kilden er EIA-håndboken til Mazatrol Matrix der ikke annet er sagt.
+#include <cmath>
+#include <cstdio>
+#include <memory>
+#include <string>
+
+#include "engine/analyze.h"
+#include "engine/machine.h"
+#include "ui/cutsim.h"
+using namespace nc;
+
+static int feil = 0, antall = 0;
+static void ok(bool b, const std::string& hva) { antall++; if (!b) { feil++; std::printf("FEIL %s\n", hva.c_str()); } }
+static void lik(double fikk, double skal, const std::string& hva, double tol = 1e-3) { ok(std::fabs(fikk - skal) <= tol, hva + ": " + fmt(fikk, 5) + ", skal være " + fmt(skal, 5)); }
+
+struct Ut {
+  Doc d; std::unique_ptr<Machine> m;
+  const Step& steg(int linje, int nr = 0) const {  // steg nummer nr fra linjen (fra 1). Negativt nr teller bakfra
+    static const Step tom;
+    std::vector<const Step*> v;
+    for (auto& s : m->steps) if (s.line == linje - 1) v.push_back(&s);
+    const int k = nr < 0 ? (int)v.size() + nr : nr;
+    if (k < 0 || k >= (int)v.size()) { ok(false, "mangler steg på linje " + std::to_string(linje)); return tom; }
+    return *v[(size_t)k];
+  }
+  int antall(int linje) const { int n = 0; for (auto& s : m->steps) n += s.line == linje - 1; return n; }
+  V3 slutt(const Step& s) const { return {m->pts[(size_t)s.b * 3], m->pts[(size_t)s.b * 3 + 1], m->pts[(size_t)s.b * 3 + 2]}; }
+  bool sier(const std::string& t) const { for (auto& p : m->probs) if (p.msg.find(t) != std::string::npos) return true; return false; }
+  bool harFeil() const { for (auto& p : m->probs) if (p.sev != "info") { std::printf("  %s: %s\n", p.sev.c_str(), p.msg.c_str()); return true; } return false; }
+  double var(const std::string& k) const { return m->valueAt(k, 1 << 30); }
+  double pause() const { double t = 0; for (auto& e : m->events) if (e.kind == TK_DWELL) t += e.sec; return t; }
+};
+static std::unique_ptr<Ut> go(const std::string& ctl, const std::string& t, Opt o = Opt()) {
+  auto r = std::make_unique<Ut>();
+  static long long ver = 1;
+  r->d.id = 1; r->d.ver = ver++; r->d.ctl = ctl; r->d.lathe = true; r->d.lines = splitLines(t);
+  o.tm = timeDefaults(ctl);
+  r->m = std::make_unique<Machine>(std::vector<const Doc*>{&r->d}, 1, o);
+  r->m->run(); r->m->finish();
+  return r;
+}
+static void sted(const Ut& u, const Step& s, double x, double y, double z, const std::string& hva) {  // X i radius
+  const V3 p = u.slutt(s);
+  ok(std::fabs(p[0] - x) < 2e-3 && std::fabs(p[1] - y) < 2e-3 && std::fabs(p[2] - z) < 2e-3, hva + ": slutter i " + fmt(p[0]) + " " + fmt(p[1]) + " " + fmt(p[2]) + ", skal være " + fmt(x) + " " + fmt(y) + " " + fmt(z));
+}
+static Opt uten() { Opt o; o.calc = false; return o; }  // tall uten desimalpunkt er i µm
+static const std::string MAZ = "G21 G90 G94 G17\nT1 M6\nM200\nG97 S500 M3\n";  // linje 1–4
+
+static void gjenging() {
+  // F er stigningen også i G94/G98: 1,25 mm · 500 o/min = 625 mm/min, 22 mm ned tar 2,112 s
+  auto u = go("maz", MAZ + "G0 X0. Y0. Z50.\nG84 Z-20. R2. F1.25\nG80\nM30");
+  lik(u->steg(6, 1).rate, 625, "G84 i G94 på Integrex, ned"); lik(u->steg(6, 2).rate, 625, "G84, opp"); lik(u->steg(6, 1).dt * 60, 2.112, "G84, tid ned");
+  u = go("maz", MAZ + "G0 X0. Y0. Z50.\nG84 Z-20. R2. F300. H0\nG80\nM30"); lik(u->steg(6, 1).rate, 300, "G84 med H0 er ikke synkron");
+  u = go("maz", MAZ + "G0 X0. Y0. Z50.\nG84.2 Z-20. R2. F1.25 H0\nG80\nM30"); lik(u->steg(6, 1).rate, 625, "G84.2");
+  u = go("maz", MAZ + "G0 X0. Y0. Z50.\nG284.2 Z-20. R-5. F625.\nG95 G284.2 Z-20. R-5. F1.25\nG80\nM30"); lik(u->steg(6, 1).rate, 625, "G284.2 i G94 er mm/min"); lik(u->steg(7, 1).rate, 625, "G284.2 i G95");
+  u = go("fl", "G21 G98\nT0101\nG97 S500 M3\nG0 X0. Z5.\nG84 Z-20. R-3. F625.\nG80\nM30"); lik(u->steg(5, 1).rate, 625, "G84 i G98 på Fanuc er mm/min");
+  for (const char* c : {"fl", "maz"}) {
+    const bool m = std::string(c) == "maz";
+    const std::string H = m ? "G21 G90 G94 G18\nG97 S500 M203\nG0 X32. Z2.\n" : "G21 G98\nG97 S500 M3\nG0 X32. Z2.\n";
+    u = go(c, H + (m ? "G292" : "G92") + " X29. Z-30. F1.5\nG0 X40.\nG1 Z0. F100.\nM30");
+    lik(u->steg(4, 1).rate, 750, std::string(c) + ": gjenge med G92/G292 per minutt"); lik(u->steg(6).rate, 100, std::string(c) + ": mating etter gjengen");
+    u = go(c, H + "G33 Z-30. F1.5\nM30"); lik(u->steg(4).rate, 750, std::string(c) + ": G33 per minutt");
+    u = go(c, H + "G1 Z1. F100.\nG33 Z-30. E1.5\nG1 X40.\nM30"); lik(u->steg(5).rate, 750, std::string(c) + ": stigning med E"); lik(u->steg(6).rate, 100, std::string(c) + ": F etter E"); ok(!u->harFeil(), "E gir ingen melding");
+  }
+  u = go("fl", "G21 G98\nG97 S500 M3\nG0 X32. Z2.\nG76 P010060 Q50 R0.02\nG76 X28.16 Z-30. P920 Q200 F1.5\nM30"); lik(u->steg(5, 1).rate, 750, "G76 i G98");
+}
+static void tid() {
+  // Planing med G96 S200 F0.2 fra Ø100 til senter, høyst 3000 o/min. Under Ø21,2207 står turtallet på 3000.
+  // Innenfor: 10,6103 mm / 600 mm/min = 1,0610 s. Utenfor: pi/(200·1000·0,2)·(50² - 10,6103²) min = 11,2505 s. Sum 12,3115 s.
+  auto u = go("fl", "G21 G99\nT0101\nG50 S3000\nG96 S200 M3\nG0 X100. Z0.\nG1 X0. F0.2\nG0 Z5.\nG1 X100.\nM30");
+  const double grense = 200000 / PI / 3000, inne = grense / 2 / 600 * 60, ute = PI / (200000 * 0.2) * (2500 - grense * grense / 4) * 60;
+  lik(inne + ute, 12.3115, "håndregningen", 1e-4);
+  lik(50 / u->steg(6).rate * 60, inne + ute, "planing inn", 1e-6); lik(50 / u->steg(8).rate * 60, inne + ute, "planing ut", 1e-6);
+  lik(u->steg(6).rpm * 0.2, u->steg(6).rate, "turtallet passer til hele steget", 1e-6);
+  u = go("fl", "G21 G99\nT0101\nG50 S3000\nG96 S200 M3\nG0 X50. Z0.\nG1 Z-30. F0.2\nM30"); lik(u->steg(6).rpm, 200000 / PI / 50, "lengdedreiing", 1e-6);
+  Opt o; o.ck.smax[1] = 2500;  // høyeste turtall i steget kontrolleres, ikke snittet
+  ok(go("fl", "G21 G99\nT0101\nG50 S3000\nG96 S200 M3\nG0 X100. Z0.\nG1 X0. F0.2\nM30", o)->sier("Turtallet når 3000"), "turtallet i senter mot det maskinen går");
+  // pause: 3 omdreininger ved 500 o/min er 0,36 s. Sekunder i G94 og på andre maskiner
+  lik(go("maz", "G21 G90 G95\nM202\nG97 S500 M203\nG4 X3.\nM30")->pause(), 0.36, "G4 i G95"); lik(go("maz", "G21 G90 G95\nM202\nG97 S500 M203\nG4 P3000\nM30")->pause(), 0.36, "G4 P i G95");
+  lik(go("maz", MAZ + "G4 X3.\nM30")->pause(), 3, "G4 i G94"); lik(go("maz", "G21 G90 G95\nG4 X3.\nM30")->pause(), 3, "G4 uten spindel"); lik(go("fl", "G21 G99\nG97 S500 M3\nG4 X3.\nM30")->pause(), 3, "G4 på Fanuc");
+  lik(go("maz", "G21 G90 G95 G17\nG97 S500 M3\nG0 X0. Y0. Z50.\nG82 Z-5. R2. P1000 F0.1\nM30")->pause(), 0.12, "P i G82 i G95"); lik(go("maz", "G21 G90 G95 G17\nG97 S500 M3\nG0 X0. Y0. Z50.\nG84 Z-5. R2. P1000 F1.\nM30")->pause(), 1, "P i G84 er alltid tid");
+  // rundakse: F er grader per minutt, og en grad regnes som en mm sammen med en lineær akse (7-4)
+  for (const char* x : {"0.", "10.", "100."}) {
+    u = go("maz", MAZ + "G10.9 X1\nG0 X" + x + " Y0. Z0. C0.\nG1 C180. F720.\nC360. Z-180.\nM30");
+    lik(u->steg(7).dt * 60, 15, std::string("C180 med F720 på X") + x, 0.02); lik(u->steg(8).dt * 60, 15 * std::sqrt(2.0), std::string("C og Z på X") + x, 0.05);
+  }
+  lik(go("maz", MAZ + "G0 X50. Y0. Z0. C0.\nG7.1 C50.\nG1 C90. F500.\nM30")->steg(7).rate, 500, "G7.1: F på overflaten");
+  // G93: 1/min for en linje, fart delt på radien for en bue (7-14). F gjelder bare blokken
+  u = go("maz", MAZ + "G10.9 X0\nG0 X0. Y0. Z0.\nG93 G1 X10. F5.\nG2 X30. Y20. R20. F5.\nG1 X40.\nG94 G1 X50. F100.\nM30");
+  lik(u->steg(7).dt * 60, 12, "G93, linje", 0.01); lik(u->steg(8).rate, 100, "G93, bue"); lik(u->steg(9).rate, 0, "G93 uten F"); ok(u->sier("uten F"), "G93 uten F meldes"); lik(u->steg(10).rate, 100, "G94 etter G93");
+}
+static void bevegelser() {
+  // H i M98 er blokknummeret, ikke C-aksen
+  auto u = go("qt", "T0101\nG97 S500 M3\nG0 X50. Z2.\nM98 H100\nG0 X60.\nM30\nN100 G1 Z-5. F0.1\nM99");
+  ok(u->antall(4) == 0 && u->steg(7).C == 0 && !u->steg(7).mill, "M98 H100 dreier ikke C"); sted(*u, u->steg(7), 25, 0, -5, "etter M98 H100");
+  u = go("qt", "T0101\nG0 X50. Z2.\nG0 H90.\nM30"); lik(u->steg(3).C, 90, "H alene er inkrementell C");
+  u = go("ntx", "T1 M6\nG0 X50. Z2.\nG43.1 H5.\nG43.5 H1.\nG44 H1.\nG0 X60.\nM30"); lik(u->steg(6).C, 0, "H i G43.1, G43.5 og G44");
+  // G112 går til den andre kanalen, og G113 er ikke G13.1
+  u = go("maz", "G21 G90 G94 G17\nT1 M6\nM200\nG97 S3000 M3\nG0 X30. Z0. C0.\nG112 L2 M203 S500\nG0 C90.\nG113\nG1 Z-5. F100.\nM30");
+  sted(*u, u->steg(9), 0, 15, -5, "C90 etter G112"); lik(u->steg(9).S, 3000, "S etter G112");
+  u = go("fl", "G98\nM13\nG0 X100. Z2. C0.\nG112\nG1 C5. F100.\nG113\nM30"); sted(*u, u->steg(5), 50, 5, 2, "G112 på Fanuc er polar interpolasjon");
+  // akseord som ikke er bevegelser
+  u = go("maz", MAZ + "G0 X100. Z50.\nG110 X2 C2\nG22 X-200. Y-50. Z-300. I200. J50. K0.\nG92.5 X0 Y0 R30.\nG51.1 X0.\nG50.1 X0.\nG0 X100.\nM30");
+  for (int l = 6; l < 11; l++) ok(u->antall(l) == 0, "ingen bevegelse på linje " + std::to_string(l));
+  sted(*u, u->steg(11), 50, 0, 50, "etter G110, G22 og G50.1"); ok(u->sier("G92.5"), "G92.5 meldes");
+  // M97 uten P: makroavbrudd av
+  u = go("maz", "M96 P9000\nG0 X20.\nM97\nG0 X30.\nM30\nO9000\nM99"); ok(!u->harFeil(), "M97 uten P"); sted(*u, u->steg(4), 15, 0, 200, "etter M97");
+  // G4 U: ikke andre spindel
+  u = go("maz", "T1 M6\nM202\nG97 S500 M203\nG0 X50. Z2.\nG4 U1.\nG0 X60.\nM30"); sted(*u, u->steg(6), 30, 0, 2, "etter G4 U1."); lik(u->steg(6).C, 0, "C etter G4 U1.");
+  // G53 går i ilgang på Mazak
+  u = go("maz", MAZ + "G0 X0. Y0. Z0.\nG1 Z-5. F100.\nG53 Z0.\nM30"); ok(u->steg(7).t == 0, "G53 etter G1");
+  // G28 B0 gir B i referansestilling. Er B ukjent, er den fortsatt det
+  u = go("maz", "T1 M6\nG0 B90.\nG0 X100. Z50.\nG91 G28 B0.\nG90 G0 X50.\nM30"); lik(u->steg(5).B, 0, "B etter G28 B0.");
+  ok(isNil(go("maz", "G91 G28 B0.\nG90 G0 X50.\nM30")->steg(2).B), "G28 B0. før B er kjent");
+  // M99 P i hovedprogrammet hopper framover (Fanuc). Bakover er det en løkke uten ende
+  u = go("fl", "T0101\nG0 X20. Z2.\nM99 P50\nG0 X99.\nN50 G0 X30.\nM30"); ok(u->antall(4) == 0 && u->antall(5) == 1, "M99 P50 i hovedprogrammet");
+  u = go("fl", "N10 G0 X20. Z2.\nM99 P10\nM30"); ok(u->antall(1) == 1 && u->m->done, "M99 P bakover slutter"); ok(go("fl", "G0 X20.\nM99 P7\nM30")->sier("finner ikke N7"), "M99 P uten blokk");
+  // T0000 slår bare av korreksjonen
+  u = go("fl", "T0101\nG0 X50. Z2.\nT0000\nG0 X60.\nM30"); ok(u->m->tools.size() == 1 && u->steg(4).T == 1, "T0000");
+}
+static void geometri() {
+  // linje med vinkel: X20 > X40 i 150° fra +Z gir Z = -10/tan(30°)
+  auto u = go("maz", "G10.9 X1\nG95\nG97 S500 M203\nG0 X20. Z0.\nG1 X40. A150. F0.2\nZ-30.\nM30"); sted(*u, u->steg(5), 20, 0, -17.3205, "A150 med X"); sted(*u, u->steg(6), 20, 0, -30, "linjen etter");
+  for (const char* c : {"fl", "qt", "ntx"}) { u = go(c, "G97 S500 M3\nG0 X20. Z0.\nG1 X40. ,A135. F0.2\nW-10. ,A170.\nM30"); sted(*u, u->steg(3), 20, 0, -10, std::string(c) + ": ,A135 med X"); sted(*u, u->steg(4), 21.7633, 0, -20, std::string(c) + ": ,A170 med W"); }
+  u = go("maz", "G10.9 X1\nG95\nG97 S500 M203\nG0 X20. Z0.\nG1 X40. Z-5. A150. F0.2\nM30"); sted(*u, u->steg(5), 20, 0, -5, "A overses når begge aksene er gitt");
+  ok(go("fl", "G97 S500 M3\nG0 X20. Z0.\nG1 ,A135. F0.2\nX40. Z-20.\nM30")->sier("bare vinkel"), "bare vinkel meldes"); ok(go("fl", "G97 S500 M3\nG0 X20. Z0.\nG1 X40. ,A180. F0.2\nM30")->sier("passer ikke"), "vinkel uten krysning meldes");
+  // skruelinje: P3 er tre omdreininger med radius 5
+  u = go("maz", MAZ + "G0 X10. Y0. Z0.\nG3 X10. Y0. Z-6. I-10. J0. P3 F100.\nM30"); ok(u->steg(6).t == 3, "G3");
+  {
+    u = go("maz", MAZ + "G10.9 X0\nG0 X10. Y0. Z0.\nG3 X10. Y0. Z-6. I-10. J0. P3 F100.\nG0 Z0.\nG3 X10. Y0. Z-6. I-10. J0. F100.\nM30");
+    lik(u->steg(7).len, std::hypot(3 * 2 * PI * 10, 6), "tre omdreininger", 0.3); lik(u->steg(9).len, std::hypot(2 * PI * 10, 6), "uten P: én omdreining", 0.1); sted(*u, u->steg(7), 10, 0, -6, "slutten på skruelinjen");
+  }
+  // R gjelder foran I/J/K, men ikke i en hel sirkel
+  u = go("maz", MAZ + "G10.9 X0\nG0 X0. Y0. Z0.\nG2 X10. Y10. R10. J3. F100.\nG2 I5. J0. R9.\nM30"); ok(!u->harFeil(), "R og J i samme blokk"); lik(u->steg(7).len, 5 * PI, "kvart sirkel med R10", 0.02); lik(u->steg(8).len, 10 * PI, "hel sirkel med I og R", 0.05);
+  // G16 i G12.1: X er radius og C er vinkel
+  u = go("maz", MAZ + "G0 X100. C0. Z0.\nG12.1\nG16\nG1 X50. C30. F100.\nC60.\nG13.1\nM30"); sted(*u, u->steg(8), 50 * std::cos(30 * D2R), 25, 0, "X50 C30 i G16"); sted(*u, u->steg(9), 25, 50 * std::cos(30 * D2R), 0, "C60 i G16");
+  u = go("maz", MAZ + "G0 X100. Y0. Z50.\nG16\nG81 Y30. Z-5. R2. F100.\nY90.\nM30"); sted(*u, u->steg(7, 0), 50 * std::cos(30 * D2R), 25, 50, "bare vinkel i G16 og G81"); sted(*u, u->steg(8, 0), 0, 50, 50, "neste hull i G16");
+  u = go("maz", MAZ + "G0 X100. C0. Z0.\nG12.1\nG91\nG1 C5. F100.\nG1 C5.\nM30"); sted(*u, u->steg(9), 50, 10, 0, "G91 C i G12.1");
+  u = go("fl", "G98\nM13\nG0 X100. Z2. C0.\nG12.1\nG1 H5. F100.\nH5.\nM30"); sted(*u, u->steg(6), 50, 10, 2, "H i G12.1 på Fanuc");
+  // speiling med M91 og M92 om det aktive nullpunktet. G41 og G42 bytter side når én akse speiles
+  u = go("maz", MAZ + "G10.9 X0\nG0 X10. Y5. Z0.\nM91\nG0 X50.\nM92\nG0 Y7.\nM90\nG0 X50. Y7.\nM30"); sted(*u, u->steg(8), -50, 5, 0, "M91"); sted(*u, u->steg(10), -50, -7, 0, "M92"); sted(*u, u->steg(12), 50, 7, 0, "M90");
+  u = go("maz", MAZ + "M91\nG41 D1 G1 X10. F100.\nM92\nG1 Y10.\nM30"); ok(u->steg(6).comp == 42 && u->steg(8).comp == 41, "siden for G41 i speilet program"); ok(go("maz", "M93\nM30")->sier("M93"), "M93 meldes");
+}
+// Figurrotasjon (13-12): vinkelen for hver gang er den underprogrammet dreier rundt senteret
+static void figur() {
+  // eksempel 1 i boken: en tann på 10 grader, 36 ganger. Etter hele runden står verktøyet der det startet
+  auto u = go("maz", "G21 G90 G94 G17\nG10.9 X0\nG97 S500 M3\nG0 X50. Y0.\nM98 P7 L36 I-50.\nG0 X60.\nM30\nO7\nG3 X54.358 Y.190 J50. F100.\nX54.135 Y4.927 I-54.354 J-.190\nX49.810 Y4.358 J-50.\nX49.240 Y8.682 I-49.810 J-4.358\nM99");
+  ok(u->antall(12) == 36, "36 tenner"); sted(*u, u->steg(12), 49.240, 8.682, 200, "første tann"); sted(*u, u->steg(12, 1), 50 * std::cos(20 * D2R), 50 * std::sin(20 * D2R), 200, "andre tann");
+  const V3 p = u->slutt(u->steg(12, -1)), q = u->slutt(u->steg(6));  // boken runder av til 0,001: 36 ganger gir 0,012
+  ok(std::hypot(p[0] - 50, p[1]) < 0.02, "hele runden"); ok(std::hypot(q[0] - 60, q[1]) < 0.02, "uten dreiing etterpå");
+  // eksempel 2: en firkant med fire gjentakelser om X-10 Y10
+  u = go("maz", "G21 G90 G94 G17\nG10.9 X0\nG97 S500 M3\nG0 X0. Y0.\nM98 P10 H1 I-10. J10. L4 F100.\nM30\nO10\nN1 G1 X-5. Y10.\nX0 Y20.\nM99");
+  ok(u->antall(9) == 4, "fire gjentakelser"); sted(*u, u->steg(9), 0, 20, 200, "første"); sted(*u, u->steg(8, 1), -10, 15, 200, "andre, første punkt"); sted(*u, u->steg(9, 1), -20, 20, 200, "andre"); sted(*u, u->steg(9, 2), -20, 0, 200, "tredje"); sted(*u, u->steg(9, 3), 0, 0, 200, "fjerde");
+  ok(go("maz", "G17 G0 X0. Y0.\nG68 X0. Y0. R45.\nM98 P10 I-10. L4\nM30\nO10\nG0 X5.\nM99")->sier("Figurrotasjon"), "ikke sammen med G68");
+  u = go("maz", "G17 G0 X10. Y0.\nM98 P10 L3\nM30\nO10\nG91 G0 X5.\nM99"); sted(*u, u->steg(5, 2), 12.5, 0, 200, "L uten senter er vanlig gjentakelse");
+}
+static void sykluser() {
+  // G70 bruker F, S og G42 fra konturen. Grovkuttene bruker det som sto før, uten kompensering
+  const std::string G = "G21 G99\nT0101 (UTV. STAL R0.8)\nG97 S1000 M3\nG0 X52. Z2.\nG71 U2. R0.5\nG71 P10 Q20 U0.5 W0.1 F0.3\n", K = "N10 G0 G42 X30.\nG1 Z-10. F0.1 S2000\nX40. Z-20. F0.05\nN20 G40 X52.\n";
+  auto u = go("fl", G + K + "G70 P10 Q20\nG0 X100. Z50.\nM30");
+  for (auto& s : u->m->steps) if (s.line == 5) ok(s.comp == 40 && (s.t == 0 || (s.F == 0.3 && s.S == 1000)), "G71 overser F, S og G42 i konturen");
+  ok(u->steg(8).F == 0.1 && u->steg(8).S == 2000 && u->steg(8).comp == 42, "G70, Z-10"); lik(u->steg(8).dt * 60, 3.6, "G70, tid", 0.01); ok(u->steg(9).F == 0.05 && u->steg(9).comp == 42, "G70, konen"); ok(u->steg(12).F == 0.3 && u->steg(12).S == 1000 && u->steg(12).comp == 40, "etter G70");
+  // samme bane som når konturen er skrevet rett ut, og som når G42 står foran G70
+  auto baner = [](const Ut& a) { auto T = toolInfos(*a.m, nullptr, {}); for (auto& x : T) { x.geo.r = 0.8; x.geo.known = true; } std::vector<double> r; for (auto& c : compensate(*a.m, T)) r.insert(r.end(), c.p.begin(), c.p.end()); return r; };
+  const std::string H = "G21 G99\nT0101 (UTV. STAL R0.8)\nG97 S1000 M3\nG0 X52. Z2.\n", KT = "G1 Z-10. F0.1\nX40. Z-20.\nX50.\n";
+  auto a = baner(*go("fl", H + "G0 G42 X30.\n" + KT + "G40 X52.\nG0 X52. Z2.\nM30")), b = baner(*go("fl", H + "G70 P10 Q20\nM30\nN10 G0 G42 X30.\n" + KT + "N20 G40 X52."));
+  bool like = !a.empty() && a.size() == b.size(); for (size_t i = 0; like && i < a.size(); i++) like = std::fabs(a[i] - b[i]) < 1e-9;
+  ok(like, "G42 i konturen til G70 gir samme kompenserte bane som skrevet rett ut (" + std::to_string(a.size()) + " og " + std::to_string(b.size()) + " tall)");
+  u = go("fl", H + "G42 X51.\nG70 P10 Q20\nG40 X60.\nM30\nN10 G0 X30.\n" + KT + "N20 X52."); ok(u->steg(10).comp == 42, "G42 foran G70");
+  // G283: R er avstanden fra startpunktet, uansett fortegn. Q gjelder bare blokken den står i
+  for (const char* r : {"R3.", "R-3."}) { u = go("maz", MAZ + "G0 X0. Y0. Z5.\nG283 X0. C0. Z-20. " + r + " Q10. F100.\nC90.\nM30"); sted(*u, u->steg(6, 1), 0, 0, 2, std::string("G283 ") + r); ok(u->antall(6) > u->antall(7), "Q i G283 er ikke modal"); }
+  u = go("fl", "G98\nG97 S500 M3\nG0 X0. Z5.\nG83 Z-20. R3. F100.\nM30"); sted(*u, u->steg(4, 0), 0, 0, 8, "R med fortegn på Fanuc");
+  // G87 går alltid til startpunktet på Integrex. På QuickTurn er G87 boring fra siden
+  u = go("maz", MAZ + "G10.9 X0\nG0 X0. Y0. Z50.\nG99 G87 X10. R-30. Z-20. F100.\nG0 X30.\nM30"); sted(*u, u->steg(8), 30, 0, 50, "etter G87 i G99"); u = go("maz", MAZ + "G0 X0. Y0. Z50.\nG99 G81 R2. Z-20. F100.\nG0 X30.\nM30"); sted(*u, u->steg(7), 15, 0, 2, "etter G81 i G99");
+  // G92 gjentatt uten Z og R bruker dem fra forrige blokk. En annen bevegelse nullstiller
+  u = go("fl", "G99\nG97 S500 M3\nG0 X32. Z2.\nG92 X29. Z-30. R-1. F1.5\nG92 X28.\nG0 X32. Z2.\nG92 X27.\nM30"); sted(*u, u->steg(5, 1), 14, 0, -30, "G92 gjentatt"); lik(u->slutt(u->steg(5, 0))[0], 13, "G92 gjentatt, R"); sted(*u, u->steg(7, 1), 13.5, 0, 2, "G92 etter G0");
+  // tall uten desimalpunkt i µm: blokknumre og antall skaleres ikke
+  u = go("fl", "G97 S1000 M3\nG0 X52. Z2.\nG73 U3000 W1000 R3\nG73 P10 Q20 U500 W100 F0.3\nN10 G0 X30.\nG1 Z-10. F0.1\nN20 X52.\nG70 P10 Q20\nM30", uten());
+  ok(!u->harFeil() && u->antall(5) == 1, "G73 P Q uten calc"); { int n = 0; for (auto& s : u->m->steps) n += s.line == 3 && s.t == 1; ok(n == 6, "tre kutt i G73: " + std::to_string(n)); }
+  u = go("maz", "M98 P2 Q50\nM30\nO2\nG0 X10.\nN50 G0 X20.\nM99", uten()); ok(!u->harFeil() && u->antall(4) == 0 && u->antall(5) == 1, "M98 Q uten calc");
+  u = go("fl", "G99\nG97 S500 M3\nG0 X50. Z5.\nG83 Z-5. R2. K3 F0.1\nX40. K2\nM30", uten()); int n = 0, k = 0; for (auto& s : u->m->steps) { n += s.line == 3 && s.t == 1; k += s.line == 4 && s.t == 1; } ok(n == 3 && k == 2, "K i borsyklus uten calc"); sted(*u, u->steg(5, 0), 20, 0, 5, "X uten calc");
+  u = go("maz", MAZ + "G10.9 X0\nG0 X0. Y0.\nG51 X0. Y0. I2000 J2000\nG0 X10. Y5.\nM30", uten()); sted(*u, u->steg(8), 20, 10, 200, "G51 uten calc");
+}
+static void variabler() {
+  // akse 2 er Z på Fanuc dreiebenk
+  auto u = go("fl", "T0101\nG0 X20. Z-7.\n#101=#5002\n#102=#5041\n#103=#5022\n#5222=-50.\nG0 Z0.\nG10 L2 P2 Z-30.\nG55 G0 Z0.\nM30");
+  lik(u->var("#101"), -7, "#5002 er Z"); lik(u->var("#102"), 20, "#5041 er X"); lik(u->var("#103"), -207, "#5022 er Z"); sted(*u, u->steg(7), 10, 0, -50, "#5222 flytter Z"); sted(*u, u->steg(9), 10, 0, -30, "G10 L2 P2 Z"); lik(u->var("#5242"), -30, "G55 Z ligger i #5242");
+  u = go("fl", "G0 C90.\nG0 X20. Y3. Z-7.\n#101=#5003\n#102=#5004\nM30"); lik(u->var("#101"), 90, "#5003 er C"); lik(u->var("#102"), 3, "#5004 er Y");
+  for (const char* c : {"qt", "ntx", "maz"}) { u = go(c, "G0 X20. Z-7.\n#101=#5002\n#102=#5003\nM30"); ok(u->var("#101") == 0 && u->var("#102") == -7, std::string(c) + ": #5003 er Z"); }
+  ok(varInfo(VK{false, 5222, ""}, "fl").find("G54 Z") != std::string::npos && varInfo(VK{false, 5222, ""}, "maz").find("G54 Y") != std::string::npos, "forklaringen følger maskinen");
+  // G10 uten P gjelder det aktive nullpunktet, og U/V/W legges til
+  u = go("maz", "G55\nG10 L2 X0 Z-100.\nG0 Z0.\nG54\nG0 Z0.\nG10 L20 P1 Z-50.\nG10 L20 P1 W-5.\nG10 L2 P0 Z-1.\nG54.1 P1\nG10 L20 Z-60.\nG0 Z0.\nG10 L20 P49 Z-9.\nG54.1 P49\nG0 Z0.\nM30");
+  sted(*u, u->steg(3), 100, 0, -100, "G55 Z0"); sted(*u, u->steg(5), 100, 0, 0, "G54 Z0"); ok(u->m->valueAt("#7003", 9) == -55, "G10 L20 W"); lik(u->var("#5203"), -1, "P0 er felles"); sted(*u, u->steg(11), 100, 0, -61, "G10 L20 uten P"); sted(*u, u->steg(14), 100, 0, -10, "G54.1 P49");
+  // historikken er hel også etter 20 000 verdier, og navn fra SETVN kan slås opp
+  u = go("maz", "#100=0\nWHILE [#100 LT 30000] DO1\n#100=#100+1\nEND1\n#100=12345\nM30"); lik(u->var("#100"), 12345, "verdien til slutt"); lik(u->m->valueAt("#100", 3 * 25000), 25000, "midt i løkken", 2);
+  u = go("maz", "SETVN510[TOPP]\n#[TOPP]=5.\nM30"); auto A = analyze(u->d, {&u->d}); bool fant = false; for (auto& k : A.varOrder) { double v; if (k.find("TOPP") != std::string::npos) fant = u->m->valueAtFound(k, 1 << 30, v) && v == 5; } ok(fant, "verdien til en variabel med navn");
+  // ID-koden i T er ikke en del av nummeret
+  ok(!go("maz", "T001.01 M6\nG43 H1 Z50.\nT002.02 M6\nG43 H2 Z50.\nM30")->sier("brukes sammen med"), "H1 til T1.01"); ok(go("maz", "T001.01 M6\nG43 H2 Z50.\nM30")->sier("H2 brukes sammen med T1.01"), "H2 til T1.01");
+  { std::string t; for (int i = 1; i < 5; i++) { auto q = std::to_string(i); t += "T" + q + ".01 M6\nG41 D" + std::to_string(50 + i) + " G1 X10. F100.\nG40 X0.\n"; } ok(!go("maz", t + "M30")->sier("brukes sammen med"), "D = T + 50 med ID-kode"); }
+}
+// Siste bevegelse når t blokker er utført, hører til blokk t, når den laget bevegelser
+static void posisjon() {
+  auto u = go("fl", "T0101\nG0 X90. Z2.\nG1 Z-20. F0.3\n#1=5\nX92.\nG70 P10 Q20\nG0 Z5.\nM30\nN10 G0 X50.\nN20 G1 Z-5.");
+  const Machine& m = *u->m;
+  ok(m.stepEnd(0) == 0 && m.stepEnd((int)m.tl.size() + 9) == (int)m.steps.size(), "start og slutt");
+  for (int t = 1; t <= (int)m.tl.size(); t++) {
+    const int n0 = m.stepEnd(t - 1), n1 = m.stepEnd(t), l = m.tl[(size_t)t - 1];
+    bool lager = false; for (auto& s : m.steps) lager = lager || s.line == l;
+    if (l != 5) ok(n1 > n0 == lager && (n1 == n0 || m.steps[(size_t)n1 - 1].line == l), "stepEnd etter linje " + std::to_string(l + 1));
+  }
+}
+int main() {
+  gjenging(); tid(); bevegelser(); geometri(); figur(); sykluser(); variabler(); posisjon();
+  std::printf("%d kontroller, %d feil\n", antall, feil);
+  return feil ? 1 : 0;
+}

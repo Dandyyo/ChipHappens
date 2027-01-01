@@ -2509,5 +2509,14 @@
 "M-koder": "M codes",
 "Roterende verktøy": "Rotating tools",
 "»": "”",
-"«": "“"
+"«": "“",
+"Linje med bare vinkel (A): krysningspunktet med neste linje regnes ikke ut. Skriv X eller Z på linjen": "Line with only an angle (A): the intersection with the next line is not calculated. Add X or Z to the line",
+"Linje med vinkel A": "Line with angle A",
+": vinkelen passer ikke til endepunktet i blokken": ": the angle does not match the end point in the block",
+"G2/G3 med P: simuleringen legger P − 1 hele omdreininger til buen. Kontroller banen når start og slutt er ulike punkter": "G2/G3 with P: the simulation adds P − 1 full turns to the arc. Check the path when the start and end are different points",
+"M99: finner ikke N": "M99: cannot find N",
+"M93: speiling av B-aksen er ikke med i simuleringen": "M93: mirroring of the B axis is not included in the simulation",
+"Figurrotasjon (M98 med I, J og L) kan ikke brukes sammen med G68 eller inne i en annen figurrotasjon": "Figure rotation (M98 with I, J and L) cannot be used together with G68 or inside another figure rotation",
+"G92.5: dreiing av nullpunktet er ikke med i simuleringen. Banen vises udreid": "G92.5: rotation of the work offset is not included in the simulation. The path is shown without rotation",
+"G10 L20 uten P virker bare når G54.1 er aktiv": "G10 L20 without P only works when G54.1 is active"
 }
