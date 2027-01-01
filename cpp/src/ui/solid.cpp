@@ -520,7 +520,7 @@ struct Runner {
   const FixGeo* fixture(int sp) {
     const int k = sp == 2 ? 1 : 0;
     if (!st || !st->chuck[k].on) return nullptr;
-    if (!placed[k]) { placed[k] = true; flush(); st->fix[k] = placeChuck(st->chuck[k], m, S, sp, sp == 2 && run.xf.on ? -run.xf.L : 0); }
+    if (!placed[k]) { placed[k] = true; flush(); st->fix[k] = placeChuck(st->chuck[k], m, S, sp, sp == 2 && run.xf.on ? -run.xf.L : 0, [&](int i) { const int q = i < (int)run.shapeOf.size() ? run.shapeOf[(size_t)i] : -1; return q >= 0 && run.shapes[(size_t)q].bore; }); }
     return &st->fix[k];
   }
   // ilgang fra referansepunktet eller fra den andre spindelen: maskinens posisjon er ikke kjent, så bare enden kontrolleres

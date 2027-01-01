@@ -7,13 +7,13 @@
 static int n = 0, bad = 0;
 static void ok(const char* t, bool r, const std::string& w = "") { n++; if (!r) { bad++; std::printf("FEIL %s %s\n", t, w.c_str()); } }
 struct R { nc::Doc doc; std::unique_ptr<nc::Machine> m; SolidRun run; };
-static std::unique_ptr<R> go(const std::string& prg, const Chuck& a, const Chuck& b, double d, double l, double z, double subL = 0, double hd = 0, double out = 0) {
+static std::unique_ptr<R> go(const std::string& prg, const Chuck& a, const Chuck& b, double d, double l, double z, double subL = 0, double hd = 0, double out = 0, double hole = 0) {
   auto r = std::make_unique<R>();
   r->doc.id = 1; r->doc.lines = nc::splitLines(prg); r->doc.ctl = "maz"; r->doc.lathe = true; static long long ver = 1; r->doc.ver = ver++;  // motoren husker programmet per versjon
   nc::Opt o; o.tm = nc::timeDefaults("maz");
   r->m = std::make_unique<nc::Machine>(std::vector<const nc::Doc*>{&r->doc}, 1, o); r->m->run(); r->m->finish();
   for (auto& t : r->m->tools) { ToolDef q = toolDefFromText(r->doc.lines[(size_t)t.line]); q.hd = hd; q.out = out; r->run.defs.push_back(q); }
-  r->run.start.initCyl(z, l, d, 0); r->run.chuck[0] = a; r->run.chuck[1] = b; r->run.xf.L = subL; r->run.xf.on = subL > 0;
+  r->run.start.initCyl(z, l, d, hole); r->run.chuck[0] = a; r->run.chuck[1] = b; r->run.xf.L = subL; r->run.xf.on = subL > 0;
   runSolid(r->run, *r->m);
   return r;
 }
@@ -32,6 +32,10 @@ int main() {
   // automatisk: 20 mm inn, men bak det som dreies
   c.z = NAN; r = go(H + "G0 X110. Z2.\nX96.\nG1 Z-50. F0.3\nG0 X110.\nM30\n%", c, off, 100, 80, 0); ok("front fra grepet", std::fabs(r->run.fix[0].zf + 60) < 0.5 && r->run.fixHits.empty(), std::to_string(r->run.fix[0].zf));
   r = go(H + "G0 X110. Z2.\nX96.\nG1 Z-70. F0.3\nG0 X110.\nM30\n%", c, off, 100, 80, 0); ok("front bak dreiingen", std::fabs(r->run.fix[0].zf + 75) < 0.5 && r->run.fixHits.empty(), std::to_string(r->run.fix[0].zf) + " " + lines(*r, r->run.fixHits));
+  // en borestang inne i delen flytter ikke bakkene: fronten ble Z-75, med bare 5 mm grep
+  { auto two = [&](const std::string& tool, const std::string& path) { return go(H + "G0 B90.\nG0 X110. Z2.\nX96.\nG1 Z-40. F0.3\nG0 X110.\nZ100.\nM1\nN2 T2 M6 (" + tool + ")\nM202\nG97 S500 M203\n" + path + "M30\n%", c, off, 100, 80, 0, 0, 0, 0, 50); };
+    r = two("A32S-PCLNR 12 CNMG 120408", "G0 B0.\nG0 X60. Z2.\nG1 Z-70. F0.2\nG0 X56.\nZ100.\n"); ok("innvendig dreiing flytter ikke bakkene", std::fabs(r->run.fix[0].zf + 60) < 0.5, std::to_string(r->run.fix[0].zf));
+    r = two("CNMG 120408", "G0 B90.\nG0 X110. Z2.\nX80.\nG1 Z-65. F0.2\nG0 X110.\nZ100.\n"); ok("utvendig dreiing etterpå gjør det", std::fabs(r->run.fix[0].zf + 70) < 0.5, std::to_string(r->run.fix[0].zf)); }
   // fresing på siden: bakken ligger i C0, mellom bakkene er det fritt
   c.z = -60; c.ang = 0;
   const std::string M = "%\nO1\nG21 G90 G94 G17 G54\nN1 T1 M6 (PINNEFRES D10)\nM200\nG97 S3000 M3\nG0 B0. X0. Y0. Z5.\n";

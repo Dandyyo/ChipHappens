@@ -2,6 +2,7 @@
 #pragma once
 #include <array>
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <vector>
 
@@ -64,7 +65,8 @@ struct FixGeo {
   double turned(const std::vector<std::array<double, 2>>& poly) const;
 };
 // cur: emnet når spindelen tas i bruk. shift: legges til Z i programmet for å få hovedspindelens Z
-FixGeo placeChuck(const Chuck& c, const nc::Machine& m, const Solid& cur, int sp, double shift);
+// inner: sant for steg med borestang. De sier ikke noe om hvor langt inn det dreies utvendig
+FixGeo placeChuck(const Chuck& c, const nc::Machine& m, const Solid& cur, int sp, double shift, const std::function<bool(int)>& inner = {});
 
 struct ToolMesh;
 void chuckMesh(const FixGeo& g, ToolMesh& out);  // part 4 kjoks, 5 bakker, 3 skruer
