@@ -366,6 +366,7 @@ void Job::block(const Block& b, bool edit) {
     }
   }
   if (t.la && find(b, 'H')) p1[5] = NIL;  // C-aksen inkrementelt
+  if (b.hasG(430) || b.hasG(431) || b.hasG(434) || b.hasG(435) || b.hasG(440)) for (int i = 3; i < 6; i++) if (find(b, AXES[i])) p1[(size_t)i] = NIL;  // hører til verktøylengden
   const bool round = !t.cyc && !probe && (t.mot == 2 || t.mot == 3);
   if (round && (find(b, 'I') || find(b, 'J') || find(b, 'K'))) moved = true;
   arc = moved && round;

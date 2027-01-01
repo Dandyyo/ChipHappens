@@ -455,6 +455,7 @@ static void rules() {
   want("G41.2 speilet", change("G41.2 X5. Y5. D1\nG2 X20. Y5. R9. F100\nG40", mY), "G42.2 X5. Y-5. D1|G3 X20. Y-5. R9. F100|G40");
   want("G71.1 er en borsyklus", change("G0 X0. Y0. Z5.\nG71.1 X5. Y5. Z-5. Q1. R2. F100", mv), "G0 X0. Y0. Z10.|G71.1 X5. Y5. Z0. Q1. R7. F100");
   want("G31.1 stopper der proben treffer", change("G0 X0. Z5.\nG31.1 Z-5. F100\nG1 Z-9.", inc, "maz", 1), "!G0 X0. Z5.|G31.1 Z-5. F100|G1 Z-9.");
+  want("B i G43 er ikke et mål", change("G0 Z5. B3.\nG43 H1 B9.\nG1 Z-9. F100", inc, "maz", 1), "!G0 Z5. B3.|G43 H1 B9.|G1 Z-9. F100");
   want("G53.5 bytter koordinatsystem", change("G0 X0. Z5.\nG53.5\nG1 Z-9. F100", inc, "maz", 1), "!G0 X0. Z5.|G53.5|G1 Z-9. F100");
   Xform sw, rem;
   sw.kind = Xform::SWAP; sw.from = 'X'; sw.to = 'Y'; rem.kind = Xform::REMOVE; rem.from = 'P';
@@ -521,6 +522,7 @@ static void defs() {
   const std::string K = "\nN10 G0 X1.\nN20 X2.\nM30";
   for (const char* g : {"G271", "G71", "G270", "G273"}) { want(std::string(g) + " P", def(std::string("O1\n") + g + " P1^0 Q20 U0.4" + K), "3"); want(std::string(g) + " Q", def(std::string("O1\n") + g + " P10 Q20^ U0.4" + K), "4"); }
   want("Q i G73 er stikkdybden", def("O1\nG73 X1. Y1. Z-9. R2. Q1^0" + K), "ingenting");
+  want("samme numre i to konturer", def("O1\nG71 P10 Q20 U0.4\nN10 G0 X1.\nN20 X2.\nG71 P10 Q2^0 U0.4\nN10 G0 X3.\nN20 X4."), "7");
   want("GOTO", def("O1\nGOTO 2^0" + K), "4"); want("GOTO leter fremover først", def("N10\nGOTO 1^0\nN10"), "3"); want("GOTO i ELSE", def("O1\nIF [#1 EQ 1] THEN #2=1 ELSE GOTO 2^0" + K), "4");
   want("GOTO til noe som mangler", def("O1\nGOTO 9^9" + K), "N99 finnes ikke");
   want("M98 med navn", def("O1\nM98 <D^EL> L2\nM30\nO<DEL>\nM99"), "4"); want("G65 med navn", def("O1\nG65 <DEL^> A1.\nM30\nO<DEL>\nM99"), "4");

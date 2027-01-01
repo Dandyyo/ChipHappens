@@ -504,7 +504,7 @@ Def findDef(const std::vector<IndexP>& all, int line, int col) {
     }
     if (r.line >= 0) return r;
     if (q.who == 2 && !prog(ix, q.o, f)) { r.miss = progName(q.o, ix) + tr(" er ikke åpnet"); return r; }
-    label(f, q.v, q.L == 'G' ? line + 1 : 0);
+    label(f, q.v, q.L == 'G' || (q.con && !q.who) ? line + 1 : 0);  // GOTO og konturen letes opp fremover først
     return r;
   }
   for (const Stmts* s : {&b.st, (const Stmts*)b.alt.get()}) if (s) {
