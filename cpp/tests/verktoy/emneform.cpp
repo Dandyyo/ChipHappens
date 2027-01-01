@@ -94,6 +94,25 @@ static void plate() {
   }
 }
 
+// Planing forbi senter med X-1.6 og R0,8: flaten skal være helt plan, uten en tapp etter neseradien i midten
+static void overSenter() {
+  const Emne e{42, 30};
+  for (const char* T : {"CNMG 120408", "VBMT 160408", "DNMG 110404"}) for (const char* inn : {"G1 X-1.6 F0.2\n", "G1 X5. F0.2\nX0.\nX-1.6\n", "G41 G1 X30. F0.2\nX-1.6\n"}) for (const char* ut : {"G40 G0 X100. Z50.\n", "G40 G0 Z2.\n", "G40 G1 X10. Z5.\n"}) {
+    auto k = go(FL + T + SP + "G0 X48. Z-1.\n" + inn + ut + SLUTT, "fl", e);
+    const Solid s = solidAt(k->run, *k->m, (int)k->m->steps.size());
+    int igjen = 0; bool dypt = false;
+    for (double x = -2; x <= 2; x += 0.05) for (double y = -2; y <= 2; y += 0.05) { igjen += s.has(x, y, -0.95); dypt = dypt || !s.has(x, y, -1.05); }
+    ok(std::string("planing forbi senter, ") + T + " " + inn + ut, igjen == 0 && !dypt, std::to_string(igjen) + " punkter igjen" + (dypt ? " og for dypt" : ""));
+  }
+  // rett til X0 står neseradien igjen, og et stål som arbeider på andre siden av senter, skal ikke snus
+  auto k = go(FL + "CNMG 120408" + SP + "G0 X48. Z-1.\nG1 X0. F0.2\nG0 X100. Z50.\n" + SLUTT, "fl", e);
+  ok("planing til X0: tappen er der", solidAt(k->run, *k->m, (int)k->m->steps.size()).has(0.3, 0, -0.95));
+  for (const char* f : {"", "-"}) {
+    k = go(FL + "CNMG 120408" + SP + "G0 X" + f + "36. Z2.\nG1 Z-10. F0.2\nX" + f + "46.\nG0 Z5.\n" + SLUTT, "fl", e);
+    near(std::string("dreiing på X") + (*f ? "-" : "+"), k->tatt(), ring(42, 36, 10), 0.02 * ring(42, 36, 10));
+  }
+}
+
 // Bor i senter på dreiebenk: ilgang i fullt emne og holder mot enden meldes, og boring med retrett er ikke et treff
 static void bor() {
   const Emne e{60, 100};
@@ -321,7 +340,7 @@ static void beholdes() {
 }
 
 int main() {
-  plate(); bor(); tapp(); maalPaaDelen(); glemtG1(); hjem(); annenSpindel(); stikkretning(); stikk(); ilgang(); ukjentBor(); gjenge(); langsAksen(); bue(); forslag(); sjekkpunkt(); beholdes();
+  plate(); overSenter(); bor(); tapp(); maalPaaDelen(); glemtG1(); hjem(); annenSpindel(); stikkretning(); stikk(); ilgang(); ukjentBor(); gjenge(); langsAksen(); bue(); forslag(); sjekkpunkt(); beholdes();
   std::printf("%d kontroller, %d feil\n", antall, feil);
   return feil != 0;
 }
