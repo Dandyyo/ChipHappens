@@ -153,7 +153,7 @@ void App::xformDlg() {
       ImGui::TextDisabled("%s", tr("Mating og turtall endres ikke."));
       break;
     case Xform::SWAP: case Xform::REMOVE: {
-      static const char* AD = "XYZABCUVWIJKRQFSTHDPLMN";
+      static const char* AD = "XYZABCUVWIJKRQFSTHDPLM";  // ikke N: «Fjern N» og «Omnummerer» passer på henvisningene
       auto combo = [&](const char* id, int& v) { ImGui::SetNextItemWidth(70 * scale); char s[2] = {AD[v], 0}; if (ImGui::BeginCombo(id, s)) { for (int i = 0; AD[i]; i++) { char q[2] = {AD[i], 0}; if (ImGui::Selectable(q, i == v)) v = i; } ImGui::EndCombo(); } };
       if (kind == Xform::SWAP) { combo(tr("byttes til"), from); ImGui::SameLine(); combo("##to", to); X.to = AD[to]; }
       else {
@@ -185,18 +185,24 @@ void App::xformDlg() {
     ImGui::PushFont(fMono, 0);
     for (auto& s : prev.skipped) { if (++shown > 40) break; ImGui::PushStyleColor(ImGuiCol_Text, TH.warn); ImGui::Text("%5d  %s", s.first + 1, s.second.c_str()); ImGui::PopStyleColor(); }
     shown = 0;
-    for (int i = a; i < b && i < (int)L.size() && shown < 200; i++) if (prev.lines[(size_t)i] != L[(size_t)i]) {
+    for (int i = a; i < b && i < (int)L.size() && shown < 200; i++) {
+      if (i == prev.ins) ImGui::Text("       %s", prev.lines[(size_t)i].c_str());
+      const std::string& q = prev.lines[(size_t)(prev.ins >= 0 && i >= prev.ins ? i + 1 : i)];
+      if (q == L[(size_t)i]) continue;
       shown++;
       ImGui::TextDisabled("%5d  %s", i + 1, L[(size_t)i].c_str());
-      ImGui::Text("       %s", prev.lines[(size_t)i].c_str());
+      ImGui::Text("       %s", q.c_str());
     }
+    if (prev.ins >= 0 && prev.ins == std::min(b, (int)L.size())) ImGui::Text("       %s", prev.lines[(size_t)prev.ins].c_str());
     ImGui::PopFont();
     if (!shown && prev.skipped.empty()) ImGui::TextDisabled("%s", tr("Ingen linjer endres."));
   }
   ImGui::EndChild();
   if (!prev.ok && !prev.skipped.empty()) { ImGui::PushStyleColor(ImGuiCol_Text, TH.err); ImGui::Text(tr("Ingenting endres, fordi %d linjer ikke kan regnes om."), (int)prev.skipped.size()); ImGui::PopStyleColor(); }
   else ImGui::Text(tr("%d ord endres. %d linjer hoppes over."), prev.n, (int)prev.skipped.size());
-  ImGui::TextDisabled("%s", prev.notes.empty() ? tr("Kontroller resultatet i plottet før du kjører det. Ctrl+Z angrer.") : prev.notes[0].c_str());
+  ImGui::PushStyleColor(ImGuiCol_Text, prev.warn ? TH.warn : ImGui::GetColorU32(ImGuiCol_TextDisabled));
+  ImGui::TextUnformatted(prev.notes.empty() ? tr("Kontroller resultatet i plottet før du kjører det. Ctrl+Z angrer.") : prev.notes[0].c_str());
+  ImGui::PopStyleColor();
   if (ImGui::Button(tr("Avbryt")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) close();
   ImGui::SameLine();
   ImGui::BeginDisabled(prev.n == 0 || key != pkey);

@@ -241,7 +241,7 @@ void App::ribbon() {
     gBegin(tr("Nummerering"));
     if (big(IC_LIST_ORDERED, tr("Omnummerer"))) openDlg("renum", {{"mode", 0}, {"a", "10"}, {"s", "10"}});
     if (big(IC_LIST_X, tr("Fjern N"))) {
-      if (ops::usesN(d->text.lines)) msg(tr("Programmet viser til N-numre (GOTO, M98 H, M99 P eller G70–G73). Bruk Omnummerer i stedet."), 8);
+      if (ops::usesN(d->text.lines)) msg(tr("Programmet viser til N-numre (GOTO, M98 H, M99 P, G70–G73 eller G270–G273). Bruk Omnummerer i stedet."), 8);
       else applyLines(ops::unnumber(d->text.lines), "");
     }
     gEnd();
