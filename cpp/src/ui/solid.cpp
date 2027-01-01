@@ -1197,6 +1197,11 @@ bool fitGroove(const SolidRun& run, const Machine& m, const std::vector<int>& ti
   return found;
 }
 
+// Delen som er stukket av, er med videre bare når den andre spindelen har tatt den. Ellers faller den ned
+static bool subLater(const SolidRun& run, const Machine& m, int i) {
+  if (run.xf.on) for (size_t k = m.steps.size(); k-- > (size_t)i;) if (m.steps[k].sp == 2) return true;
+  return false;
+}
 void runSolid(SolidRun& run, const Machine& m) {
   auto t0 = std::chrono::steady_clock::now();
   const auto& S0 = m.steps;
@@ -1243,7 +1248,7 @@ void runSolid(SolidRun& run, const Machine& m) {
     if (i % every == 0) { R.flush(); if (run.cancel) return; run.ck.push_back({i, std::make_shared<Solid>(cur)}); }
     if ((i & 63) == 0) run.progress = float(i) / std::max(1, N);
     const Step& s = S0[i];
-    if (i > 0 && s.ti != S0[i - 1].ti) { R.flush(); dropLoose(cur, 0.1); }
+    if (i > 0 && s.ti != S0[i - 1].ti) { R.flush(); dropLoose(cur, 0.1, subLater(run, m, i)); }
     if (s.mill && s.t > 0 && !s.ref && (s.ti < 0 || s.ti >= (int)run.defs.size() || !run.defs[s.ti].round())) { run.skipped++; continue; }
     R.step(i);
   }
@@ -1259,7 +1264,7 @@ void runSolid(SolidRun& run, const Machine& m) {
 void solidAdvance(const SolidRun& run, const Machine& m, Solid& cur, int from, int to) {
   Runner R(run, m, cur, nullptr);
   for (int i = std::max(0, from); i < to && i < (int)m.steps.size(); i++) {
-    if (i > 0 && m.steps[i].ti != m.steps[i - 1].ti) { R.flush(); dropLoose(cur, 0.1); }
+    if (i > 0 && m.steps[i].ti != m.steps[i - 1].ti) { R.flush(); dropLoose(cur, 0.1, subLater(run, m, i)); }
     R.step(i);
   }
   R.flush();
