@@ -43,7 +43,7 @@ struct DevStats {
   double maxMore = 0, maxLess = 0;              // verdien som overskrides på minst 1 mm2
   std::array<float, 3> pLess{}, pMore{};        // hvor
   int tagLess = 0;                              // verktøyfargen som skar der det er tatt for mye
-  int lineLess = -1, docLess = -1;
+  int stepLess = -1;
 };
 // Legg avviket i den fjerde normalkomponenten: ±127 = 5 x toleransen
 void deviation(SolidMesh& m, const StlModel& s, double tol, DevStats& st, const std::atomic<bool>* quit = nullptr);

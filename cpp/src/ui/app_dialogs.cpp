@@ -163,7 +163,7 @@ void App::dialogs() {
       const json rest = S.value("rest", json::array());
       auto go = [&] { nextClose(); if (dlg.empty()) for (auto& x : docs) for (auto& r : rest) if (r == x->id) askDisk(x.get()); };
       if (d) ImGui::TextWrapped(tr("%s er endret på disken av et annet program siden du åpnet den."), d->name.c_str());
-      if (ImGui::Button(tr("Avbryt"))) { stopClose(); close(); }
+      if (ImGui::Button(tr("Avbryt")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) { stopClose(); close(); }
       ImGui::SameLine();
       if (ImGui::Button(tr("Last inn fra disk")) && d) {
         reload(d);

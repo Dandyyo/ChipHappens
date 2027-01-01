@@ -35,6 +35,14 @@ rmfile @UT@/e.nc
 putfile @UT@/e.nc %\n(NY E)\n%\n
 keys ctrl+s
 dlgis conflict
+; Escape er «Avbryt»: ingenting er lagret eller lest inn, og det spørres igjen
+keys escape
+wait 5
+dlgis
+dirtyis 1
+filehas @UT@/e.nc (NY E)
+keys ctrl+s
+dlgis conflict
 filehas @UT@/e.nc (NY E)
 wbtn 120 69
 line 2 (NY E)

@@ -378,6 +378,9 @@ void App::runTest() {
     else if (cmd == "dlgfits") {  // hele dialogen er inne i vinduet, så knappene kan nås
       const ImGuiWindow* t = ImGui::GetTopMostPopupModal(); const ImVec2 D = ImGui::GetIO().DisplaySize;
       const bool ok = t && t->Pos.x >= 0 && t->Pos.y >= 0 && t->Pos.x + t->Size.x <= D.x && t->Pos.y + t->Size.y <= D.y;
+      ImVec2 lo(1e9f, 1e9f), hi(-1e9f, -1e9f);  // boksen med en lang melding skal ikke ligge over knappene nederst
+      for (auto& v : ImGui::GetForegroundDrawList()->VtxBuffer) { lo = ImMin(lo, v.pos); hi = ImMax(hi, v.pos); }
+      if (t && hi.x > t->Pos.x && lo.x < t->Pos.x + t->Size.x && hi.y > t->Pos.y + t->Size.y - 40 * scale && lo.y < t->Pos.y + t->Size.y) std::fprintf(stderr, "AVVIK meldingen ligger over knappene i %s\n", dlg.c_str());
       std::fprintf(stderr, "%s dialogen %s er på %.0f, %.0f og er %.0f x %.0f\n", ok ? "OK" : "AVVIK", dlg.c_str(), t ? t->Pos.x : 0, t ? t->Pos.y : 0, t ? t->Size.x : 0, t ? t->Size.y : 0);
     }
     else if (cmd == "dlgis") std::fprintf(stderr, "%s dialog: %s\n", dlg == arg ? "OK" : "AVVIK", dlg.c_str());
@@ -390,6 +393,29 @@ void App::runTest() {
       static long long g0 = 0; const long long g = solidRun && solidFresh() ? solidRun->gen : -1;
       if (arg == "husk") g0 = g;
       else std::fprintf(stderr, "%s emnet er %s\n", g > 0 && (g == g0) == (arg == "likt") ? "OK" : "AVVIK", g < 0 ? "ikke regnet" : g == g0 ? "likt" : "nytt");
+    }
+    // avtrykk: simuleringen, kontrollen og emnet til programmet som vises, som tall. husk legger dem ved innstillingene, og likt
+    // krever de samme, også etter «=== ny start»
+    else if (cmd == "avtrykk") {
+      const std::string f = cfgDir + "/avtrykk-" + cur()->name + ".txt";
+      std::string q = "ingen simulering", was;
+      if (fresh()) {
+        auto mix = [](uint64_t h, uint64_t x) { h ^= x + 0x9e3779b97f4a7c15ull + (h << 6) + (h >> 2); return h; };
+        uint64_t ln = 0, pr = 0, em = 0;
+        for (auto& s : sim->m->steps) ln = mix(ln, (uint64_t)s.line + 1);
+        for (auto& p : allProbs()) pr = mix(mix(pr, (uint64_t)p.line), std::hash<std::string>()(p.sev + p.msg));
+        const bool on = matActive() && solidFresh();
+        if (on) {
+          for (float v : solidRun->vol) { uint32_t u = 0; std::memcpy(&u, &v, 4); em = mix(em, u); }
+          for (auto* h : {&solidRun->hits, &solidRun->bodyHits, &solidRun->estHits, &solidRun->fixHits, &solidRun->fixEst}) { em = mix(em, h->size()); for (int i : *h) em = mix(em, (uint64_t)i); }
+        }
+        char b[400];
+        std::snprintf(b, sizeof b, "%s %zu steg, bane %llx, linjer %llx, %.6f min, %zu meldinger %llx, emne %llx, %zu treff, %zu topper, nett %d", cur()->ctl.c_str(), sim->m->steps.size(), (unsigned long long)sim->path, (unsigned long long)ln, sim->m->time, allProbs().size(), (unsigned long long)pr, (unsigned long long)em, matHits.size(), loadPk.size(), on && O.plot ? plot.meshSize() : 0);
+        q = b;
+      }
+      if (arg == "husk") files::writeAtomic(f, q); else files::read(f, was);
+      std::fprintf(stderr, "%s avtrykk %s: %s\n", arg != "likt" || (fresh() && q == was) ? "OK" : "AVVIK", cur()->name.c_str(), q.c_str());
+      if (arg == "likt" && q != was) std::fprintf(stderr, "  ventet %s\n", was.c_str());
     }
     else if (cmd == "simis") { std::string n; for (auto& d : docs) if (sim && d->id == sim->docId) n = d->name; std::fprintf(stderr, "%s simulert: %s\n", n == arg ? "OK" : "AVVIK", n.c_str()); }
     else if (cmd == "lines") std::fprintf(stderr, "%s antall linjer: %zu\n", (int)cur()->text.lines.size() == std::atoi(arg.c_str()) ? "OK" : "AVVIK", cur()->text.lines.size());
@@ -477,7 +503,8 @@ void App::runTest() {
       for (; k < 1200 && plot.solidPos == from; k++) { setT(k % 2 ? b : a, true); plot.pollMesh(); std::this_thread::sleep_for(std::chrono::milliseconds(16)); }
       std::fprintf(stderr, "%s emnet under avspilling: fra %d til %d etter %d stillinger\n", plot.solidPos != from ? "OK" : "AVVIK", from, plot.solidPos, k);
     }
-    else if (cmd == "devwait") { static int k = 0; if (plot.devBusy() && k++ < 4000) { si--; wait = 1; std::this_thread::sleep_for(std::chrono::milliseconds(20)); return; } if (k > 4000) std::fprintf(stderr, "AVVIK avviket ble aldri ferdig målt\n"); k = 0; auto& s = plot.dev; std::fprintf(stderr, "avvik: ok %d innen %.2f mer %.2f mindre %.2f maks %.3f %.3f linje %d\n", s.ok, 100 * s.in / std::max(1e-9, s.area), 100 * s.more / std::max(1e-9, s.area), 100 * s.less / std::max(1e-9, s.area), s.maxMore, s.maxLess, s.lineLess + 1); }
+    else if (cmd == "devlineis") { const int l = plot.devStep() ? plot.devStep()->line + 1 : 0; std::fprintf(stderr, "%s dypest skåret på linje %d\n", l == std::atoi(arg.c_str()) ? "OK" : "AVVIK", l); }  // linjen i modellvinduet
+    else if (cmd == "devwait") { static int k = 0; if (plot.devBusy() && k++ < 4000) { si--; wait = 1; std::this_thread::sleep_for(std::chrono::milliseconds(20)); return; } if (k > 4000) std::fprintf(stderr, "AVVIK avviket ble aldri ferdig målt\n"); k = 0; auto& s = plot.dev; std::fprintf(stderr, "avvik: ok %d innen %.2f mer %.2f mindre %.2f maks %.3f %.3f linje %d\n", s.ok, 100 * s.in / std::max(1e-9, s.area), 100 * s.more / std::max(1e-9, s.area), 100 * s.less / std::max(1e-9, s.area), s.maxMore, s.maxLess, plot.devStep() ? plot.devStep()->line + 1 : 0); }
     else if (cmd == "zoom") plot.zoomTool((float)std::atof(arg.c_str()));
     else if (cmd == "fit3") plot.fit();
     else if (cmd == "hold") plot.holdMode = std::atoi(arg.c_str());
