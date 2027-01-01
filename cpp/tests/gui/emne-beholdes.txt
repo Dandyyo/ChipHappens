@@ -57,7 +57,6 @@ fixlineis 11
 ro
 emneis nytt
 fixlineis 11
-emnefasit
 emneis husk
 ; et annet verktøy gir nytt emne
 toolwin T0303
@@ -73,16 +72,10 @@ emneis nytt
 quit
 === ny start
 ; avviket mot modellen sier hvilken linje som skar for dypt: den flytter seg med linjene selv om emnet beholdes
-open @EKS@/eksempel-integrex.eia
+open @EKS@/eksempel-aksel.nc
 ro
 guess
 matsim 1
-ro
-stl @UT@/eb.stl
-goto 22
-key end
-key enter
-type G1 X61. Z-3. F0.2
 ro
 emneis husk
 goto 1
@@ -90,14 +83,13 @@ key end
 key enter
 ro
 emneis likt
-model @UT@/eb.stl
+model @STEP@/avrundet-syl.step
 fit
 ro
 scol 2
-devwait 27
+devwait
 undo
 ro
 emneis likt
-devwait 26
-emnefasit
+devwait -1
 quit
