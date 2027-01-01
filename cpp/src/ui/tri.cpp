@@ -1091,8 +1091,9 @@ int dropLoose(Solid& S, double maxShare, bool keep) {
     return q;
   };
   int off = -1;
+  const Ext b = keep ? ext(best) : Ext{};
   if (keep) for (size_t i = 0; i < par.size(); i++) if (par[i] == (int)i && (int)i != best && v[i] > 0.002 * tot && v[i] < maxShare * tot && (off < 0 || v[i] > v[off])) {
-    const Ext a = ext((int)i), b = ext(best);
+    const Ext a = ext((int)i);
     if (a.z0 >= b.z1 && a.z1 - a.z0 > 4 * S.h && 2 * std::max(a.x1 - a.x0, a.y1 - a.y0) >= std::max(b.x1 - b.x0, b.y1 - b.y0)) off = (int)i;
   }
   std::vector<uint8_t> gone(par.size(), 0);
