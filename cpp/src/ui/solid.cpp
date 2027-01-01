@@ -1464,11 +1464,12 @@ SolidGuess guessStock(const Machine& m, const std::vector<ToolDef>* defs) {
   SolidGuess g;
   const auto& P = m.pts;
   double rmax = 0, zmax = -1e30, zmin1 = 1e30, zmax2 = -1e30, rmax2 = 0, rface = 0;
-  double zbore = 0, zfront = -1e30;  // dypeste boring i senter, og lengst frem et annet verktøy enn stikkstålet har skåret
+  double zbore = 0, zfront = -1e30;  // dypeste boring og fresing, og lengst frem et annet verktøy enn stikkstålet har skåret
   std::vector<double> faceZ, partZ;   // planing, og flater som er stukket
   auto parting = [&](const Step& s) { return defs && s.ti >= 0 && s.ti < (int)defs->size() && (*defs)[(size_t)s.ti].kind == ToolDef::GROOVE; };
   for (auto& s : m.steps) {
-    if (s.t == 0 || s.ref || s.mill) continue;
+    if (s.t == 0 || s.ref) continue;
+    if (s.mill) { if (s.sp != 2) for (int k = s.a; k <= s.b; k++) zbore = std::min<double>(zbore, P[k * 3 + 2]); continue; }
     bool axial = true;
     for (int k = s.a; k <= s.b; k++) if (std::fabs(P[k * 3]) > 0.05 || std::fabs(P[k * 3 + 1]) > 0.05) { axial = false; break; }
     for (int k = s.a; k <= s.b; k++) {
@@ -1543,7 +1544,10 @@ SolidGuess guessStock(const Machine& m, const std::vector<ToolDef>* defs) {
     }
     g.l = std::ceil(g.z + g.subL + 1);
   }
-  else g.l = std::ceil(g.z + (main < 1 ? std::max(main, -zbore) : main) + 5);  // bare planing og boring: boret viser hvor langt inn delen går
+  else {  // sier ikke dreiingen noe om lengden, viser boret eller fresen hvor langt inn delen går
+    const double inn = g.z + (main < 1 ? std::max(main, -zbore) : main);
+    g.l = inn > 0 ? std::ceil(inn + 5) : 50;  // ingenting er skåret bak forkanten: lengden er ukjent
+  }
   if (g.l <= 0) g.l = 50;
   return g;
 }

@@ -177,6 +177,10 @@ static void forslag() {
   { const auto e = g(H + "G0 X44. Z1.\nG1 X-1.6 F0.2\nG0 Z2.\nX44.\nZ0.\nG1 X-1.6\nG0 Z2.\n" + D + K); near("planing i to kutt: forkant", e.z, 2, 0.01); }
   { const auto e = g("%\nO1\nG21 G40 G80 G97 G99\nT0303 (GROOVE 3. WIDE)\nG97 S500 M3\nG0 X44. Z-10.\nG1 X-0.5 F0.08\nG0 X44.\n"); ok("bare avstikking: forkanten følger den", e.z > -10.1 && e.z < -8.9, fmt(e.z, 2)); }
   { const auto e = g(H + P + "T0202 (BOR D20)\nG97 S500 M3\nG0 X0 Z5.\nG1 Z-40. F0.1\nG0 Z5.\n"); near("planing og boring: lengde", e.l, 46, 0.01); }
+  { const auto e = g(H + P + "T0202 (BOR D10)\nG97 S1500 M3\nG0 X30. Z5. C0.\nG1 Z-25. F0.1\nG0 Z5.\n"); near("planing og hull utenfor senter: lengde", e.l, 31, 0.01); }
+  // nullpunktet bak på delen: emnet går bak til Z0. Uten planing er forkanten ukjent, og da er 50 mm et bedre forslag enn 5
+  { const auto e = g(H + "G0 X44. Z60.\nG1 X-1.6 F0.2\nG0 X36.\nG1 Z10.\nG0 X44.\nZ65.\n"); near("Z0 bak på delen: lengde", e.l, 66, 0.01); }
+  { const auto e = g(H + "G0 X36. Z65.\nG1 Z10. F0.2\nG0 X44.\nZ65.\n"); near("Z0 bak på delen, ingen planing: lengde", e.l, 50, 0.01); }
 }
 
 // Sjekkpunktene skal ligge der arbeidet er, og et hopp skal gi samme emne som å regne fra starten
