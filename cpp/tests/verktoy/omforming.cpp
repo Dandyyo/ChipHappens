@@ -204,6 +204,38 @@ struct Gen {
     }
     if (geo) all();
   }
+  // Koder som flytter verktøyet på en måte omformingen må følge: polare mål, modal makro, og sykluser der G98/G99, R og antallet endres underveis
+  void state() {
+    mode(false); all();
+    switch (R(4)) {
+      case 0: {
+        if (!mill || geo) return line();
+        add("G16"); add("G1 X" + num(U(5, 30)) + " Y" + num(U(0, 90)) + " F100"); add("G15"); add("G91 G1 X" + num(U(1, 5)) + " Y" + num(U(1, 5))); add("G90"); all(); return;
+      }
+      case 1: {
+        add("G66 P100");
+        if (geo) { all(); all(); } else { line(); const bool i = inc; for (int k = 0; k < 3; k++) line(); mode(i); }
+        add("G67"); mode(false); all(); return;
+      }
+      case 2: {
+        if (!mill) break;
+        const double rr = U(1, 4), q = U(1, 4);
+        add("G0" + to(2, 5)); add(std::string(R(2) ? "G99" : "G98") + " G81" + to(0, U(5, 50)) + to(1, U(-30, 30)) + " Z-9. R" + num(rr) + " F100");
+        if (R(2)) add("X" + num(U(5, 50)) + " R" + num(q));
+        if (R(2)) add(std::string(R(2) ? "G99" : "G98") + " Y" + num(U(5, 50)));
+        if (ctl == "maz" && R(2)) add("X99. Y99. L0");
+        add("G80"); add("G91 G1 Z" + num(U(-4, -1)) + " F100"); add("X1. Y1."); add("G90"); all(); return;
+      }
+      case 3: {  // X, Z og C i G283 og G274–G276 følger G90/G91 på Integrex, og R regnes fra startpunktet
+        if (ctl != "maz" || geo) return line();
+        add("G0 C0."); mode(R(2));
+        if (R(2)) { add(inc ? "G283 C30. Z-10. R-2. K2 F100" : "G283 C60. Z-10. R-2. F100"); add("G80"); }
+        else if (!mill) { add("G275 R0.5"); add(inc ? "G275 X-9. Z-6. P2. Q3. F0.1" : "G275 X9. Z-16. P2. Q3. F0.1"); }
+        line(); mode(false); add("G0 C0."); all(); return;
+      }
+    }
+    line();
+  }
   void other() {
     switch (R(7)) {
       case 0: add("M98 P100"); break;
@@ -221,7 +253,7 @@ struct Gen {
     if (!la) { add(mill ? "G10.9 X0" : "G10.9 X1"); add(mill ? "G97 S1000 M3" : "G97 S500 M203"); }
     add("#1=" + std::to_string(R(2)));
     from = (int)L.size(); all();
-    for (int k = 3 + R(8); k > 0; k--) switch (R(13)) {
+    for (int k = 3 + R(8); k > 0; k--) switch (R(14)) {
       case 0: case 1: line(); break;
       case 2: arc(); break;
       case 3: drill(); break;
@@ -234,6 +266,7 @@ struct Gen {
       case 10: if (R(3)) angle(); else polar(); break;
       case 11: comp(); break;
       case 12: more(); break;
+      case 13: state(); break;
     }
     for (const char* s : {"M30", "N900 G0 X31. Z4.", "G1 Z-3. F100", "M99", "O100", "G0 X3. Z3.", "M99", "%"}) add(s);
   }
@@ -395,6 +428,7 @@ static void cases() {
   {
     Xform x; x.kind = Xform::MIRROR; x.axis = 0;
     want("G2 settes bare inn på en bue", change("G2 X10. Y0. R5. F100\nG33 Z-5. F1.\nG1 X5.", x, "maz", 1), "G2 X10. Y0. R5. F100|G33 Z-5. F1.|G1 X-5.");
+    for (const char* g : {"G1.1", "G6.1", "G6.2"}) want(std::string(g) + " etter en bue", change(std::string("G2 X10. Y0. R5. F100\n") + g + " X5. Z-5.\nX7.", x, "maz", 1), std::string("G2 X10. Y0. R5. F100|") + g + " X-5. Z-5.|X-7.");
     want("modal bue", change("G2 X10. Y0. R5. F100\nX20.R5.", x, "maz", 1), "G2 X10. Y0. R5. F100|G3X-20.R5.");
     x.ctl = "maz";
     auto r = xform({"G90 G17 G0 X0. Y0.", "G41 D1 X10.", "G1 Y20. F100", "G40 X0."}, 2, 4, x);
@@ -476,6 +510,16 @@ static void rules() {
   want("G31.1 stopper der proben treffer", change("G0 X0. Z5.\nG31.1 Z-5. F100\nG1 Z-9.", inc, "maz", 1), "!G0 X0. Z5.|G31.1 Z-5. F100|G1 Z-9.");
   want("B i G43 er ikke et mål", change("G0 Z5. B3.\nG43 H1 B9.\nG1 Z-9. F100", inc, "maz", 1), "!G0 Z5. B3.|G43 H1 B9.|G1 Z-9. F100");
   want("G53.5 bytter koordinatsystem", change("G0 X0. Z5.\nG53.5\nG1 Z-9. F100", inc, "maz", 1), "!G0 X0. Z5.|G53.5|G1 Z-9. F100");
+  // posisjonen omformingen regner med, må være den motoren har
+  Xform ab; ab.kind = Xform::TO_ABS;
+  want("til G90 etter G15", change("G16\nG1 X10. Y90. F100\nG15\nG91 X5. Y1.\nG90", ab, "maz", 1), "!G16|G1 X10. Y90. F100|G15|G91 X5. Y1.|G90");
+  for (const Xform& q : {ab, inc}) want("G66 flytter verktøyet", change("G0 X10. Y0.\nG66 P2\nG91 X5.\nX5.\nG67\nM30\nO2\nG91 G0 Y1.\nG90\nM99", q, "maz", 2).substr(0, 42), "!G0 X10. Y0.|G66 P2|G91 X5.|X5.|G67|M30|O2");
+  const std::string D = "G0 X0. Y0. Z5.\nG98 G81 X5. Z-9. R2. F100\n", E = "G0 X0. Y0. Z5.|G98 G81 X5. Z-9. R2. F100|";
+  want("G99 i en egen blokk", change(D + "G99 X9.\nG80\nG91 G1 Z-1.\nG90", ab, "maz", 4), E + "G99 X9.|G80|G90 G1 Z1.|G90");
+  want("G98 etter G99", change("G0 X0. Y0. Z5.\nG99 G81 X5. Z-9. R2. F100\nG98 X9.\nG80\nG91 G1 Z-1.\nG90", ab, "maz", 4), "G0 X0. Y0. Z5.|G99 G81 X5. Z-9. R2. F100|G98 X9.|G80|G90 G1 Z4.|G90");
+  want("L0 flytter ikke", change(D + "X50. Y50. L0\nG80\nG91 G1 X1. Y1.\nG90", ab, "maz", 4), E + "X50. Y50. L0|G80|G90 G1 X6. Y1.|G90");
+  want("R i en borsyklus etter G94 er ikke en konus", change("G0 X60. Z5.\nG94 X50. Z-5. F0.1\nG83 X0. Z-20. R-2. Q2000", mx, "fl"), "G0 X65. Z5.|G94 X55. Z-5. F0.1|G83 X5. Z-20. R-2. Q2000");
+  { Xform r18 = rot; r18.plane = 18; want("G68 i et annet plan enn rotasjonen", change("G0 X10. Y0. Z0.\nG68 R30.\nG1 X20. Y0. Z0. F100\nG69", r18), "-G0 X0. Y0. Z-10.|G68 R30.|G1 X0. Y0. Z-20. F100|G69"); }
   Xform sw, rem;
   sw.kind = Xform::SWAP; sw.from = 'X'; sw.to = 'Y'; rem.kind = Xform::REMOVE; rem.from = 'P';
   want("X til Y", change("G4 X2.\nG0 X10.\nG10.9 X1\nG65 P5 X1.", sw), "-G4 X2.|G0 Y10.|G10.9 X1|G65 P5 X1.");

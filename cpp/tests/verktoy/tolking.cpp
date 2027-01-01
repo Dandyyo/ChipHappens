@@ -100,6 +100,11 @@ int main() {
   Machine mw({&w}, 1, o); mw.run(); mw.finish();
   ok("alarm etter 600 meldinger", mw.alarm && std::any_of(mw.probs.begin(), mw.probs.end(), [](auto& p) { return p.sev == "feil" && p.line == 7; }), std::to_string(mw.probs.size()) + " meldinger");
 
+  // også feil som først er kjent når neste blokk er lest, som et hjørne det ikke er plass til
+  w.ver = 1003; w.lines = splitLines("%\nO1\n#1=0\nWHILE[#1 LT 600]DO1\n#1=#1+1\n#3006=#1\nEND1\nG95 G97 S500 M203\nG0 X50. Z0.\nG1 X40. F0.1 ,R20.\nZ-1.\nM30\n%");
+  Machine mh({&w}, 1, o); mh.run(); mh.finish();
+  ok("for stort hjørne etter 600 meldinger", std::any_of(mh.probs.begin(), mh.probs.end(), [](auto& p) { return p.sev == "feil" && p.line == 9; }), std::to_string(mh.probs.size()) + " meldinger");
+
   std::printf("tolking: %d av %d ok\n", n - bad, n);
   return bad ? 1 : 0;
 }

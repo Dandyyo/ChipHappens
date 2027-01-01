@@ -470,7 +470,7 @@ void Machine::cornerEnd() {  // hjørnet ble ikke fulgt av en rett linje
 }
 void Machine::warnAt(int ln, int doc, const std::string& msg, const std::string& sev) {
   std::string k = std::to_string(doc) + ":" + std::to_string(ln) + ":" + msg;
-  if (!seen.insert(k).second || probs.size() >= 500) return;
+  if (!seen.insert(k).second || probs.size() >= (sev == "feil" && !opt.legacyTime ? 1000u : 500u)) return;  // som i warn()
   probs.push_back({doc, ln, sev, msg});
 }
 /* ---------- Kontroller ---------- */
@@ -867,6 +867,7 @@ void Machine::words(const Block& blk, const Stmts& st) {
   for (auto& w : ws) {
     double val = blk.wordVal(w, *this);
     if (isNil(val)) continue;
+    if (!opt.legacyTime && std::isinf(val)) fail(std::string(1, w.L) + tr(": tallet er for stort"));  // EXP[999]
     if (w.L == 'G' && !w.comma) { G.push_back(g10(val)); continue; }
     if (w.L == 'M' && !w.comma) { M.push_back((int)jsRound(val)); ev.push_back({'M', val}); continue; }
     if (w.L == 'T' && !w.comma) Ts.push_back(val);
@@ -1218,7 +1219,7 @@ bool Machine::gcodes(const std::vector<int>& G, double* W, bool* has, bool* dec)
       if (!old && H('B') && N0(abc[1])) { abc[1] = 0; if (m.len != 434 && m.len != 435) event(TK_BINDEX, opt.tm.bIndex); }
       fed = abc;
     }
-    else if (one == 920 && maz) { if (H('C')) { abc[2] = cProg[0] = Wv('C'); cl = ang(); fed = abc; } }
+    else if (one == 920 && maz) { if (H('C')) { lastRot[2] += Wv('C') - abc[2]; abc[2] = cProg[0] = Wv('C'); cl = ang(); fed = abc; } }
     else if (one != AV && one != 100 && (old || (one != 40 && one != 510 && one != 511 && one != 520)) && !g12 && !cycA) {
       double b0 = abc[1];
       cmv = rotW();
@@ -1709,8 +1710,9 @@ void Machine::turn(int g, double* W, bool* has, bool* dec) {
     skipTo(k);
     return;
   }
-  double X = H('X') ? Wv('X') / xs() : H('U') ? s[0] + Wv('U') / xs() : NIL;
-  double Z = H('Z') ? Wv('Z') : H('W') ? s[2] + Wv('W') : NIL;
+  const bool inc = mod.abs == 91 && !lathe && !opt.legacyTime;  // Integrex: X og Z i G274–G276 følger G90/G91 (13-6-5)
+  double X = H('X') ? (inc ? s[0] : 0) + Wv('X') / xs() : H('U') ? s[0] + Wv('U') / xs() : NIL;
+  double Z = H('Z') ? (inc ? s[2] : 0) + Wv('Z') : H('W') ? s[2] + Wv('W') : NIL;
   if (g == 74 || g == 75) {
     if (isNil(X) && isNil(Z)) { c.ret = H('R') && Wv('R') ? Wv('R') : 0.5; return; }
     int a = g == 74 ? 2 : 0, b = g == 74 ? 0 : 2;
@@ -1748,6 +1750,7 @@ void Machine::turn(int g, double* W, bool* has, bool* dec) {
     double h = std::fabs(H('K') ? Wv('K') : !isNil(um('P')) ? um('P') : 0);
     double d1 = std::fabs(H('D') ? um('D') : (N0(um('Q')) ? um('Q') : h / 5));
     double tp = H('R') && Wv('R') ? Wv('R') : 0, outd = X <= s[0] ? 1 : -1;
+    if (!opt.legacyTime && (isNil(X) || isNil(Z))) fail(tr("G76 trenger både X og Z"));
     if (!h || !d1) fail(tr("G76 trenger gjengedybde (P) og første kutt (Q)"));
     std::vector<double> ds;
     {

@@ -27,16 +27,19 @@ struct Track {  // modal tilstand og programmert posisjon, uten å kjøre progra
   bool abs = true, dia = true, inch = false, polar = false, g12 = false;
   bool cyl = false;                // G7.1: C er en lengde langs omkretsen
   bool tcp = false;                // G43.4 og G43.5: B, C og I/J/K er verktøyretningen
+  bool modal = false;              // G66: makroen kjøres etter hver bevegelse, og flytter verktøyet videre
   int plane0 = 18;                 // planet foran G12.1, som alltid går i G17 med C som den andre aksen
   int plane = 18, mot = 0, cyc = 0, comp = 40;  // mot 290, 292 og 294: enkel dreiesyklus
   bool retR = false;               // G99: tilbake til R-planet
   std::array<double, 6> p;         // X Y Z A B C som skrevet, NaN = ukjent
   std::array<double, 3> rest;      // det som er rundet bort i X Y Z i G91 så langt
+  int dax = -1;                    // borsyklusen er i gang langs denne aksen
+  double init = NIL, rp = NIL;     // startpunktet (G98) og R-planet (G99) til borsyklusen, som skrevet
   Track() { lost(); }
-  void lost() { p.fill(NIL); rest.fill(0); }
+  void lost() { p.fill(NIL); rest.fill(0); init = rp = NIL; }
   std::array<int, 3> ax(int pl) const { return pl == 17 ? std::array<int, 3>{0, 1, 2} : pl == 18 ? std::array<int, 3>{2, 0, 1} : std::array<int, 3>{1, 2, 0}; }
   double xs(int i) const { return i == 0 && dia ? 2 : 1; }
-  bool single() const { return mot >= 290; }
+  bool single() const { return mot >= 290 && !cyc; }  // en borsyklus går foran
   // På dreiebenk og i G283–G289 sier koden hvilken akse som borer, ellers planet (se Machine::drill). R er da avstanden fra startpunktet
   bool rInc() const { return la || cyc >= 2830; }
   int drillAxis() const { return rInc() ? (cyc % 2000 / 10 >= 87 ? 0 : 2) : ax(plane)[2]; }
@@ -218,6 +221,9 @@ void Job::block(const Block& b, bool edit) {
   for (int g : b.G) switch (g) {
     case 2900: case 2920: case 2940: t.mot = g / 10; t.cyc = 0; preArc = preCyc = false; break;
     case 0: case 10: case 20: case 30: t.mot = g / 10; t.cyc = 0; preArc = false; break;
+    case 11: case 21: case 22: case 31: case 32: case 61: case 62:  // G1.1, spiral, evolvent og spline avløser G2 og G3, som i motoren
+      if (md.matrix) { t.mot = 1; t.cyc = 0; preArc = false; }
+      own = own || (!t.la && ownG(g)); break;
     case 320: case 330: case 340: t.mot = 33; t.cyc = 0; preArc = false; break;
     case 170: case 180: case 190: t.plane = g / 10; break;
     case 200: t.inch = true; break;
@@ -235,7 +241,8 @@ void Job::block(const Block& b, bool edit) {
       auto w = find(b, 'X');
       const double k = t.xs(0);
       if (w && w->hasStatic()) t.dia = w->v == 1; else if (w) t.p[0] = NIL;
-      t.p[0] *= t.xs(0) / k; dwell = true; break;
+      t.p[0] *= t.xs(0) / k; if (t.dax == 0) t.init = t.rp = NIL;
+      dwell = true; break;
     }
     case 1221: t.dia = false; t.lost(); break;
     case 1231: t.dia = true; t.lost(); break;
@@ -250,7 +257,9 @@ void Job::block(const Block& b, bool edit) {
     case 160: t.polar = true; t.lost(); break;
     case 280: case 300: case 530: ref = true; break;
     case 310: case 311: case 312: case 313: case 370: probe = true; break;  // G37 måler verktøylengden
-    case 650: case 660: case 661: case 1360: case 1370: macro = true; break;
+    case 660: case 661: t.modal = true; macro = true; break;
+    case 670: t.modal = false; break;
+    case 650: case 1360: case 1370: macro = true; break;
     case 220: dwell = true; break;  // G22: grensene for et forbudt område, i maskinkoordinater
     case 1100: if (md.g109) dwell = true; break;  // G110: tallet etter aksen er kanalen
     case 1090: if (md.g109) {  // hver revolver har sin egen posisjon og sine egne modale koder
@@ -321,7 +330,7 @@ void Job::block(const Block& b, bool edit) {
   // aksene en annen vei, og da må også flytting og rotasjon føres inn i linjen
   const bool turn = (b.hasG(680) || b.hasG(681) || b.hasG(925)) && has(b, "R"), tilt = b.hasG(682) || b.hasG(683) || (turn && has(b, "IJK"));
   const bool even = x.kind == Xform::SCALE && x.k[0] == x.k[1] && x.k[1] == x.k[2];
-  const bool twist = x.kind < Xform::SWAP && !even && (tilt || (turn && x.kind != Xform::MOVE && x.kind != Xform::ROTATE));
+  const bool twist = x.kind < Xform::SWAP && !even && (tilt || (turn && x.kind != Xform::MOVE && (x.kind != Xform::ROTATE || (x.plane && x.plane != t.plane))));
   if (edit && x.kind == Xform::SCALE && t.cyl && (b.hasG(71) || b.hasG(1070))) why = tr("radien i G7.1 er ikke skalert");
   else if (dwell && edit && (twist || (shift && (x.kind < Xform::SWAP || swaps())) || (swaps() && b.hasG(100)))) why = tr("nullpunkt eller koordinatsystem er ikke endret");
   if (dwell) return;
@@ -340,6 +349,7 @@ void Job::block(const Block& b, bool edit) {
   }
   const bool mirror = md.matrix && (b.hasM(90) || b.hasM(91) || b.hasM(92) || b.hasM(93));  // speiling om nullpunktet på Integrex
   if (mirror) t.lost();
+  if (!t.cyc) t.dax = -1;
   // ny posisjon
   std::array<double, 6> p0 = t.p, p1 = t.p;
   for (int i = 0; i < 6; i++) {
@@ -390,6 +400,7 @@ void Job::block(const Block& b, bool edit) {
     else if (t.tcp && (x.kind == Xform::MIRROR || x.kind == Xform::ROTATE || (x.kind == Xform::SCALE && (x.k[0] != x.k[1] || x.k[1] != x.k[2]))) && (set("BC") || (!round && set("IJK")))) why = tr("verktøyretningen i G43.4 og G43.5 (B, C og I/J/K) kan ikke regnes om");
     else if (!round && !t.cyc && t.mot < 2 && set(dir.c_str())) why = tr("I, J og K er en retning her (G41, G38 eller fas) og kan ikke regnes om");
     else if (swaps() && inCont) why = tr("dreiesyklus: målene regnes ikke om");
+    else if (swaps() && t.modal) why = tr("M98, M99 og makrokall: koden de går til, ville fått feil G90/G91");
     else if (swaps() && has(b, "UVW")) why = tr("U, V og W regnes ikke om");
     else if (swaps() && preCyc && t.single()) why = tr("syklusen går utenfor utvalget");
     else geometry(b, round ? t.mot : 0, t.abs, p0, p1);
@@ -397,14 +408,20 @@ void Job::block(const Block& b, bool edit) {
   if (t.abs || t.la) for (int i = 0; i < 3; i++) if (find(b, AXES[i])) t.rest[(size_t)i] = 0;
   if (t.cyc) {  // verktøyet står over hullet igjen: i startpunktet (G98) eller i R-planet (G99)
     const int d = t.drillAxis();
-    const Word* times = find(b, 'L') ? find(b, 'L') : find(b, 'K');  // hull på rad: veien gjentas
+    const Word *kw = find(b, 'K'), *times = kw && (!md.mazatrol || t.rInc()) ? kw : find(b, 'L');  // hull på rad: veien gjentas
     if (times && !(times->hasStatic() && times->v == 1)) for (size_t i = 0; i < 6; i++) if (p1[i] != p0[i] && (!t.abs || !find(b, AXES[i]))) p1[i] = NIL;
     p1[(size_t)d] = p0[(size_t)d];
     const bool home = t.cyc == 770 || t.cyc == 870;  // G77 og G87 går til startpunktet også i G99
-    if (t.retR && (t.rInc() || !home)) if (auto r = find(b, 'R')) p1[(size_t)d] = t.abs && !t.rInc() ? val(*r) * t.xs(d) : NIL;
-  } else if (t.single()) for (size_t i = 0; i < 3; i++) p1[i] = p0[i];  // og i startpunktet etter G90, G92 og G94
+    if (t.dax != d) { t.init = t.rp = t.dax < 0 ? p0[(size_t)d] : NIL; t.dax = d; }
+    if (auto r = find(b, 'R')) t.rp = t.abs && !t.rInc() ? val(*r) * t.xs(d) : NIL;
+    if (has(b, t.la ? "XYZUVWRCABH" : "XYZUVWRCAB")) p1[(size_t)d] = t.retR && (t.rInc() || !home) ? t.rp : t.init;
+    if (times && times->hasStatic() && times->v <= 0) p1 = p0;  // ingen hull: bare verdiene huskes
+  } else if (t.single() && !probe) for (size_t i = 0; i < 3; i++) p1[i] = p0[i];  // og i startpunktet etter G90, G92 og G94
   // G31 stopper der proben treffer, og en linje med / kan bli hoppet over
   if (probe || b.skip) for (size_t i = 0; i < 6; i++) if (p1[i] != p0[i]) p1[i] = NIL;
+  // Etter G16 er tallene radius og vinkel, og etter G66 har makroen flyttet verktøyet
+  if (t.polar) for (int k : {0, 1}) p1[(size_t)t.ax(t.plane)[(size_t)k]] = NIL;
+  if (t.modal && moved) p1.fill(NIL);
   t.p = p1;
 }
 
