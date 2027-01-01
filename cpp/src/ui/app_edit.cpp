@@ -88,7 +88,7 @@ void App::posMarksUpdate() {
   if (!sim || !sim->m) { posMarks.clear(); posKey.clear(); return; }
   auto& m = *sim->m;
   auto& P = allProbs();
-  std::string key = std::to_string(sim->gen) + ":" + std::to_string(P.size()) + ":" + std::to_string(matHits.size()) + ":" + std::to_string(bodyHits.size()) + ":" + std::to_string(toolProbs.size()) + ":" + std::to_string((uintptr_t)solidRun.get());
+  std::string key = std::to_string(sim->gen) + ":" + std::to_string(P.size()) + ":" + std::to_string(matHits.size()) + ":" + std::to_string(bodyHits.size()) + ":" + std::to_string(toolProbs.size()) + ":" + std::to_string(solidRun ? solidRun->gen : 0);
   if (key == posKey) return;
   posKey = key;
   posMarks.clear();

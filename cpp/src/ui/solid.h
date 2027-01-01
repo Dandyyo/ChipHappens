@@ -51,6 +51,7 @@ struct TurnShape {
 std::vector<std::array<double, 2>> insertPoly(const ToolDef& d, double beta, double e0, double ang, double& cz, double& cr, double* tz = nullptr, double* tr = nullptr);
 
 struct SolidRun {
+  long long gen = [] { static std::atomic<long long> n{0}; return ++n; }();  // til nøkler for mellomlagring: en ny beregning kan få samme adresse
   Solid start;
   SubXf xf;
   std::vector<ToolDef> defs;            // per verktøyindeks
