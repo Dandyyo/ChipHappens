@@ -490,7 +490,7 @@ void App::editorMenu() {
     if (sim) { auto& m = *sim->m; for (int k = 0; k < (int)m.tl.size(); k++) if (m.tl[k] == e.cur.line && m.td[k] == d->id) { stop(); setT(k + 1, true); break; } }
     dbgOn = true; dbgFocus = true;
   }
-  if (ImGui::MenuItem(d->bps.count(e.cur.line) ? tr("Fjern stoppunkt") : tr("Sett stoppunkt"))) { if (d->bps.count(e.cur.line)) d->bps.erase(e.cur.line); else d->bps.insert(e.cur.line); }
+  if (ImGui::MenuItem(d->text.stops.count(e.cur.line) ? tr("Fjern stoppunkt") : tr("Sett stoppunkt"))) { if (d->text.stops.count(e.cur.line)) d->text.stops.erase(e.cur.line); else d->text.stops.insert(e.cur.line); }
   ImGui::Separator();
   if (ImGui::MenuItem(d->text.marks.count(e.cur.line) ? tr("Fjern bokmerke") : tr("Sett bokmerke"), "Ctrl+B")) toggleMark();
   if (ImGui::MenuItem(tr("Flytt, speil og roter …"))) openDlg("xform");
@@ -539,7 +539,7 @@ bool App::stopHit(int t, std::string& why) {
   auto& m = *sim->m;
   if (t <= 0 || t > (int)m.tl.size()) return false;
   int line = m.tl[t - 1], doc = m.td[t - 1];
-  for (auto& d : docs) if (d->id == doc && d->bps.count(line)) { why = tr("Stoppunkt på linje ") + std::to_string(line + 1); return true; }
+  for (auto& d : docs) if (d->id == doc && d->text.stops.count(line)) { why = tr("Stoppunkt på linje ") + std::to_string(line + 1); return true; }
   int s0 = m.stepEnd(t - 1), s1 = m.stepEnd(t);
   if (O.stopM0) for (auto& ix : m.all) if (ix->docId == doc && line < (int)ix->bl.size()) { auto& b = *ix->bl[line]; if (b.hasM(0) || b.hasM(1)) { why = std::string(b.hasM(0) ? "M0" : "M1") + tr(" på linje ") + std::to_string(line + 1); return true; } }
   Document* cd = nullptr;

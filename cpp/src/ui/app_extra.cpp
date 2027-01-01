@@ -992,7 +992,7 @@ void App::dbgStep(int kind) {
       std::vector<bool> pok(W.size());
       for (size_t i = 0; i < W.size(); i++) pok[i] = evalAt(W[i], m, t, prev[i]);
       std::map<int, const std::set<int>*> bps;
-      for (auto& d : docs) if (!d->bps.empty()) bps[d->id] = &d->bps;
+      for (auto& d : docs) if (!d->text.stops.empty()) bps[d->id] = &d->text.stops;
       for (int j = t; j < N; j++) {
         auto b = bps.find(m.td[j]);
         if (b != bps.end() && b->second->count(m.tl[j]) && j > t - 1) { go(j, tr("Stoppunkt på linje ") + std::to_string(m.tl[j] + 1)); return; }

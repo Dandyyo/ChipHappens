@@ -30,7 +30,6 @@ struct Document {
   bool autoCtl = true;
   std::optional<Stock> stock;
   std::optional<ModelRef> model;  // CAD-modell å sammenligne med
-  std::set<int> bps;
   int prog = -1;
   int64_t mtime = -1;
   std::string vk() const { return nc::isMT(ctl) ? "m" : "d"; }

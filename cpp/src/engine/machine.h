@@ -1,5 +1,6 @@
 // Simulering: Macro B-tolk og baneberegning
 #pragma once
+#include <algorithm>
 #include <array>
 #include <map>
 #include <memory>
@@ -65,6 +66,7 @@ struct Step {
   int ti = -1;        // verktøyindeks
   // tidsmodell
   double rate = 0;    // programmert fart mm/min (0 for ilgang)
+  double rpm = 0;     // virkelig turtall ved mating: S, eller regnet av diameteren ved G96 (0 for ilgang)
   V3 dm{0, 0, 0};     // maskinforflytning X Y Z (X i radius)
   double dB = 0, dC = 0;  // rotasjon i grader
   bool tcp = false;
@@ -95,8 +97,8 @@ struct Machine : Ctx {
   std::optional<BB> bounds(int fltMode = 0, double fltV = 0) const;  // 0 alle, 1 verktøy k, 2 spindel
   void finish();     // tidsberegning etter kjøring
   void inferAxes();  // retningen til roterende verktøy på maskiner uten B-akse
-  // antall bevegelser etter at blokk t-1 er utført (t = antall utførte blokker)
-  int stepEnd(int t) const { return t <= 0 ? 0 : t < (int)ts.size() ? ts[t] : (int)steps.size(); }
+  // antall bevegelser når t blokker er utført. ts[k] settes etter blokk k, så den siste utførte er ts[t - 1]
+  int stepEnd(int t) const { return t <= 0 || ts.empty() ? 0 : ts[std::min((size_t)t, ts.size()) - 1]; }
 
   Opt opt;
   std::vector<IndexP> all;

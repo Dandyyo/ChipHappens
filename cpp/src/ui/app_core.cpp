@@ -66,7 +66,7 @@ void App::saveSession() {
   json j;
   json ds = json::array();
   for (auto& d : docs) {
-    json x = {{"name", d->name}, {"path", d->path}, {"enc", d->enc}, {"eol", d->eol}, {"dirty", d->text.dirty()}, {"ctl", d->autoCtl ? json(nullptr) : json(d->ctl)}, {"bps", d->bps}, {"marks", d->text.marks}};
+    json x = {{"name", d->name}, {"path", d->path}, {"enc", d->enc}, {"eol", d->eol}, {"dirty", d->text.dirty()}, {"ctl", d->autoCtl ? json(nullptr) : json(d->ctl)}, {"bps", d->text.stops}, {"marks", d->text.marks}};
     // uendrede filer på disk lastes på nytt; bare endrede og nye lagres med tekst
     if (d->path.empty() || d->text.dirty()) x["text"] = d->text.text("\n");
     if (d->text.dirty()) x["mtime"] = d->mtime;
@@ -102,7 +102,7 @@ void App::loadSession() {
       if (x.value("dirty", false)) d->text.setDirty();
       // tiden fra da filen ble lest: er den endret på disken siden, skal lagring spørre
       if (!fromDisk && !path.empty() && x.contains("mtime") && x["mtime"].is_number_integer()) d->mtime = x["mtime"].get<int64_t>();
-      if (x.contains("bps") && x["bps"].is_array()) for (auto& b : x["bps"]) if (b.is_number_integer()) d->bps.insert(b.get<int>());
+      if (x.contains("bps") && x["bps"].is_array()) for (auto& b : x["bps"]) if (b.is_number_integer()) d->text.stops.insert(b.get<int>());
       if (x.contains("marks") && x["marks"].is_array()) for (auto& b : x["marks"]) if (b.is_number_integer() && b.get<int>() >= 0 && b.get<int>() < (int)d->text.lines.size()) d->text.marks.insert(b.get<int>());
       if (x.contains("stock") && x["stock"].is_object()) d->stock = stockFrom(x["stock"]);
       if (x.contains("model") && x["model"].is_object()) { ModelRef r = modelFrom(x["model"]); if (!r.path.empty()) d->model = r; }

@@ -20,7 +20,7 @@ class TextDoc {
   struct Fold { int a, b; std::string label; };
   std::vector<Fold> folds;
   std::set<int> folded;       // overskriftslinjer som er brettet sammen
-  std::set<int> marks;        // bokmerker, følger linjene når teksten endres
+  std::set<int> marks, stops;  // bokmerker og stoppunkter. Følger linjene når teksten endres
   long long foldVer = 0;
   void setFolds(std::vector<Fold> f);
   bool toggleFold(int line);  // false hvis linjen ikke er en overskrift

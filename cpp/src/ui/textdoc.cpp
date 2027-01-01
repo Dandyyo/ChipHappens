@@ -57,11 +57,12 @@ Pos TextDoc::rawReplace(Pos a, Pos b, const std::string& t, std::string* removed
   ver++;
   // flytt brettede områder etter endringen
   int removedN = b.line - a.line, delta = (int)ins.size() - 1 - removedN;
-  if (delta != 0 && !marks.empty()) {  // bokmerkene følger linjene
+  if (delta != 0) for (auto* m : {&marks, &stops}) {  // bokmerker og stoppunkter følger linjene
+    if (m->empty()) continue;
     std::set<int> nm;
     const int e = a.line + (int)ins.size() - 1;
-    for (int l : marks) nm.insert(l <= a.line ? l : l > b.line ? l + delta : std::min(l, e));
-    marks.swap(nm);
+    for (int l : *m) nm.insert(l <= a.line ? l : l > b.line ? l + delta : std::min(l, e));
+    m->swap(nm);
   }
   if (delta != 0 && (!folds.empty() || !folded.empty())) {
     auto mv = [&](int l, bool& keep) { keep = true; if (l <= a.line) return l; if (l <= b.line) { keep = false; return l; } return l + delta; };

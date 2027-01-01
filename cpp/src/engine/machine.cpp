@@ -251,9 +251,9 @@ void Machine::emit(int t, const std::vector<Pt>& list, bool ref, int ln) {
   if (ref) { sync(); refw = p; }
   else { auto& l = list.back(); p = {l.x, l.y, l.z}; }
   const Mod& m = mod;
-  double inch = m.unit == 20 ? 25.4 : 1, rate = opt.rapid / inch;
+  double inch = m.unit == 20 ? 25.4 : 1, rate = opt.rapid / inch, rpm = 0;
   if (t > 0) {
-    double rpm = m.S;
+    rpm = m.S;
     if (m.css == 96) {
       double d = std::max(0.5, std::fabs(mp[0]) * 2 * inch);
       rpm = m.S * 1000 * (inch > 1 ? 0.3048 : 1) / (PI * d);
@@ -286,7 +286,7 @@ void Machine::emit(int t, const std::vector<Pt>& list, bool ref, int ln) {
   }
   if (!mt) { double o = std::floor(sA / 360) * 360; s.a0 = (float)(sA - o); s.a1 = (float)(eA - o); }  // brukes av inferAxes
   s.hd = head; s.sp = sp; s.k = (int)tools.size(); s.tin = tin; s.lim = bad;
-  s.rate = t > 0 ? rate : 0;
+  s.rate = t > 0 ? rate : 0; s.rpm = rpm;
   s.dm = {mp[0] - mstart[0], mp[1] - mstart[1], mp[2] - mstart[2]};
   auto rd = [](double a, double b) { return std::fabs(N0(a) - N0(b)); };
   s.dB = rd(abc[1], lastRot[1]);

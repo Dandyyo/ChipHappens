@@ -217,7 +217,7 @@ void App::editors(float w, float h) {
     P.ed.deco = [&, D, execL, hasCmp, cd0, cd1, i](int l, LineDeco& o) {
       auto it = mk.find(l);
       if (it != mk.end()) { o.mark = it->second.first; o.markN = it->second.second; }
-      o.bp = D->bps.count(l) > 0;
+      o.bp = D->text.stops.count(l) > 0;
       o.bm = D->text.marks.count(l) > 0;
       if (l == execL) o.bg = TH.exe;
       if (hasCmp && l < (int)dk[i].size() && dk[i][l]) o.bg = dk[i][l] == 1 ? TH.dch : dk[i][l] == 2 ? TH.ddel : TH.dadd;
@@ -225,7 +225,7 @@ void App::editors(float w, float h) {
     };
     P.ed.font = fMono; P.ed.fontSize = O.fs; P.ed.id = i;
     P.ed.onFocus = [this, i] { if (act != i) { act = i; refresh(); } };
-    P.ed.onGutter = [this, D](int l) { if (D->bps.count(l)) D->bps.erase(l); else D->bps.insert(l); };
+    P.ed.onGutter = [this, D](int l) { if (D->text.stops.count(l)) D->text.stops.erase(l); else D->text.stops.insert(l); };
     P.ed.onChange = [this, D] { changed(D); };
     P.ed.onCursor = [this, i] { if (i == act) cursorMoved(); };
     P.ed.onCtrlClick = [this](Pos p, bool click) { return goDef(p, click); };
@@ -245,7 +245,7 @@ void App::editors(float w, float h) {
     if (mapW > 0) {
       P.ed.mapMarks.clear();
       for (auto& [l, x] : mk) P.ed.mapMarks.push_back({l, x.first == 2 ? TH.err : TH.warn});
-      for (int l : D->bps) P.ed.mapMarks.push_back({l, TH.bp});
+      for (int l : D->text.stops) P.ed.mapMarks.push_back({l, TH.bp});
       for (int l : D->text.marks) P.ed.mapMarks.push_back({l, TH.acc});
       if (execL >= 0) P.ed.mapMarks.push_back({execL, TH.feed});
       ImGui::SameLine(0, 0);
