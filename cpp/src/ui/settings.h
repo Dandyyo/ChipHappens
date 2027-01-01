@@ -86,6 +86,7 @@ void readSettings(const json& j, Settings& o);  // felt som mangler eller har fe
 json writeSettings(const Settings& o);
 json timeJson(const nc::TimeCfg& c);
 json defaultSnippets();
+void restoreSnippets(json& s);  // legger til standardsnuttene som mangler eller er endret, og lar resten stå
 json stockJson(const Stock& s);
 json chuckJson(const Chuck& c);
 Stock stockFrom(const json& j);

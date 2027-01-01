@@ -1,0 +1,57 @@
+; Historikken leses i bakgrunnen, snuttene og makro-feilsøkeren
+open @EKS@/eksempel-aksel.nc
+ro
+saveas @UT@/æøå hist.nc
+goto 5
+type (A)
+saveas @UT@/æøå hist.nc
+type (B)
+saveas @UT@/æøå hist.nc
+dlg hist
+ro
+wait 3
+winshot @UT@/hist.png
+; lukkes mens versjonene leses
+close
+dlg hist
+close
+ro
+undo
+dirtyis 1
+dlg hist
+ro
+wait 3
+winshot @UT@/hist2.png
+close
+; feiler lesingen, står grunnen i vinduet, og det blir ikke hengende
+bgfail historikk
+dlg hist
+ro
+wait 3
+winshot @UT@/hist3.png
+close
+bgfail
+dlg snip
+wait 5
+winshot @UT@/snutter.png
+quit
+=== ny start
+open @EKS@/eksempel-aksel.nc
+ro
+dbg
+; #5002 (Z på Fanuc dreiebenk) står ikke i historikken til simuleringen: stopper der Z blir negativ
+cond #5002 LT 0
+dbgstep 6
+dbgstep 5
+dbgis 34
+dbgstep 3
+dbgis 33
+; og stopper når en overvåket stilling endrer seg
+watch #5001
+watch #4001
+dbgstep 6
+dbgstep 5
+dbgis 9
+wait 5
+winshot @UT@/feilsoker.png
+quit

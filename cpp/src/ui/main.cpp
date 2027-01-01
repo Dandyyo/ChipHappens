@@ -209,7 +209,7 @@ void App::frameUI() {
 }
 
 bool App::idle() {
-  return !pending && !worker.joinable() && changedAt < 0 && !solidPending && !loadJob && !fitJob && !grvJob && !surfJob && !plot.waiting() && !(loadFit && matActive() && cur() && loadFit == cur()->id) && !(O.matSim && O.plot && plot.busy());
+  return !pending && !worker.joinable() && changedAt < 0 && !solidPending && !loadJob && !fitJob && !grvJob && !surfJob && !(histWait && dlg == "hist") && !plot.waiting() && !(loadFit && matActive() && cur() && loadFit == cur()->id) && !(O.matSim && O.plot && plot.busy());
 }
 
 /* ---------- Testmodus: skriptede steg med skjermbilder ---------- */
@@ -326,6 +326,7 @@ void App::runTest() {
     else if (cmd == "sheet") { sheetPath = arg; sheetPng = cfgDir + "/oppsett-plott.png"; plot.savePng(sheetPng); sheetStage = 1; }
     else if (cmd == "dbg") { dbgOn = true; }
     else if (cmd == "dbgstep") { dbgStep(std::atoi(arg.c_str())); std::fprintf(stderr, "dbg: tpos %d linje %d: %s\n", tpos, tpos > 0 && sim ? sim->m->tl[tpos - 1] + 1 : 0, dbgMsg.c_str()); }
+    else if (cmd == "dbgis") { const int l = tpos > 0 && sim ? sim->m->tl[(size_t)tpos - 1] + 1 : 0; std::fprintf(stderr, "%s feilsøkeren står på linje %d: %s\n", l == std::atoi(arg.c_str()) ? "OK" : "AVVIK", l, dbgMsg.c_str()); }
     else if (cmd == "watch") { O.watches.push_back(arg); }
     else if (cmd == "cond") { O.dbgCond = arg; O.dbgCondOn = !arg.empty(); }
     else if (cmd == "calc") { calcQ = arg; }
@@ -337,7 +338,7 @@ void App::runTest() {
       std::fprintf(stderr, "solid emne: %s, %zu treff, %.0f ms, %d steg utelatt\n", matActive() ? "på" : "av", matHits.size(), matMs, solidRun ? solidRun->skipped : 0);
     }
     // bgfail NAVN: arbeid med det navnet feiler til bgfail kalles uten navn. bgcheck TEKST: statusen, meldingen eller modellfeilen skal ha teksten
-    else if (cmd == "bgfail") { bg::failIn = nullptr; for (const char* n : {"emne", "nett", "visning", "modell", "tilpasning", "stikkstål", "mappe", "tråd"}) if (arg == n) bg::failIn = n; if (!arg.empty() && !bg::failIn.load()) std::fprintf(stderr, "AVVIK ukjent bakgrunnsarbeid %s\n", arg.c_str()); }
+    else if (cmd == "bgfail") { bg::failIn = nullptr; for (const char* n : {"emne", "nett", "visning", "modell", "tilpasning", "stikkstål", "mappe", "historikk", "tråd"}) if (arg == n) bg::failIn = n; if (!arg.empty() && !bg::failIn.load()) std::fprintf(stderr, "AVVIK ukjent bakgrunnsarbeid %s\n", arg.c_str()); }
     else if (cmd == "bgcheck") { const std::string t = solidStatus() + " | " + msgText + " | " + modelErr; std::fprintf(stderr, "%s bakgrunn: %s\n", (arg.empty() ? solidErr.empty() && !plot.meshErr && modelErr.empty() : t.find(arg) != std::string::npos) ? "OK" : "AVVIK", t.c_str()); }
     else if (cmd == "section") { O.section = arg != "0"; plot.section = O.section; for (auto& v : plot.vs) v.dirty = true; }
     else if (cmd == "toolwin") { toolWin = true; toolSel.clear(); for (size_t i = 0; i < tnames.size(); i++) if (!arg.empty() && (tnames[i] + " " + ttexts[i]).find(arg) != std::string::npos) toolSel = toolKey(tnames[i], ttexts[i]); }

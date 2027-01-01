@@ -21,6 +21,14 @@ json defaultSnippets() {
   return r;
 }
 
+void restoreSnippets(json& s) {
+  for (auto& d : defaultSnippets()) {
+    bool has = false;
+    for (auto& x : s) has |= d["ctl"] == x["ctl"] && d["name"] == tr(x["name"].get<std::string>()) && d["text"] == i18n::comments(x["text"].get<std::string>());
+    if (!has) s.push_back(d);
+  }
+}
+
 void setLanguage(Settings& o, const std::string& l) {
   const bool std_ = o.snippets == defaultSnippets(), tail = o.tail == tr(TAIL_STD);
   o.lang = l == "en" ? "en" : "nb";
@@ -160,13 +168,15 @@ void readSettings(const json& j, Settings& o) {
   if (o.mach != "auto" && !knownMachine(o.mach)) o.mach = "auto";
   if (o.lang != "en") o.lang = "nb";
   if (o.recent.size() > 12) o.recent.resize(12);
+  // «Sikker start» for NTX hadde G90 til og med 2.13.2. Det er en dreiesyklus der, så snutter som er lagret uendret, får den nye teksten
+  for (auto& x : o.snippets) if (x["ctl"] == "ntx" && x["text"] == "G21 G90 G40 G80 G49\nG18\nG53 X0. Y0.\nG53 Z0.") x["text"] = machineDef("ntx").snippets[0].second;
   for (auto i = o.toolR.begin(); i != o.toolR.end();) i = i->second > 0 ? std::next(i) : o.toolR.erase(i);
 }
 json writeSettings(const Settings& o) {
   json j = wr(o);
-  // tider som er lik standarden, lagres ikke. Da får brukeren med seg bedre standardverdier i neste versjon
+  // tider og kodesnutter som er lik standarden, lagres ikke. Da får brukeren med seg bedre standardverdier i neste versjon
   for (auto& [k, c] : o.time) if (timeJson(c) == timeJson(timeDefaults(k))) j["time"].erase(k);
-  if (!o.snippets.is_array()) j.erase("snippets");
+  if (!o.snippets.is_array() || o.snippets == defaultSnippets()) j.erase("snippets");
   return j;
 }
 json timeJson(const TimeCfg& c) { return wr(c); }

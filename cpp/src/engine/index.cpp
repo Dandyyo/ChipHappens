@@ -2,6 +2,7 @@
 #include "i18n.h"
 
 #include <algorithm>
+#include <cstring>
 #include <mutex>
 
 namespace nc {
@@ -66,6 +67,7 @@ static IndexP index0(const Doc& doc) {
       else if (inl >= 0 && (b.elseIn || b.endif)) { if (b.elseIn) pr.loops[i] = inl; else inl = -9; continue; }
       else if (!b.empty) inl = -9;
       if (b.ifb) { fs.push_back({i}); if (!maz) ix.probs.push_back({0, i, "feil", tr("THEN mangler en setning (IF/ELSE/ENDIF finnes bare på Mazak)")}); }
+      else if (b.noThen && !maz) ix.probs.push_back({0, i, "feil", tr("IF [..] må følges av GOTO eller THEN")});
       if (b.isElse || b.endif) {
         if (fs.empty()) ix.probs.push_back({0, i, "feil", std::string(b.isElse ? "ELSE" : "ENDIF") + tr(" uten IF")});
         else if (b.isElse) { fs.back().e = i; pr.loops[fs.back().i] = i; }
@@ -156,36 +158,44 @@ bool findProg(const std::vector<IndexP>& all, const ProgId& o, const Index* firs
 }
 
 std::string detect(const std::vector<std::string>& lines, const std::string& other) {
-  int n = 0, z = 0, zt = 0, zm = 0, q = 0;
+  int n = 0, z = 0, q = 0, m6t = 0, m6 = 0, rev = 0, mt = 0;
   for (auto& t : lines) {
     auto bp = parse(t);
     const Block& b = *bp;
     for (int g : b.G) {
       if (g == 3610 || g == 3620 || g == 681 || g == 691 || g == 835 || g == 836) n += 3;
-      if ((g >= 2700 && g <= 2940) || g == 1090 || g == 109) { z += 2; zm++; }
-      if (g == 535 || g == 525 || g == 1221 || g == 1231) { z += 2; zt += 2; }
-      if (g == 900 || g == 910 || g == 940) zm++;
-      if (g == 980 || g == 990) zt++;
+      if ((g >= 2700 && g <= 2940) || g == 1090 || g == 109) z += 2;
+      if (g == 535 || g == 525 || g == 1221 || g == 1231) z += 2;
     }
     for (double m : b.M) {
       if (m == 436 || m == 437 || m == 594) n += 3;
       if (m == 901 || m == 902 || (m >= 950 && m <= 997)) z += 2;
       if (m == 200 || m == 202 || m == 203 || m == 205) q++;
     }
-    int nt = 0; bool tdec = false, uw = false;
+    const bool call = b.hasG(650) || b.hasG(660) || b.hasG(661), chg = b.hasM(6);
+    int nt = 0; bool tdec = false, ax = false;
     for (auto& w : b.st.words) {
       if (w.comma) continue;
-      if (w.L == 'T') { nt++; if (w.hasStatic() && w.dec && std::fmod(w.v, 1) != 0) tdec = true; }
-      if (w.L == 'U' || w.L == 'W') uw = true;
+      if (w.L == 'T') {
+        nt++;
+        if (w.hasStatic() && w.dec && std::fmod(w.v, 1) != 0) tdec = true;
+        if (!chg && !w.dec && w.e - w.s > 4) rev++;  // T0101: plass og korreksjon i revolveren
+      }
+      if (w.L == 'B' && !call) mt++;
+      if (std::strchr("XZUW", w.L)) ax = true;
     }
-    if (b.hasM(6) && nt > 1) z += 2;
+    if (chg && nt > 1) z += 2;
     if (tdec) z++;
-    bool g270 = false; for (int g : b.G) if (g >= 2700) g270 = true;
-    if (uw && !g270) zt++;
+    if (chg) { m6++; if (nt) m6t++; }
+    // G90 og G94 er dreiesykluser på QuickTurn og har da alltid X eller Z. G91 finnes ikke der
+    if (b.hasG(910) || ((b.hasG(900) || b.hasG(940)) && !ax)) mt++;
   }
   if (n) return "ntx";
   if (z > 1) return "maz";
-  if (q) return "qt";
+  if (q) {  // M200–M205 finnes på både Integrex og QuickTurn. QuickTurn har revolver (T0101), ikke M6 med T, og ingen B-akse
+    if (m6t || (!rev && (m6 || mt))) return "maz";
+    if (rev || normCtl(other) != "maz") return "qt";
+  }
   if (!other.empty() && other != "auto") return normCtl(other);
   return detectLathe(lines) ? "fl" : "maz";
 }

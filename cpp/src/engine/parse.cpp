@@ -8,7 +8,7 @@
 
 namespace nc {
 
-const char* const FUNCS[F_N] = {"SIN", "COS", "TAN", "ASIN", "ACOS", "ATAN", "SQRT", "SQR", "ABS", "BIN", "BCD", "ROUND", "RND", "FIX", "FUP", "LN", "EXP", "POW", "ADP", "PRM"};
+const char* const FUNCS[F_N] = {"SIN", "COS", "TAN", "ASIN", "ACOS", "ATAN", "SQRT", "SQR", "ABS", "BIN", "BCD", "ROUND", "RND", "FIX", "FUP", "LN", "EXP", "POW", "ADP", "PRM", "ATN"};
 static const char* const CMPS[6] = {"EQ", "NE", "GT", "GE", "LT", "LE"};
 
 // Slutten på kommentaren som starter i i (kommentar i kommentar er lov). Uten balanse gjelder første )
@@ -93,6 +93,12 @@ struct P {
   int node(Node n) { if (b.nodes.size() > 5000) fail(tr("Uttrykket er for langt")); b.nodes.push_back(n); return (int)b.nodes.size() - 1; }
   int addRef(Ref r) { b.rf.push_back(std::move(r)); return (int)b.rf.size() - 1; }
   static bool nameCh(char c) { return isUp(c) || isDig(c) || c == '_'; }
+  int depth = 0;  // uttrykk inni uttrykk. Uten en grense kan en ødelagt fil bruke opp stakken
+  struct Deep {
+    int& d;
+    explicit Deep(int& x) : d(x) { if (d >= 100) fail(tr("For mange klammer inni hverandre")); d++; }
+    ~Deep() { d--; }
+  };
   // Etter '#'
   int ref(bool write) {
     int s0 = i - 1;
@@ -129,7 +135,7 @@ struct P {
       b.refs.push_back({VK{true, 0, nm}, at(s0), at(i - 1) + 1, write});
       Ref r; r.kind = 1; r.name = nm; return addRef(r);
     }
-    if (c == '#') { i++; ind = true; int sub = ref(false); Ref r; r.kind = 2; r.sub = sub; return addRef(r); }
+    if (c == '#') { Deep g(depth); i++; ind = true; int sub = ref(false); Ref r; r.kind = 2; r.sub = sub; return addRef(r); }
     if (c == '[') { ind = true; i++; int e = expr(); need("]"); Ref r; r.kind = 3; r.sub = e; return addRef(r); }
     int k = i;
     while (k < (int)s.size() && k - i < 12 && isDig(s[k])) k++;
@@ -139,12 +145,7 @@ struct P {
     b.refs.push_back({VK{false, n, ""}, at(s0), at(i - 1) + 1, write});
     Ref r; r.kind = 0; r.n = n; return addRef(r);
   }
-  int depth = 0;  // uttrykk inni uttrykk. Uten en grense kan en ødelagt fil bruke opp stakken
-  int prim() {
-    if (depth >= 100) fail(tr("For mange klammer inni hverandre"));
-    struct D { int& d; explicit D(int& x) : d(x) { d++; } ~D() { d--; } } g(depth);
-    return prim0();
-  }
+  int prim() { Deep g(depth); return prim0(); }
   int prim0() {
     if (eat("-")) { int a = prim(); Node n{Op::Neg}; n.a = a; return node(n); }
     if (eat("+")) return prim();
@@ -156,6 +157,7 @@ struct P {
       std::string k = std::string(FUNCS[f]) + "[";
       if (!startsWith(s, k, i)) continue;
       i += (int)k.size();
+      if (f == F_ATN) f = F_ATAN;
       int a = expr(), bb = -1;
       if (eat(",")) bb = expr();
       need("]");
@@ -292,6 +294,13 @@ std::shared_ptr<Block> parse0(const std::string& text) {
       return;
     }
     if (p.eat("POPEN") || p.eat("PCLOS")) { b.io = true; return; }
+    // G140 X.. Y.. [TEKST]: teksten som skal graveres
+    if (startsWith(p.s, "[", p.i) && std::any_of(cur->words.begin(), cur->words.end(), [](const Word& w) { return w.L == 'G' && w.hasStatic() && g10(w.v) == 1400; })) {
+      const auto e = p.s.find(']', p.i);
+      if (e == std::string::npos) fail(tr("G140 mangler ] etter teksten"));
+      p.i = (int)e + 1;
+      return;
+    }
     if (startsWith(p.s, "SETVN", p.i)) {
       int k = p.i + 5, d0 = k;
       while (k < (int)p.s.size() && isDig(p.s[k])) k++;
@@ -397,7 +406,11 @@ std::shared_ptr<Block> parse0(const std::string& text) {
       int c = p.expr();
       p.need("]");
       b.ifE = c;
-      if (p.eat("THEN")) {
+      if (p.eat("ELSE")) {  // THEN kan utelates på Mazak: samme som THEN med det motsatte vilkåret
+        Node z{Op::Const}, n{Op::EQ}; n.a = c; n.b = p.node(z);
+        b.ifE = p.node(n); b.then = b.noThen = true;
+        if (p.i >= (int)p.s.size()) b.ifb = true; else stmt(false);
+      } else if (p.eat("THEN")) {
         b.then = true;
         if (p.i >= (int)p.s.size()) b.ifb = true;
         else {

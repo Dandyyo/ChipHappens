@@ -925,12 +925,14 @@ void Machine::words(const Block& blk, const Stmts& st) {
   // hvilken spindel som går (for kontroll og materialfjerning)
   for (int x : M) {
     const int k = md->spinOf(x, cm);
-    if (k >= 0) { spinDir[(size_t)k] = (uint8_t)(x % 100); spinMode = k; spinRun[(size_t)k] = true; }
-    else if (x == 5) { spinRun[0] = false; if (!md->m5mill) spinRun[1] = false; }
-    else if (x == 205) spinRun[1] = false;
-    else if (x == 305) spinRun[2] = false;
+    bool off = false;
+    for (int q = 0; q < 3; q++) if (md->stops(x, q)) { spinRun[(size_t)q] = false; off = true; }
+    if (k >= 0) { spinDir[(size_t)k] = (uint8_t)(x % 10); spinMode = k; spinRun[(size_t)k] = true; }
     else if (x == 30 || x == 2) spinRun = {false, false, false};
     else if (x == 200 || x == 202) spinMode = x == 200 ? 0 : 1;
+    // En ukjent kode med S starter trolig en spindel: M29 S…, eller roterende verktøy på en dreiebenk der koden varierer.
+    // Da er det bedre å tie enn å si at ingen spindel går
+    else if (!off && x > 9 && x != 19 && (x < 96 || x > 99) && x != 198 && (H('S') || (cm && !md->ownSpin()))) spinRun[0] = true;
   }
   if (md->matrix && !opt.legacyTime) for (int x : M) {  // speiling om X0 og Y0 i det aktive nullpunktet
     if (x == 91 || x == 92) { if (!mir) mir = std::array<double, 3>{NIL, NIL, NIL}; (*mir)[(size_t)(x - 91)] = 0; sync(); }
@@ -952,11 +954,14 @@ void Machine::words(const Block& blk, const Stmts& st) {
     for (int x : M) {
       const int on = md->spinOf(x, cm);
       if (on >= 0) { spin = on; target = on == 0 ? m.S : rpmNow(m.S); }
-      else if (x == 5 || x == 205 || x == 305) {
-        int k = x == 5 ? (md->m5mill ? 0 : 1) : x == 205 ? 1 : 2;
-        double acc = k == 0 ? c.spAccMill : c.spAccTurn;
-        if (acc > 0 && tstate.rpm[k] > 0) event(TK_SPINDLE, tstate.rpm[k] / acc * 0.6);
-        tstate.rpm[k] = 0;
+      else if (md->stops(x, 0) || md->stops(x, 1) || md->stops(x, 2)) {
+        double ts = 0;  // stopper flere, går de ned samtidig
+        for (int k = 0; k < 3; k++) if (md->stops(x, k)) {
+          double acc = k == 0 ? c.spAccMill : c.spAccTurn;
+          if (acc > 0) ts = std::max(ts, tstate.rpm[k] / acc * 0.6);
+          tstate.rpm[k] = 0;
+        }
+        if (ts > 0) event(TK_SPINDLE, ts);
       } else if (x == 200 || x == 202 || x == 302) event(TK_MODE, c.modeChange);
       else if (x != 0 && x != 1 && x != 2 && x != 30 && x != 6 && x != 98 && x != 99 && x != 97 && x != 198 && !isWait(x, ctl) && x != 901 && x != 902) event(TK_MCODE, c.mCode);
     }
