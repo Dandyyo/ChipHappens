@@ -154,6 +154,23 @@ static void hjem() {
   }
   auto k = go(FL + "CCMT 09T304" + SP + "G0 X44. Z2.\nG1 Z-25. F0.1\nX38.\nG28 W0\nG28 U0\nM30\n%", "fl", {100, 60, 40});
   near("boring, G28 etter mating: volum", k->tatt(), ring(44, 40, 25), 0.03 * ring(44, 40, 25));
+  // nullpunktet i innstillingene (X200.) ligger inne i et emne på Ø280: den første ilgangen sier da ingenting før den er fremme
+  for (const char* T : {"STIKKSTAL B3", "AVSTIKK 3MM", "GJENGESTAL 60", "CNMG 120408", ""}) for (const char* H : {"", "G28 U0 W0\n"}) {
+    auto inn = [&](const char* X) { return go(std::string("%\nO1\nG21 G40 G80 G97 G99\n") + H + "N1 T0101 (" + T + SP + "G0 X" + X + " Z-60.\nG1 X274. F0.1\nG0 X284.\nX300.\nZ200.\n" + SLUTT, "fl", {280, 150}); };
+    k = inn("284.");
+    ok(std::string("første ilgang til stort emne: ") + T, k->run.hits.empty() && k->run.bodyHits.empty(), std::to_string(k->run.hits.size()) + " treff");
+    k = inn("270.");
+    ok(std::string("første ilgang inn i stort emne: ") + T, !k->run.hits.empty() && k->m->steps[(size_t)k->run.hits[0]].line == (*H ? 6 : 5), std::to_string(k->run.hits.size()) + " treff");
+  }
+}
+// Rett inn i X og rett ut igjen: platen går ut der den kom inn
+static void innstikk() {
+  for (const char* T : {"CNMG 120408", "WNMG 080408", "TNMG 160408", "RCMT 1204", "CCMT 09T304 BORESTANG"}) for (const char* d : {"84.", "68.", "60."}) {
+    auto k = go(FL + T + SP + "G0 X104. Z-30.\nG1 X" + d + " F0.1\nG0 X104.\nX200.\nZ100.\n" + SLUTT, "fl", {100, 80});
+    ok(std::string("rett inn til X") + d + " og rett ut: " + T, k->run.hits.empty(), std::to_string(k->run.hits.size()) + " treff");
+    k = go(FL + T + SP + "G0 X104. Z-30.\nG1 X" + d + " F0.1\nG0 X104. W6.\nX200.\nZ100.\n" + SLUTT, "fl", {100, 80});
+    ok(std::string("rett inn til X") + d + " og skrått ut gjennom veggen: " + T, k->pa(8, k->run.hits) == 1, std::to_string(k->run.hits.size()) + " treff");
+  }
 }
 // Andre spindel: tallet for referansepunktet ligger på feil side av delen, og den første ilgangen går ikke gjennom den
 static void annenSpindel() {
@@ -221,6 +238,14 @@ static void ukjentBor() {
   ok("ukjent bor i eget hull", a->run.hits.empty() && a->run.estHits.empty(), std::to_string(a->run.hits.size()) + " og " + std::to_string(a->run.estHits.size()));
   const auto b = go(FL + SP + "G0 X0. Z5.\nG1 Z-10. F0.1\nG0 Z5.\nZ-14.\n" + SLUTT, "fl");
   ok("ukjent bor i ilgang 4 mm inn i bunnen", b->pa(9, b->run.hits) == 1 && b->run.hits.size() == 1, std::to_string(b->run.hits.size()));
+  // i et stort emne er rutene over en halv millimeter. Det som prøves, skal likevel ikke være større enn hullet
+  for (const char* T : {"", "BOR", "SENTERBOR"}) {
+    const Emne stort{300, 150};
+    auto k = go(FL + T + SP + "G0 X0. Z5.\nG83 Z-30. R-3. Q6000 F0.12\nG80\nG0 Z50.\n" + SLUTT, "fl", stort);
+    ok(std::string("stort emne, eget hull: ") + T, k->run.hits.empty() && k->run.bodyHits.empty(), std::to_string(k->run.hits.size()) + " treff");
+    k = go(FL + T + SP + "G0 X0. Z5.\nG1 Z-10. F0.1\nG0 Z5.\nZ-14.\n" + SLUTT, "fl", stort);
+    ok(std::string("stort emne, ilgang 4 mm inn i bunnen: ") + T, k->pa(9, k->run.hits) == 1 && k->run.hits.size() == 1, std::to_string(k->run.hits.size()) + " treff");
+  }
 }
 
 // Gjengestål inn i bakkene meldes som et vanlig stål
@@ -321,7 +346,7 @@ static void beholdes() {
 }
 
 int main() {
-  plate(); bor(); tapp(); maalPaaDelen(); glemtG1(); hjem(); annenSpindel(); stikkretning(); stikk(); ilgang(); ukjentBor(); gjenge(); langsAksen(); bue(); forslag(); sjekkpunkt(); beholdes();
+  plate(); bor(); tapp(); maalPaaDelen(); glemtG1(); hjem(); innstikk(); annenSpindel(); stikkretning(); stikk(); ilgang(); ukjentBor(); gjenge(); langsAksen(); bue(); forslag(); sjekkpunkt(); beholdes();
   std::printf("%d kontroller, %d feil\n", antall, feil);
   return feil != 0;
 }
