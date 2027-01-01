@@ -33,8 +33,8 @@ class Plot {
   int selA = 0, selB = 0;       // filter 3: steg [selA, selB)
   static ImU32 ramp(double t);  // fargeskala 0..1
   std::optional<Stock> stock;
-  std::vector<CompPath> comp;           // kompensert bane (G41/G42)
-  bool showComp = true;
+  std::vector<CompPath> comp;           // kompensert bane (G41/G42). Endres med setComp
+  void setComp(std::vector<CompPath> c);
   // solid emne (3D-modell av restmaterialet)
   std::shared_ptr<SolidRun> solid;
   bool showSolid = true, section = true;
@@ -53,6 +53,7 @@ class Plot {
   DevStats dev;                         // avviket for nettet som vises
   bool devBusy() const;
   bool busy() const;
+  void pollMesh();                      // be om emnet i stillingen som vises, og hent nettet når det er klart
   bool waiting() const { return pend.on; }  // et klikk som venter på emnet  // regnes det på visningen av emnet?
   bool copyMesh(SolidMesh& o) const;    // emnet slik det vises nå
   int solidPos = -1;                    // posisjonen nettet gjelder for
@@ -85,12 +86,12 @@ class Plot {
   bool savePng(const std::string& path);  // bilde av første visning
 
  private:
-  unsigned prog = 0, vao = 0, vbo = 0;
-  int nSeg = 0;
-  bool colorsDirty = true;
+  unsigned prog = 0, vao = 0, vbo = 0, cVao = 0, cVbo = 0;
+  int nSeg = 0, nComp = 0;
+  bool colorsDirty = true, compDirty = true;
   std::optional<nc::Machine::BB> bb;
   int dragView = -1; ImVec2 dragStart; bool dragMoved = false; int dragBtn = 0;
-  void build();
+  void build(); void buildComp();
   void fitV(View& v);
   void mat(const View& v, float M[2][3]) const;
   void render(View& v);
@@ -106,7 +107,6 @@ class Plot {
   void upload(GlBlock& b, const SolidMesh& m);
   int meshCol = 0;  // fargen nettet på skjermen er laget med
   int sCount = 0; double sR = 0, sZ0 = 0, sZ1 = 0;
-  void pollMesh();
   std::shared_ptr<const StlModel> model; ModelRef modelRef;
   void pushJob();
   void drawSolid(View& v);

@@ -92,7 +92,7 @@ void App::cutUpdate() {
   modelUpdate();
   if (!sim || !sim->m || !d) {
     if (!cutKey.empty()) {
-      cutKey.clear(); solidErr.clear(); toolProbs.clear(); tinfo.clear(); matHits.clear(); bodyHits.clear(); loads.clear(); plot.comp.clear(); plot.tools.clear();
+      cutKey.clear(); solidErr.clear(); toolProbs.clear(); tinfo.clear(); matHits.clear(); bodyHits.clear(); loads.clear(); plot.setComp({}); plot.tools.clear();
       if (solidPending) solidPending->cancel = true;
       solidPending.reset(); solidRun.reset(); plot.setSolid(nullptr);
     }
@@ -111,8 +111,7 @@ void App::cutUpdate() {
   tinfo = toolInfos(*sim->m, sim->ana.get(), O.toolR);
   for (size_t i = 0; i < tinfo.size() && i < tdefs.size(); i++) { if (tdefs[i].src > 0) { tinfo[i].geo.r = compRadius(tdefs[i]); tinfo[i].geo.known = true; } tinfo[i].geo.comp = tdefs[i].comp; }
   auto cps = compensate(*sim->m, tinfo);
-  plot.comp = O.showComp ? cps : std::vector<CompPath>{};
-  plot.showComp = O.showComp;
+  plot.setComp(O.showComp ? cps : std::vector<CompPath>{});
   plot.tools = tdefs;
   if (solidPending) solidPending->cancel = true;
   solidPending.reset();
@@ -858,7 +857,7 @@ void App::modelWindow() {
       row(IM_COL32(222, 60, 40, 255), tr("Tatt for mye"), s.less);
       if (s.maxMore > 0) ImGui::Text(tr("Mest igjen: %s%s mm"), s.maxMore >= std::max(5.0, r.tol * 20) - 0.01 ? tr("over ") : "", fmt(s.maxMore, 3).c_str());
       if (s.maxLess < 0) {
-        ImGui::Text(tr("Dypest: %s mm ved Z%s, r %s"), fmt(-s.maxLess, 3).c_str(), fmt(s.pLess[2], 1).c_str(), fmt(std::hypot(s.pLess[0], s.pLess[1]), 1).c_str());
+        ImGui::Text(tr("Dypest: %s mm ved Z%s, r %s"), ((-s.maxLess >= std::max(5.0, r.tol * 20) - 0.01 ? tr("over ") : "") + fmt(-s.maxLess, 3)).c_str(), fmt(s.pLess[2], 1).c_str(), fmt(std::hypot(s.pLess[0], s.pLess[1]), 1).c_str());
         if (s.lineLess >= 0) { ImGui::TextUnformatted(tr("Skåret på")); ImGui::SameLine(0, 4 * scale); if (ImGui::SmallButton((tr("linje ") + std::to_string(s.lineLess + 1)).c_str())) for (auto& x : docs) if (x->id == s.docLess) gotoLine(s.lineLess, x.get()); }
       }
       double cell = solidRun ? solidRun->start.h / 2 : 0;

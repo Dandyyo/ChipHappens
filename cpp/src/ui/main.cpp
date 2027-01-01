@@ -351,6 +351,12 @@ void App::runTest() {
       if (!modelErr.empty()) std::fprintf(stderr, "modellfeil: %s\n", modelErr.c_str());
       std::fprintf(stderr, "tilpasning: %.3f akse %d c %.2f z %.3f\n", fitScore, r.axis, r.c, r.z);
     }
+    else if (cmd == "spill") {  // fram og tilbake mellom to stillinger 60 ganger i sekundet, til emnet på skjermen har fulgt med
+      int a = 1, b = 2, k = 0; std::sscanf(arg.c_str(), "%d %d", &a, &b);
+      const int from = plot.solidPos;
+      for (; k < 1200 && plot.solidPos == from; k++) { setT(k % 2 ? b : a, true); plot.pollMesh(); std::this_thread::sleep_for(std::chrono::milliseconds(16)); }
+      std::fprintf(stderr, "%s emnet under avspilling: fra %d til %d etter %d stillinger\n", plot.solidPos != from ? "OK" : "AVVIK", from, plot.solidPos, k);
+    }
     else if (cmd == "devwait") { static int k = 0; if (plot.devBusy() && k++ < 4000) { si--; wait = 1; std::this_thread::sleep_for(std::chrono::milliseconds(20)); return; } k = 0; auto& s = plot.dev; std::fprintf(stderr, "avvik: ok %d innen %.2f mer %.2f mindre %.2f maks %.3f %.3f linje %d\n", s.ok, 100 * s.in / std::max(1e-9, s.area), 100 * s.more / std::max(1e-9, s.area), 100 * s.less / std::max(1e-9, s.area), s.maxMore, s.maxLess, s.lineLess + 1); }
     else if (cmd == "zoom") plot.zoomTool((float)std::atof(arg.c_str()));
     else if (cmd == "fit3") plot.fit();
@@ -386,6 +392,10 @@ void App::runTest() {
       std::fprintf(stderr, "%s holder %.1f skjær %.1f\n", std::fabs(gb - b) < 0.6 && std::fabs(gw - w) < 0.6 ? "OK" : "AVVIK", gb, gw);
     }
     else if (cmd == "guess") { if (sim && sim->m) { auto g = guessStock(*sim->m, &tdefs); Stock k; k.d = g.d; k.l = g.l; k.z = g.z; k.subL = g.subL; k.sub = g.hasSub; cur()->stock = k; plotExtra(); std::fprintf(stderr, "emne: d %.1f l %.1f z %.1f avstand %.1f\n", g.d, g.l, g.z, g.subL); } }
+    else if (cmd == "verts") {  // høyst så mange hjørner i vinduet: lange baner skal ligge ferdige på skjermkortet
+      const int k = ImGui::GetIO().MetricsRenderVertices;
+      std::fprintf(stderr, "%s vinduet: %d hjørner\n", k <= std::atoi(arg.c_str()) ? "OK" : "AVVIK", k);
+    }
     else if (cmd == "comp") { O.showComp = arg != "0"; cutUpdate(); size_t n = 0; for (auto& c : plot.comp) n += c.st.size(); std::fprintf(stderr, "kompensert bane: %zu deler, %zu punkter\n", plot.comp.size(), n); }
     else if (cmd == "snip") { snipReq = true; }
     else if (cmd == "tools") { for (auto& t : tinfo) std::fprintf(stderr, "  %s r=%.3f type=%d %s [%s]\n", t.name.c_str(), t.geo.r, t.geo.kind, t.geo.src.c_str(), t.text.c_str()); }
