@@ -1041,8 +1041,8 @@ struct Mesher {
       }
     }
     // del der trekantene ligger for langt fra flaten
-    std::vector<std::pair<int64_t, int64_t>> add;
-    std::vector<char> done;
+    struct New { int64_t x, y; int by; };  // by: et hjørne like ved
+    std::vector<New> add;
     for (int pass = 0; pass < 14 && m->p.size() < MAXV; pass++) {
       add.clear();
       for (size_t i = 0; i < m->t.size(); i++) {
@@ -1059,16 +1059,16 @@ struct Mesher {
           if ((wall[0] && x == 0) || (wall[1] && x == W) || (wall[2] && y == 0) || (wall[3] && y == Hh)) continue;
           const P3 q = on(x, y) - pos[(size_t)e0], l = pos[(size_t)e1] - pos[(size_t)e0];
           const double L = dot(l, l), h = L > 0 ? std::max(0.0, std::min(1.0, dot(q, l) / L)) : 0;
-          if (len(q - l * h) > tol) { add.push_back({x, y}); edge = true; }
+          if (len(q - l * h) > tol) { add.push_back({x, y, e0}); edge = true; }
         }
         if (edge || a == b || b == c || c == a) continue;
         const int64_t x = (m->p[(size_t)t.v[0]].x + m->p[(size_t)t.v[1]].x + m->p[(size_t)t.v[2]].x) / 3, y = (m->p[(size_t)t.v[0]].y + m->p[(size_t)t.v[1]].y + m->p[(size_t)t.v[2]].y) / 3;
         const P3 n = cross(b - a, c - a);
         const double l = len(n);
-        if (l > 1e-12 && std::fabs(dot(on(x, y) - a, n)) / l > 2 * tol) add.push_back({x, y});
+        if (l > 1e-12 && std::fabs(dot(on(x, y) - a, n)) / l > 2 * tol) add.push_back({x, y, t.v[0]});
       }
       if (add.empty()) break;
-      for (auto& q : add) { if (m->p.size() >= MAXV) break; vert(q.first, q.second, nullptr); }
+      for (auto& q : add) { if (m->p.size() >= MAXV) break; m->startAt(q.by); vert(q.x, q.y, nullptr); }
     }
     full = m->p.size() >= MAXV;
   }
