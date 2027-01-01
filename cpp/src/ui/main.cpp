@@ -274,6 +274,7 @@ void App::runTest() {
     else if (cmd == "fixhits") { int n = solidRun ? (int)solidRun->fixHits.size() : -1, e = solidRun ? (int)solidRun->fixEst.size() : -1, w = -1; if (!arg.empty()) w = std::atoi(arg.c_str()); for (auto& p : fixProbs) std::fprintf(stderr, "  linje %d %s\n", p.line + 1, p.msg.c_str()); std::fprintf(stderr, "%s kjoks: %d treff, %d med anslåtte mål, front %.2f, spenn %.2f\n", w < 0 || w == n ? "OK" : "AVVIK", n, e, solidRun ? solidRun->fix[0].zf : 0, solidRun ? solidRun->fix[0].rg * 2 : 0); }
     else if (cmd == "calcwin") { calcTab(std::atoi(arg.c_str())); }
     else if (cmd == "calcfetch") { calcWin = true; calcFetch(); }
+    else if (cmd == "calcis") std::fprintf(stderr, "%s kalkulator: %s\n", calcText().find(arg) != std::string::npos ? "OK" : "AVVIK", calcText().c_str());
     else if (cmd == "close") { dlg.clear(); ImGui::CloseCurrentPopup(); wait = 2; return; }
     else if (cmd == "split") setSplit(arg == "1");
     else if (cmd == "cmp") { if (arg == "1") startCmp(); else endCmp(); }

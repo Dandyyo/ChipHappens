@@ -228,7 +228,7 @@ struct App {
   bool chuckWin = false; void chuckWindow(); void chuckToggle(); std::vector<nc::Prob> fixProbs; void fixUpdate();
   bool loadWin = false; std::string loadTool; std::vector<CutLoad> cutL; std::vector<LoadPeak> loadPk; std::vector<double> loadUsual; std::vector<nc::Prob> loadProbs;
   void loadUpdate(); void loadPeaksUpdate(); void loadWindow();
-  bool calcWin = false; void calcWindow(); void calcFetch(); void calcTab(int i);
+  bool calcWin = false; void calcWindow(); void calcFetch(); void calcTab(int i); std::string calcText();
   void timeReport();
   bool handleKey(int key, bool ctrl, bool shift, bool alt);
   void runTest();

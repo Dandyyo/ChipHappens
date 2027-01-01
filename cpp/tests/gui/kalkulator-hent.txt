@@ -1,0 +1,27 @@
+open tests/gui/kalkulator-hent.nc
+ro
+goto 8
+calcfetch
+wait 6
+calcis vc 200 f 0.2;
+shot @UT@/hent1.png
+goto 12
+calcfetch
+wait 6
+calcis vc 157.1 f 0.1;
+goto 13
+calcfetch
+wait 6
+calcis vc 157.1 f 0.1;
+open tests/gui/kontroller.nc
+ro
+goto 24
+calcfetch
+wait 6
+calcis vc 50.3 f 0.1;
+goto 27
+calcfetch
+wait 6
+calcis vc 50.3 f 0.1;
+shot @UT@/hent2.png
+quit
