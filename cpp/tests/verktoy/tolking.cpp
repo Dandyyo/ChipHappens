@@ -1,0 +1,76 @@
+// Tolkingen av enkeltlinjer og Macro B, og verdiene i makro-feilsøkeren. Ventede verdier er regnet for hånd
+#include <cmath>
+#include <cstdio>
+
+#include "../../src/engine/analyze.h"
+#include "../../src/engine/machine.h"
+#include "../../src/ui/dbgvalue.h"
+
+using namespace nc;
+static int n = 0, bad = 0;
+static void ok(const std::string& t, bool r, const std::string& w = "") { n++; if (!r) { bad++; std::printf("FEIL %s %s\n", t.c_str(), w.c_str()); } }
+
+struct R { double v = NIL, x = NIL; std::string e; };  // #101 og X til slutt, og feilene
+static R run(const std::string& code, const char* ctl = "maz") {
+  static int ver = 1;
+  Doc d; d.id = 1; d.ver = ver++; d.ctl = ctl; d.lathe = true; d.lines = splitLines("%\nO1\n" + code + "\nM30\n%");
+  Opt o; o.tm = timeDefaults(ctl);
+  Machine m({&d}, 1, o); m.run(); m.finish();
+  R r; r.v = m.valueAt("#101", (int)m.tl.size());
+  if (!m.steps.empty()) r.x = m.pts[(size_t)m.steps.back().b * 3] * 2;
+  for (auto& p : m.probs) if (p.sev == "feil") r.e += p.msg + "; ";
+  for (auto& p : analyze(d, {&d}).probs) if (p.sev == "feil") r.e += p.msg + "; ";
+  return r;
+}
+static void lik(const std::string& t, const R& r, double v, double x) {
+  auto like = [](double a, double b) { return (isNil(a) && isNil(b)) || std::fabs(a - b) < 1e-6; };
+  ok(t, r.e.empty() && like(r.v, v) && like(r.x, x), "#101 = " + fmt(r.v) + ", X " + fmt(r.x) + " " + r.e);
+}
+
+int main() {
+  // ---- IF [..] ELSE: THEN er utelatt (Matrix-håndboken 13-16-6, «Omission of THEN or ELSE») ----
+  const std::string A = "IF [#100 EQ 0] ELSE\nG0 X10.\n#101=5\nENDIF";
+  lik("IF ELSE, blokk, vilkåret er usant", run("G0 X2.\n#100=1\n" + A), 5, 10);
+  lik("IF ELSE, blokk, vilkåret er sant", run("G0 X2.\n#100=0\n" + A), NIL, 2);
+  lik("IF ELSE, én setning, usant", run("G0 X2.\n#100=1\nIF [#100 EQ 0] ELSE #101=5\nENDIF\nX4."), 5, 4);
+  lik("IF ELSE, én setning, sant", run("G0 X2.\n#100=0\nIF [#100 EQ 0] ELSE #101=5\nX4."), NIL, 4);
+  lik("IF ELSE inni IF THEN", run("G0 X2.\n#100=1\nIF [#100 EQ 1] THEN\n" + A + "\nX6.\nELSE\nX8.\nENDIF"), 5, 6);
+  for (const char* c : {"fl", "ntx"}) ok(std::string("IF ELSE er feil på ") + c, !run("#100=1\nIF [#100 EQ 0] ELSE #101=5", c).e.empty());
+  ok("IF uten THEN, ELSE og GOTO er feil", !run("IF [#100 EQ 0] #101=5").e.empty());
+
+  // ---- ATN er kortformen av ATAN ----
+  lik("ATN[1]", run("#101=ATN[1]"), 45, NIL);
+  lik("ATN[-1]/[-1]", run("#101=ATN[-1]/[-1]"), 225, NIL);
+  lik("ATN[1,-1]", run("#101=ATN[1,-1]"), 135, NIL);
+
+  // ---- En ødelagt linje skal gi feil, ikke stoppe programmet ----
+  lik("##100", run("#100=101\n#101=7\n#102=##100\n#101=#102+1"), 8, NIL);
+  for (int k : {200, 400000}) ok("mange # på rad", !run("#101=" + std::string((size_t)k, '#') + "1").e.empty());
+  ok("# og [ om hverandre", !run([] { std::string s = "#101="; for (int i = 0; i < 100000; i++) s += "#["; return s; }()).e.empty());
+
+  // ---- G140: teksten i hakeparentes er ikke kode ----
+  lik("G140 med tekst", run("G0 X2.\nF500\nG140 X[10.+2.] D0.2 H5. [OLE F2 #1]\nG0 X4."), NIL, 4);
+  ok("[ uten G140 er feil", !run("G1 X2. [OLE]").e.empty());
+  ok("G140 uten ] er feil", !run("G140 X2. [OLE").e.empty());
+
+  // ---- Makro-feilsøkeren: verdiene etter en blokk, også dem programmet aldri har skrevet selv ----
+  Doc d; d.id = 1; d.ver = 1000; d.ctl = "maz"; d.lathe = true;
+  d.lines = splitLines("%\nO1\nG21 G90 G94\nG55\n#100=5\nG0 X20. Y10. Z50.\nG1 Z-3. F200\nSETVN101[DYBDE]\n#[DYBDE]=7\nG65 P2 A2.\nG0 Z80.\nM30\nO2\n#2=#1*2\nG1 X#2\nM99\n%");
+  Opt o; auto m = std::make_shared<Machine>(std::vector<const Doc*>{&d}, 1, o); m->run(); m->finish();
+  dbg::Values V; V.use(1, m, {&d}, 1);
+  auto etter = [&](const char* uttrykk, int linje) {  // verdien rett etter linjen
+    auto b = parse(std::string("IF[") + uttrykk + "]GOTO1");
+    for (int t = 0; t < (int)m->tl.size(); t++) if (m->tl[(size_t)t] == linje) { double v; return V.eval(*b, t + 1, v) ? isNil(v) ? std::string("tom") : fmt(v) : "feil"; }
+    return std::string("linjen er ikke kjørt");
+  };
+  struct F { const char* u; int linje; const char* vent; };
+  for (auto& f : {F{"#5003", 5, "50"}, {"#5003", 6, "-3"}, {"#5003", 5, "50"}, {"#5001", 5, "20"}, {"#5002", 6, "10"}, {"#4001", 5, "0"}, {"#4001", 6, "1"}, {"#4109", 6, "200"}, {"#4012", 6, "55"},
+                  {"#5003 LT 0", 5, "0"}, {"#5003 LT 0", 6, "1"}, {"#5003+#100", 10, "85"}, {"#[5000+3]", 6, "-3"}, {"#[DYBDE]", 8, "7"}, {"#5001", 14, "4"},
+                  {"#1", 13, "2"}, {"#2", 13, "4"}, {"#1", 10, "tom"}, {"#100", 3, "tom"}, {"#100", 4, "5"}, {"#0", 6, "tom"}, {"#1/0", 6, "feil"}, {"SQRT[-1]", 6, "feil"}}) {
+    const std::string f2 = etter(f.u, f.linje);
+    ok(std::string("feilsøker: ") + f.u + " etter linje " + std::to_string(f.linje + 1), f2 == f.vent, "er " + f2 + ", ikke " + f.vent);
+  }
+
+  std::printf("tolking: %d av %d ok\n", n - bad, n);
+  return bad ? 1 : 0;
+}

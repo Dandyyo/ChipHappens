@@ -1,4 +1,5 @@
 // Innstillinger, økt, filer og angrehistorikk: det som ikke må bli borte
+#include <algorithm>
 #include <cstdio>
 #include <filesystem>
 
@@ -38,6 +39,20 @@ int main() {
     ok("oppslag", b.recent.size() == 1 && !b.lim.count("maz") && !b.lim["fl"].ax[0] && b.lim["fl"].ax[1] && b.smax["maz"][0] == 12000 && b.smax["qt"][1] == 0 && b.smax["qt"][2] == 1e6 && b.toolR.size() == 1 && b.snippets.size() == 1);
     ok("ilgang 0 i tidsmodellen", b.time["maz"].rapX >= 1 && b.time["maz"].accRap > 0 && b.time["maz"].factor == 100);
     for (const char* s : {"[]", "null", "3", "\"x\""}) readSettings(json::parse(s), b);
+  }
+  {  // kodesnutter
+    Settings a; const json std_ = defaultSnippets(); a.snippets = std_;
+    ok("standardsnutter lagres ikke", !writeSettings(a).contains("snippets"));
+    const json egen = {{"name", "MIN EGEN"}, {"ctl", "maz"}, {"text", "G0 Z100."}};
+    a.snippets.erase(1); a.snippets.push_back(egen); a.snippets[0]["text"] = "ENDRET";
+    const json endret = a.snippets[0];
+    restoreSnippets(a.snippets); restoreSnippets(a.snippets);
+    auto har = [&](const json& x) { return std::count(a.snippets.begin(), a.snippets.end(), x); };
+    ok("egne og endrede snutter beholdes", har(egen) == 1 && har(endret) == 1 && a.snippets.size() == std_.size() + 2, a.snippets.dump());
+    for (auto& x : std_) ok("standardsnuttene kommer tilbake én gang", har(x) == 1, x.dump());
+    ok("egne snutter lagres", writeSettings(a)["snippets"].size() == a.snippets.size());
+    Settings b; readSettings(json::parse(R"({"snippets":[{"name":"Sikker start","ctl":"ntx","text":"G21 G90 G40 G80 G49\nG18\nG53 X0. Y0.\nG53 Z0."},{"name":"x","ctl":"maz","text":"G21 G90 G40 G80 G49\nG18\nG53 X0. Y0.\nG53 Z0."}]})"), b);
+    ok("lagret snutt for NTX får den nye teksten", b.snippets[0]["text"] == nc::machineDef("ntx").snippets[0].second && b.snippets[1]["text"].get<std::string>().find("G90") != std::string::npos, b.snippets.dump());
   }
   {  // emne, kjoks og modell i økten
     Stock s; s.d = 100; s.subL = 51; s.subMir = true; s.chSet = true; s.ch[0].on = true; s.ch[0].setSize(10); s.ch[1].z = -20;

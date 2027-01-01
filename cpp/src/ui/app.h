@@ -211,7 +211,7 @@ struct App {
   // historikk og jobbinfo
   std::string histDir(const Document* d) const;
   void histSave(Document* d, const std::string& content, bool before);
-  void histDlg();
+  void histDlg(); bool histWait = false;  // versjonene leses i bakgrunnen
   json jobs; bool jobsLoaded = false;
   void loadJobs(); void saveJobs(); std::string jobKey(const Document* d) const; void jobDlg();
   void sidePanel(float w, float h); void plotPanel(float w, float h); void editors(float w, float h);

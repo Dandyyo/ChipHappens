@@ -74,8 +74,8 @@ def sprak():
 
 def motor_privat():
     if not os.path.exists(EIA): raise Hopp('mangler privat program')
-    os.makedirs(f'{UT}/priv', exist_ok=True)
-    kjor(['node', 'tools/mkcases.js', f'{UT}/priv'], 'mkcases')
+    k, u = kjor(['node', 'tools/mkcases.js', lagmappe('priv')], 'mkcases')
+    if k: return False, f'tilfellene ble ikke laget, kode {k}\n{u[-3000:]}'
     k, u = kjor([sys.executable, 'tools/compare.py', f'{UT}/priv', 'build/nccli'], 'motor-privat')
     return k == 0, u.strip()
 
@@ -161,7 +161,7 @@ def gui(skript, win=False):
 
 
 enkle = {  # navn: hva den viser. Regnet for hånd, uten filer
-    'nytt': (), 'skjaredata': (), 'maal': (), 'kjoks': (), 'skjaervinkel': (), 'holdere': (), 'g40': (), 'belastning': (), 'stikk': (), 'fortegn': (), 'innstillinger': (), 'maskiner': (), 'engelsk': (),
+    'nytt': (), 'skjaredata': (), 'maal': (), 'kjoks': (), 'skjaervinkel': (), 'holdere': (), 'g40': (), 'belastning': (), 'stikk': (), 'fortegn': (), 'innstillinger': (), 'maskiner': (), 'tolking': (), 'historikk': (f'{UT}/historikk',), 'engelsk': (),
 }
 
 
