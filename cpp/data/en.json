@@ -1211,7 +1211,6 @@
 " omtrent": " approx.",
 "Kontroller mot tabellen fra leverandøren": "Check against the supplier's table",
 "%lld t %lld min": "%lld h %lld min",
-"Innstillingene kunne ikke leses og er satt til standard. Den gamle filen ligger som settings.odelagt.json.": "The settings could not be read and are reset to default. The old file is kept as settings.odelagt.json.",
 "Innstillingene kunne ikke lagres: ": "The settings could not be saved: ",
 "Økten kunne ikke mellomlagres: ": "The session could not be saved: ",
 "uten navn.nc": "untitled.nc",
@@ -2509,5 +2508,18 @@
 "M-koder": "M codes",
 "Roterende verktøy": "Rotating tools",
 "»": "”",
-"«": "“"
+"«": "“",
+"Filen er skrivebeskyttet: ": "The file is read-only: ",
+"Den gamle filen ligger som ": "The old file is kept as ",
+"Innstillingene er låst av et annet program. Standardverdiene brukes til ChipHappens startes på nytt.": "The settings are locked by another program. The defaults are used until ChipHappens is restarted.",
+"Innstillingene kunne ikke leses og er satt til standard.": "The settings could not be read and have been reset to the defaults.",
+"filen er låst av et annet program": "the file is locked by another program",
+"ChipHappens er alt åpent i et annet vindu. Det som er åpent her, huskes ikke til neste gang.": "ChipHappens is already open in another window. What is open here will not be remembered next time.",
+"Programmene fra forrige gang er låst av et annet program. De er ikke borte: start ChipHappens på nytt når filen er ledig.": "The programs from last time are locked by another program. They are not lost: restart ChipHappens when the file is free.",
+"Økten kunne ikke leses. Programmene er hentet fra en kopi, og de siste endringene kan mangle.": "The session could not be read. The programs are from a backup copy, and the latest changes may be missing.",
+"Økten kunne ikke leses.": "The session could not be read.",
+"En del av økten kunne ikke leses.": "Part of the session could not be read.",
+" Emne og merker er husket til den åpnes igjen.": " The stock and markers are remembered until it is opened again.",
+"Jobbinfoen er låst av et annet program. Prøv igjen.": "The job info is locked by another program. Try again.",
+"Jobbinfoen kunne ikke leses.": "The job info could not be read."
 }

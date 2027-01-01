@@ -1,0 +1,23 @@
+; Et vindu til med de samme innstillingene skal verken overta eller slette noe i det første
+ro
+putfile @UT@/a.nc %\nG0 X1\n%\n
+putfile @UT@/b.nc %\nG0 X2\n%\n
+open @UT@/a.nc
+goto 2
+type (SKREVET I A)
+watch #100
+job kunde A
+unsavedis 1
+other ro | msgis alt åpent i et annet vindu | unsavedis 0 | dirtyis 0 | type (NY I B) | unsavedis 1 | watch #200 | open @UT@/b.nc | job kunde B
+unsavedis 1
+filehas @UT@/cfg/chiphappens/session.json SKREVET I A
+filenot @UT@/cfg/chiphappens/session.json NY I B
+job ordre 77
+quit
+=== ny start
+ro
+dirtyis 1
+listis 2 0 2
+filehas @UT@/cfg/chiphappens/jobbinfo.json "kunde": "B"
+filehas @UT@/cfg/chiphappens/jobbinfo.json "ordre": "77"
+quit

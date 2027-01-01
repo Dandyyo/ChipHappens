@@ -1,0 +1,71 @@
+; Økten når noe er galt med den, eller med filene i den. Ingenting skal bli borte i stillhet
+ro
+putfile @UT@/a.nc %\r\nG0 X1\r\nG1 X2 F100\r\nM30\r\n%\r\n
+putfile @UT@/b.nc %\nG0 X1\nG1 X2 F100\nM30\n%\n
+open @UT@/a.nc
+eolis crlf
+open @UT@/b.nc
+eolis lf
+stock 77 33 2
+mark 2
+mark 4
+bp 3
+marksis 2,4 3
+goto 2
+key enter
+ro
+marksis 3,5 4
+saveas @UT@/b.nc
+quit
+=== ny start
+; merkene og stoppunktet har fulgt linjene, også gjennom økten
+ro
+marksis 3,5 4
+stockis 77
+putfile @UT@/a.nc %\nG0 X1\nG1 X2 F200\nM30\n%\n
+rmfile @UT@/b.nc
+quit
+=== ny start
+; a.nc er skrevet på nytt av et annet program: linjeslutten er den filen har nå. b.nc er borte
+ro
+msgis Fant ikke igjen: b.nc
+pick a.nc
+eolis lf
+line 3 G1 X2 F200
+putfile @UT@/b.nc %\n\nG0 X1\nG1 X2 F100\nM30\n%\n
+quit
+=== ny start
+; filen er på plass igjen, og det samme er emnet og merkene
+ro
+open @UT@/b.nc
+stockis 77
+marksis 3,5 4
+goto 2
+type (VIKTIG)
+dirtyis 1
+quit
+=== ny start
+ro
+dirtyis 1
+filehas @UT@/cfg/chiphappens/session.forrige.json VIKTIG
+putfile @UT@/cfg/chiphappens/session.json {"docs":[{"name":"b.n
+powercut
+=== ny start
+ro
+msgis Den gamle filen ligger som session.odelagt.json
+dirtyis 1
+line 2 (VIKTIG)
+filehas @UT@/cfg/chiphappens/session.odelagt.json {"docs":[{"name":"b.n
+rmfile @UT@/cfg/chiphappens/session.json
+putfile @UT@/cfg/chiphappens/session.json/x kan ikke leses
+putfile @UT@/cfg/chiphappens/settings.json {"lang":"nb",
+powercut
+=== ny start
+; økten kan ikke leses nå: da skrives den heller ikke, og nye programmer må lagres
+ro
+msgis låst av et annet program
+msgis settings.odelagt.json
+unsavedis 0
+type (NY)
+unsavedis 1
+quit

@@ -100,8 +100,11 @@ struct App {
   json dlgState;
   std::vector<Document*> closeQueue;  // dokumenter som skal lukkes etter spørsmål
   bool closingApp = false;
-  void stopClose(); void nextClose();
+  void stopClose(); void nextClose(); void requestQuit();
+  std::vector<Document*> dropped;  // «Ikke lagre» ved avslutning. Gjelder først når programmet virkelig lukkes
   std::string startMsg;  // vises når programmet har startet
+  void note(const std::string& s) { startMsg += (startMsg.empty() ? "" : " ") + s; }
+  std::vector<Document*> unsaved(bool kept) const;  // det må spørres om ved lukking. kept: økten er lagret, og da ligger nye programmer der
 
   void init(const std::vector<std::string>& args);
   void frameUI();
@@ -117,6 +120,7 @@ struct App {
   void openFiles(const std::vector<std::string>& paths);
   void openDialog();
   bool save(Document* d, bool as = false);
+  bool reload(Document* d);
   void newDoc();
   void setCtl(Document* d, const std::string& c);
   nc::Doc engineDoc(const Document& d) const;
@@ -164,7 +168,12 @@ struct App {
   void waitCheck();
   void syncWait(const std::string& m, int line);
   // innstillinger og økt
-  void loadSettings(); void setLang(const std::string& l); void saveSettings(); void loadSession(); void saveSession();
+  // sync: vent til disken har skrevet (ved avslutning). saveSession gir true når økten ligger trygt på disken
+  void loadSettings(); void setLang(const std::string& l); void saveSettings(bool sync = false); void loadSession(); bool saveSession(bool sync = false);
+  json savedO;             // innstillingene slik de sist ble lest eller skrevet her (se mergeSettings)
+  double keptAt = 0;       // da session.forrige.json sist ble skrevet
+  bool ownSession = true;  // false: et annet vindu eier økten, eller den var låst ved start. Da skrives den aldri
+  std::vector<json> gone;  // filer i økten som ikke kunne leses ved start: emne, modell og merker tas vare på til filen åpnes igjen
   void msg(const std::string& t, double sec = 5);
   void applyTheme();
   void setSplit(bool on);
@@ -212,8 +221,8 @@ struct App {
   std::string histDir(const Document* d) const;
   void histSave(Document* d, const std::string& content, bool before);
   void histDlg();
-  json jobs; bool jobsLoaded = false;
-  void loadJobs(); void saveJobs(); std::string jobKey(const Document* d) const; void jobDlg();
+  json jobs;
+  bool loadJobs(); bool saveJob(const Document* d, const json& info); std::string jobKey(const Document* d) const; void jobDlg();
   void sidePanel(float w, float h); void plotPanel(float w, float h); void editors(float w, float h);
   void navTab(); void varTab(); void refTab(); void probTab();
   void dialogs();

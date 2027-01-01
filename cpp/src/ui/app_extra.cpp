@@ -1365,22 +1365,14 @@ void App::histDlg() {
 namespace {
 const char* JF[8][2] = {{"kunde", N_("Kunde")}, {"tegning", N_("Tegningsnummer")}, {"rev", N_("Revisjon")}, {"ordre", N_("Ordre / jobb")}, {"antall", N_("Antall")}, {"materiale", N_("Materiale")}, {"programmerer", N_("Programmerer")}, {"merknad", N_("Merknad")}};
 }
-void App::loadJobs() {
-  if (jobsLoaded) return;
-  jobsLoaded = true;
-  std::string t;
-  if (files::read(cfgDir + "/jobbinfo.json", t)) { jobs = json::parse(t, nullptr, false); if (!jobs.is_object()) jobs = json::object(); }
-  else jobs = json::object();
-}
-void App::saveJobs() { files::writeAtomic(cfgDir + "/jobbinfo.json", dumpSafe(jobs, 1)); }
 std::string App::jobKey(const Document* d) const { return d->path.empty() ? "navn:" + d->name : d->path; }
 void App::jobDlg() {
   bool open = dlgState.value("_o", true);
   dlgState["_o"] = false;
-  loadJobs();
   Document* d = cur();
   static json J;
   if (open) {
+    if (!loadJobs()) { dlg.clear(); return; }
     ImGui::OpenPopup(tr("Jobbinfo"));
     J = jobs.contains(jobKey(d)) && jobs[jobKey(d)].is_object() ? jobs[jobKey(d)] : json::object();
   }
@@ -1418,10 +1410,7 @@ void App::jobDlg() {
   if (ImGui::Button(tr("Lagre"), ImVec2(75 * scale, 0))) {
     json clean = json::object();
     for (auto& [k, v] : J.items()) if (v.is_string() && !trim(v.get<std::string>()).empty()) clean[k] = v;
-    if (clean.empty()) jobs.erase(jobKey(d)); else jobs[jobKey(d)] = clean;
-    saveJobs();
-    ImGui::CloseCurrentPopup(); dlg.clear();
-    msg(tr("Jobbinfo lagret"));
+    if (saveJob(d, clean)) { ImGui::CloseCurrentPopup(); dlg.clear(); }
   }
   ImGui::EndPopup();
 }

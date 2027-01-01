@@ -115,9 +115,16 @@ void App::statusBar() {
   ImGui::SameLine();
   ImGui::TextDisabled("%s", simStatus.c_str());
   if (!msgText.empty() && ImGui::GetTime() < msgUntil) {
-    float tw = ImGui::CalcTextSize(msgText.c_str()).x;
-    ImGui::SameLine(std::max(ImGui::GetCursorPosX() + 10, W - tw - 16 * scale));
-    ImGui::TextUnformatted(msgText.c_str());
+    const float tw = ImGui::CalcTextSize(msgText.c_str()).x, x = W - tw - 16 * scale;
+    if (x > ImGui::GetItemRectMax().x + 10) { ImGui::SameLine(x); ImGui::TextUnformatted(msgText.c_str()); }
+    else {  // en lang melding får en egen boks over linjen, ellers ligger den oppå resten av linjen og kan ikke leses
+      const float wrap = 640 * scale, m = 9 * scale;
+      const ImVec2 t = ImGui::CalcTextSize(msgText.c_str(), nullptr, false, wrap), b(W - 12 * scale, p.y - 10 * scale), a(b.x - t.x - 2 * m, b.y - t.y - 2 * m);
+      ImDrawList* f = ImGui::GetForegroundDrawList();
+      f->AddRectFilled(a, b, TH.pn, 4 * scale);
+      f->AddRect(a, b, TH.mut, 4 * scale);
+      f->AddText(ImGui::GetFont(), ImGui::GetFontSize(), ImVec2(a.x + m, a.y + m), TH.ink, msgText.c_str(), nullptr, wrap);
+    }
   }
 }
 
