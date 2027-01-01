@@ -751,17 +751,26 @@ struct Runner {
     const auto& P = m.pts;
     D3 v = {0, 0, 1};
     auto toM = [&](D3 w) { if (s.sp == 2 && run.xf.on) { auto q = toMain(run.xf, 2, w[0], w[1], w[2] + run.xf.L); w = {q[0], q[1], q[2]}; } return w; };
-    auto axis = [&](double f) { V3 w = stepAxis(s, f); return toM({w[0], w[1], w[2]}); };
+    const auto* C = comp(i);
+    // G41/G42 i sylinderinterpolasjon: C-aksen dreier til det korrigerte punktet, så fresen peker rett inn mot senter der
+    const bool roll = C && s.cyl > 0 && s.hasV && std::fabs(s.v[2]) < 1e-3, swing = s.rotV || roll;
+    auto axis = [&](double f) {
+      if (roll) {
+        const double x = f * (double)(C->size() - 1); const size_t k = std::min((size_t)x, C->size() - 2);
+        const D3 &p = (*C)[k], &q = (*C)[k + 1]; const double e = x - (double)k, wx = p[0] + (q[0] - p[0]) * e, wy = p[1] + (q[1] - p[1]) * e, l = std::hypot(wx, wy);
+        if (l > 1e-9) return toM({wx / l, wy / l, 0});
+      }
+      V3 w = stepAxis(s, f); return toM({w[0], w[1], w[2]});
+    };
     if (s.hasV) { v = {s.v[0], s.v[1], s.v[2]}; double l = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]); if (l > 1e-9) for (double& x : v) x /= l; else v = {0, 0, 1}; }
     v = toM(v);
-    const auto* C = comp(i);
     auto at = [&](int q) -> D3 { return C ? toMain(run.xf, s.sp, (*C)[q][0], (*C)[q][1], (*C)[q][2]) : toMain(run.xf, s.sp, P[q * 3], P[q * 3 + 1], P[q * 3 + 2]); };
     int qa = C ? 0 : s.a, qb = C ? (int)C->size() - 1 : s.b;
     uint8_t tag = tagOf(s);
-    if (const FixGeo* fx = fixture(s.sp)) fixMill(*fx, d, i, at, qa, qb, [&](double f) { return s.rotV ? axis(f) : v; });
+    if (const FixGeo* fx = fixture(s.sp)) fixMill(*fx, d, i, at, qa, qb, [&](double f) { return swing ? axis(f) : v; });
     const auto& T = rapid ? g.rap : g.all;
     if (rapid && !near(at, qa, qb, d)) return;
-    if (s.rotV) v = axis(0);
+    if (swing) v = axis(0);
     // gjengetapp: tennene følger stigningen
     if (!rapid && s.t == 4 && d.kind == ToolDef::TAP) {
       double lead = s.F > 20 && s.S > 0 ? s.F / s.S : s.F;
@@ -796,9 +805,9 @@ struct Runner {
     path = 0;
     for (int q = qa, qn; q < qb; q = qn) {
       qn = q + 1;
-      if (!s.rotV) while (qn < qb && qn - q < 64 && straight(at, q, qn + 1)) qn++;
+      if (!swing) while (qn < qb && qn - q < 64 && straight(at, q, qn + 1)) qn++;
       D3 a = at(q), b = at(qn);
-      if (!s.rotV) { move(g, T, a, b, v, i, tag, rapid, carry); }
+      if (!swing) { move(g, T, a, b, v, i, tag, rapid, carry); }
       else {  // aksen svinger: små biter med fast akse
         D3 v0 = axis((double)(q - qa) / (qb - qa)), v1 = axis((double)(q - qa + 1) / (qb - qa));
         double c = std::max(-1.0, std::min(1.0, v0[0] * v1[0] + v0[1] * v1[1] + v0[2] * v1[2])), ang = std::acos(c);
@@ -837,7 +846,7 @@ struct Runner {
       }
     }
     if (!rapid) { endTi = s.ti; endP = at(qb); endV = v; }  // avtrykket her er alt gjort
-    if (st && (rapid ? g.full != nullptr : !(d.src == 0 && d.hd <= 0))) bodyCheck(g, s, i, at, qa, qb, [&](double f) { return s.rotV ? axis(f) : v; });
+    if (st && (rapid ? g.full != nullptr : !(d.src == 0 && d.hd <= 0))) bodyCheck(g, s, i, at, qa, qb, [&](double f) { return swing ? axis(f) : v; });
   }
   // ligger alle punktene mellom q0 og q1 på en rett linje (1,5 µm)?
   template <class A> static bool straight(A& at, int q0, int q1) {

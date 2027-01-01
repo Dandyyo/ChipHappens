@@ -296,6 +296,7 @@ void Machine::emit(int t, const std::vector<Pt>& list, bool ref, int ln) {
   s.mill = cm || spinMode == 0;
   s.dir = spinDir[(size_t)std::max(0, std::min(2, md->ownSpin() ? spinMode : md->millKnown && cm ? 0 : 1))];
   s.comp = (uint8_t)m.comp; s.plane = (uint8_t)m.plane;
+  if (!isNil(cyl)) s.cyl = cyl;
   if (t > 0 && !ref && len > 1e-6 && opt.spinCheck && !opt.legacyTime && !spinRun[0] && !spinRun[1] && !spinRun[2] && !(m.mot == 33 || t == 4))
     warn(tr("Matebevegelse mens ingen spindel går"), "advarsel");
   if (tool < 0) mkTool(m.T, line, -1);

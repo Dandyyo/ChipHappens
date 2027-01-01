@@ -879,6 +879,11 @@ bool Plot::toolAt(int si, float A[4][3], bool& hit) const {
     double v[3] = {0, 0, 1};
     if (!s.mill) { if (solid && si < (int)solid->shapeOf.size() && solid->shapeOf[si] >= 0 && std::cos(solid->shapes[solid->shapeOf[si]].beta) < 0) v[2] = -1; }
     else if (s.hasV) { double l = std::sqrt(s.v[0] * s.v[0] + s.v[1] * s.v[1] + s.v[2] * s.v[2]); if (l > 1e-9) for (int k = 0; k < 3; k++) v[k] = s.v[k] / l; }
+    if (s.cyl > 0 && solid) {  // G41/G42 i G7.1: fresen peker mot senter i det korrigerte punktet
+      auto c = solid->compOf.find(si);
+      const double l = c != solid->compOf.end() && !c->second.empty() ? std::hypot(c->second.back()[0], c->second.back()[1]) : 0;
+      if (l > 1e-9 && std::fabs(v[2]) < 1e-3) { v[0] = c->second.back()[0] / l; v[1] = c->second.back()[1] / l; }
+    }
     double e[3] = {0, 0, 0};
     e[std::fabs(v[1]) < 0.9 ? 1 : 0] = 1;
     double u[3] = {e[1] * v[2] - e[2] * v[1], e[2] * v[0] - e[0] * v[2], e[0] * v[1] - e[1] * v[0]}, l = std::sqrt(u[0] * u[0] + u[1] * u[1] + u[2] * u[2]);
