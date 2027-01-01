@@ -68,6 +68,14 @@ lines 6
 keys ctrl+tab
 line 3 G0 X1.
 dirtyis 0
+; Programmet henger litt, og Ctrl eller Shift slippes i samme bilde som tasten trykkes: de gjelder likevel
+goto 3
+fastkeys shift+end
+type G1
+line 3 G1
+fastkeys ctrl+z
+line 3 G0 X1.
+dirtyis 0
 ; Tab og Shift+Tab med flere linjer merket
 sel 2 4
 keys tab

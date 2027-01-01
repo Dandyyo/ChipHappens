@@ -344,15 +344,17 @@ void App::runTest() {
     else if (cmd == "rmfile") std::remove(arg.c_str());
     else if (cmd == "key") { ed().focused = true; ImGuiKey k = arg == "enter" ? ImGuiKey_Enter : arg == "bs" ? ImGuiKey_Backspace : arg == "del" ? ImGuiKey_Delete : arg == "home" ? ImGuiKey_Home : arg == "end" ? ImGuiKey_End : arg == "down" ? ImGuiKey_DownArrow : arg == "up" ? ImGuiKey_UpArrow : ImGuiKey_None; ImGui::GetIO().AddKeyEvent(k, true); pendingUp = k; }
     // keys KOMBINASJON: ekte tastetrykk, for eksempel ctrl+shift+7, uten å gi teksten tastene først slik «key» og «type» gjør
-    else if (cmd == "keys") {
+    // fastkeys: det samme mens programmet henger: Ctrl, Shift og Alt slippes i samme bilde som tasten trykkes
+    else if (cmd == "keys" || cmd == "fastkeys") {
       std::vector<ImGuiKey> ks; std::string c;
       for (char ch : arg + "+") if (ch == '+') { ImGuiKey k = c == "ctrl" ? ImGuiKey_LeftCtrl : c == "shift" ? ImGuiKey_LeftShift : c == "alt" ? ImGuiKey_LeftAlt : keyNamed(c); if (k == ImGuiKey_None) std::fprintf(stderr, "AVVIK ukjent tast %s\n", c.c_str()); else ks.push_back(k); c.clear(); } else c += ch;
       auto send = [](ImGuiKey k, bool down) {
         ImGuiIO& q = ImGui::GetIO(); q.AddKeyEvent(k, down);
         if (k == ImGuiKey_LeftCtrl) q.AddKeyEvent(ImGuiMod_Ctrl, down); else if (k == ImGuiKey_LeftShift) q.AddKeyEvent(ImGuiMod_Shift, down); else if (k == ImGuiKey_LeftAlt) q.AddKeyEvent(ImGuiMod_Alt, down);
       };
-      for (ImGuiKey k : ks) send(k, true);
-      gLater.push_back([ks, send] { for (size_t i = ks.size(); i-- > 0;) send(ks[i], false); });
+      const size_t n = cmd == "keys" || ks.empty() ? ks.size() : ks.size() - 1;
+      for (size_t i = 0; i < n; i++) send(ks[i], true);
+      gLater.push_back([ks, send, n] { if (n < ks.size()) send(ks[n], true); for (size_t i = 0; i < ks.size(); i++) send(ks[i], false); });
     }
     // write TEKST: tegn og Enter (\n) i samme bilde, som når man skriver fort mens programmet henger litt
     else if (cmd == "write") {
@@ -602,6 +604,23 @@ static bool onScreen(int x, int y, int w) {
   return false;
 }
 
+// Tar ut det i køen som ikke kan utføres i samme bilde som det foran, så det kommer i neste. ImGui ser bare på om Ctrl, Shift og
+// Alt er nede når bildet er ferdig, og vet ikke om Tab kom før eller etter tegnene. Henger programmet litt, ble ellers Ctrl+S til S
+// når Ctrl ble sluppet i samme bilde, og et tegn skrevet rett før Ctrl ble borte
+static ImVector<ImGuiInputEvent> holdBack() {
+  ImVector<ImGuiInputEvent>&q = ImGui::GetCurrentContext()->InputEventsQueue, late;
+  bool act = false, text = false, tab = false;
+  for (int i = 0; i < q.Size; i++) {
+    const ImGuiInputEvent& e = q[i];
+    const bool key = e.Type == ImGuiInputEventType_Key, ch = e.Type == ImGuiInputEventType_Text, isTab = key && e.Key.Down && e.Key.Key == ImGuiKey_Tab;
+    const bool mod = key && ((e.Key.Key >= ImGuiKey_LeftCtrl && e.Key.Key <= ImGuiKey_RightSuper) || (e.Key.Key & ImGuiMod_Mask_));
+    if ((mod && act) || (isTab && text) || (ch && tab)) { for (int k = i; k < q.Size; k++) late.push_back(q[k]); q.resize(i); break; }
+    act = act || ch || (key && e.Key.Down && !mod) || (e.Type == ImGuiInputEventType_MouseButton && e.MouseButton.Down) || e.Type == ImGuiInputEventType_MouseWheel;
+    text = text || ch; tab = tab || isTab;
+  }
+  return late;
+}
+
 // Norsk når systemet er på norsk, ellers engelsk
 static std::string systemLang() {
 #ifdef _WIN32
@@ -692,7 +711,9 @@ int main(int argc, char** argv) {
     }
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplGlfw_NewFrame();
+    const ImVector<ImGuiInputEvent> late = holdBack();
     ImGui::NewFrame();
+    for (auto& e : late) ImGui::GetCurrentContext()->InputEventsQueue.push_back(e);
     app.frameUI();
     ImGui::Render();
     int fw, fh;
