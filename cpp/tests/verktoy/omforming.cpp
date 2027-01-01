@@ -363,6 +363,7 @@ static void cases() {
   want("R i G283 er en avstand", change("G0 X10. Z5.\nG283 X10. Z-20. R3. Q5. F100", mv), "G0 X10. Z10.|G283 X10. Z-15. R3. Q5. F100");
   { Xform x; x.kind = Xform::MIRROR; x.axis = 2; want("dybden speiles ikke", change("G0 X0. Z5.\nG83 Z-30. R-3. Q5000 F0.1", x, "fl"), "-G0 X0. Z-5.|G83 Z-30. R-3. Q5000 F0.1"); }
   { Xform x; x.kind = Xform::SCALE; x.k = {2, 2, 2}; want("konus skaleres", change("G0 X60. Z2.\nG90 X50. Z-10. R-2. F0.2", x, "fl"), "G0 X120. Z4.|G90 X100. Z-20. R-4. F0.2");
+    Xform z = x; z.k = {-1, 1, 1}; want("negativ faktor nektes", change("G41 X5. D1\nY9.", z), "!G41 X5. D1|Y9.");
     x.ctl = "maz"; auto r = xform({"G90 G17", "G83 X1. Y1. Z-5. R2. Q1. F100"}, 0, 2, x); ok(r.notes.size() == 1 && r.notes[0].find("Q i borsykluser") == 0, "stikkdybden meldes"); }
   // speiling: retningen på buer og radiuskorreksjon
   {
@@ -394,7 +395,7 @@ static void cases() {
 static void rules() {
   Xform inc, toR, ijk, mv, mx, rot, sc, mir;
   inc.kind = Xform::TO_INC; toR.kind = Xform::TO_R; ijk.kind = Xform::TO_IJK; mv.d = {0, 0, 5}; mx.d = {5, 0, 0}; rot.kind = Xform::ROTATE; rot.ang = 90;
-  sc.kind = Xform::SCALE; sc.k = {2, 1, 1}; mir.kind = Xform::MIRROR; mir.axis = 2;
+  sc.kind = Xform::SCALE; sc.k = {2, 1, 1}; Xform big = sc; big.k = {2, 2, 2}; mir.kind = Xform::MIRROR; mir.axis = 2;
   // linje med vinkel: aksen som mangler, følger av vinkelen
   const std::string A = "G0 X20. Z0.\nG1 X40. ,A135. F0.2\nG1 Z-30.\nG0 X80. Z5.";
   want("vinkel til U og W", change(A, inc, "fl", 1), "G0 X20. Z0.|G1 U20. ,A135. F0.2|G1 W-20.|G0 U40. W35.");
@@ -412,6 +413,7 @@ static void rules() {
   want("bue i G12.1", change("G0 X20. C0.\nG12.1\nG1 X20. C0. F100\nG3 X0. C20. R20.\nG13.1", ijk), "G0 X20. C0.|G12.1|G1 X20. C0. F100|G3 X0. C20. I-20. J0.|G13.1");
   want("dybden i G12.1 flyttes", change("G12.1\nG1 Z-2. F100\nX20. C3.\nG13.1", mv), "G12.1|G1 Z3. F100|X20. C3.|G13.1");
   want("X i G12.1 meldes", change("G12.1\nG1 X20. C3. F100\nG13.1", mx), "-G12.1|G1 X20. C3. F100|G13.1");
+  want("radien i G7.1 meldes når det skaleres", change("G7.1 C25.\nG1 Z-5. F100\nG7.1 C0", big), "-G7.1 C25.|G1 Z-10. F100|G7.1 C0");
   want("bue i G7.1", change("G7.1 C25.\nG1 Z0. C0. F100\nG2 Z-10. C30. R12.\nG7.1 C0", ijk), "-G7.1 C25.|G1 Z0. C0. F100|G2 Z-10. C30. R12.|G7.1 C0");
   // koder der bokstavene er noe annet enn mål
   want("G112 på Integrex", change("G0 X10. Y10.\nG112 M5 S100 B90.\nG1 X20. Y0. F100\nG113\nG0 X0. Y0.", inc, "maz", 1), "G0 X10. Y10.|G112 M5 S100 B90.|G91 G1 X10. Y-10. F100|G113|G0 X-20. Y0.|G90");
@@ -432,7 +434,7 @@ static void rules() {
   want("G12 rotert", change("G0 X10. Y0.\nG12 I10. D1 F100", rot), "-G0 X0. Y10.|G12 I10. D1 F100");
   want("G12 flyttet", change("G0 X10. Y0.\nG12 I10. D1 F100", mx), "G0 X15. Y0.|G12 I10. D1 F100");
   // koordinatsystem som er dreid: vinkelen i G68 snur, og i et vippet plan peker aksene en annen vei
-  Xform mY = mir, big = sc; mY.axis = 1; big.k = {2, 2, 2};
+  Xform mY = mir; mY.axis = 1;
   want("G68 uten senter speilet", change("G0 X10. Y5.\nG68 R30.\nG1 X20. F100\nG69", mY), "-G0 X10. Y-5.|G68 R30.|G1 X20. F100|G69");
   want("G68 uten senter skalert", change("G68 R30.\nG1 X20. F100\nG69", big), "G68 R30.|G1 X40. F100|G69");
   want("G68 uten senter flyttet", change("G68 R30.\nG1 X20. F100\nG69", mx), "G68 R30.|G1 X25. F100|G69");
@@ -463,6 +465,7 @@ static void numbers() {
   want("fjern N", join(ops::unnumber(splitLines("N1 G10 L50\nN5130 P1 R10\nG11\nN2 G0 X1."))), "G10 L50\nN5130 P1 R10\nG11\nG0 X1.\n");
   ok(ops::renumber(Lines(10001, "G0 X1."), 10, 10, "alle").last == 100010, "høyeste nummer");
   ok(ops::renumber({"GOTO #1"}, 10, 10, "alle").dyn && !ops::renumber({"GOTO 1", "N1"}, 10, 10, "alle").dyn, "beregnede hopp");
+  want("mellomrom i tekst", join(ops::nospaces({"G140 X1. H5. [DEL NR 4] (TEKST HER)", "DPRNT[X #1[42] MM]", "G0 X[#1 + 2.] Y 5."})), "G140X1.H5.[DEL NR 4](TEKST HER)\nDPRNT[X #1[42] MM]\nG0X[#1+2.]Y5.\n");
   want("mellomrom i programnavn", ops::spaces({"M98<DEL2A>L2"})[0], "M98<DEL2A>L2");
 
   auto val = [](const std::string& s, char L, char op, double v, const char* ctl, bool calc = true) { auto r = ops::values(splitLines(s), L, op, v, calc, 0, 1 << 30, ctl); return join(r.lines) + std::to_string(r.n) + "/" + std::to_string(r.skip); };
@@ -478,6 +481,7 @@ static void numbers() {
   want("første kutt i G92", val("G92 X19.5 Z-20. F1.5\nX19.", 'X', '+', 0.5, "fl"), "G92 X20. Z-20. F1.5\nX19.5\n2/0");
   want("G92 er nullpunkt på Integrex", val("G92 X19.5\nX19.", 'X', '+', 0.5, "maz"), "G92 X19.5\nX19.5\n1/1");
   want("P i kall og nullpunkt", val("M98 P5\nG54.1 P2\nG4 P100", 'P', '*', 2, "maz"), "M98 P5\nG54.1 P2\nG4 P200\n1/2");
+  want("K og R som antall", val("G34.1 X0. Y0. I20. J0. K6\nG81 Z-5. R2. K3\nG2 Z-5. K3.", 'K', '*', 1.5, "maz") + val("G273 U2. W2. R3\nG1 R3.", 'R', '*', 1.5, "maz"), "G34.1 X0. Y0. I20. J0. K6\nG81 Z-5. R2. K3\nG2 Z-5. K4.5\n1/2G273 U2. W2. R3\nG1 R4.5\n1/1");
   want("turtallsgrensen", val("G50 S2000\nG96 S200", 'S', '*', 1.1, "fl") + val("G92 S2000 R1\nG97 S500", 'S', '*', 1.1, "maz"), "G50 S2000\nG96 S220\n1/1G92 S2000 R1\nG97 S550\n1/1");
   // stigningen er F delt på S når matingen er i mm/min
   auto tap = [](const std::string& s, char L, const char* ctl) { return ops::values(splitLines(s), L, '*', 2, true, 0, 1 << 30, ctl).tap; };

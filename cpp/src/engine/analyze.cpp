@@ -617,7 +617,16 @@ std::vector<std::string> spaces(const std::vector<std::string>& ls) {
 }
 std::vector<std::string> nospaces(const std::vector<std::string>& ls) {
   std::vector<std::string> o;
-  for (auto& t : ls) o.push_back(onCode(t, [](const std::string& c) { std::string q; for (char ch : c) if (!(ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n')) q += ch; return q; }));
+  auto bare = [](const std::string& c, bool text) {  // text: det som står i [ ], er en tekst
+    std::string q; int in = 0;
+    for (char ch : c) { in += ch == '[' ? 1 : ch == ']' ? -1 : 0; if ((text && in > 0) || !(ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n')) q += ch; }
+    return q;
+  };
+  for (auto& t : ls) o.push_back(onCode(t, [&](const std::string& c) {
+    const std::string q = bare(c, false), u = upper(q);
+    // mellomrommene i det som graveres (G140) og skrives ut (DPRNT), hører til teksten
+    return u.find("G140") != std::string::npos || u.find("PRNT[") != std::string::npos ? bare(c, true) : q;
+  }));
   return o;
 }
 std::vector<std::string> upperAll(const std::vector<std::string>& ls) { std::vector<std::string> o; for (auto& t : ls) o.push_back(upper(t)); return o; }
@@ -672,6 +681,9 @@ Values values(const std::vector<std::string>& ls, char L, char op, double val, b
     if (axis) {  // dveling, G10, kall, nullpunkter, grenser og valg: ikke et mål i programmet
       skip = in({40, 51, 71, 100, 109, 220, 280, 300, 500, 520, 530, 650, 660, 661, 682, 683, 684, 921, 925, 1070, 1100, 1360, 1370});
       if (in({920}) && !la) skip = true;  // på Fanuc er G92 X Z en gjengesyklus
+      // K i hullmønstre og borsykluser og R i G73 uten mål er et antall
+      if (L == 'K') for (int g : b.G) if (g == 341 || g == 350 || g == 360 || g == 371 || (g >= 730 && g <= 890 && !(la && g == 760)) || (g >= 2830 && g <= 2890)) skip = true;
+      if (L == 'R' && in({730, 2730}) && !b.word('X') && !b.word('Y') && !b.word('Z')) skip = true;
     } else if (L == 'P' || L == 'Q') {  // nummeret på et program, et nullpunkt eller et valg
       skip = in({50, 51, 100, 109, 541, 544, 650, 660, 661}) || b.hasM(97) || b.hasM(98) || b.hasM(99) || b.hasM(198);
     }

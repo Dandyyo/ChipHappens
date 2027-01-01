@@ -2590,5 +2590,7 @@
 "linje med vinkel (A) og ulik faktor på aksene i planet": "line with an angle (A) and different factors on the axes of the plane",
 "linje med vinkel (A) i et annet plan": "line with an angle (A) in another plane",
 "linje med vinkel (A): endepunktet er ikke kjent her": "line with an angle (A): the end point is not known here",
-"adressen det byttes til, står i blokken fra før": "the address you change to is already in the block"
+"adressen det byttes til, står i blokken fra før": "the address you change to is already in the block",
+"faktoren må være større enn 0": "the factor must be greater than 0",
+"radien i G7.1 er ikke skalert": "the radius in G7.1 has not been scaled"
 }

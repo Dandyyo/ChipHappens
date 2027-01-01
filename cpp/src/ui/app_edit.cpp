@@ -163,7 +163,7 @@ void App::xformDlg() {
         combo(tr("fjernes"), from); ImGui::SameLine(0, 16); ImGui::SetNextItemWidth(100 * scale); ImGui::InputText(tr("bare med denne verdien (tomt = alle)"), &only);
         X.val = trim(only).empty() ? NIL : parseNum(only);
       }
-      X.from = AD[from];
+      X.from = kind == Xform::REMOVE && !trim(only).empty() && isNil(X.val) ? 0 : AD[from];  // en verdi som ikke er et tall, skal ikke bety alle
       ImGui::TextDisabled("%s", tr("Adresser i kommentarer og makrouttrykk røres ikke."));
       break;
     }

@@ -730,6 +730,11 @@ void App::assistDlg() {
   ImGui::Separator();
   // Bare ord som er endret, fjernet eller lagt til. Er ingenting gjort, blir linjen stående tegn for tegn. Verdien i «Legg til»
   // er med også når knappen ikke er trykket
+  auto clean = [](const std::string& v) {  // desimalkomma blir punktum, som i de andre skjemaene
+    std::string s = trim(v);
+    if (std::count(s.begin(), s.end(), ',') == 1 && s.find_first_not_of("+-,0123456789") == std::string::npos) std::replace(s.begin(), s.end(), ',', '.');
+    return s;
+  };
   auto build = [&]() {
     std::string t = text;
     std::vector<WItem*> ex;
@@ -737,11 +742,11 @@ void App::assistDlg() {
     std::sort(ex.begin(), ex.end(), [](WItem* a, WItem* b) { return a->s > b->s; });
     for (WItem* w : ex) {
       if (w->del) { int e = w->e; while (e < (int)t.size() && t[e] == ' ') e++; t.erase(w->s, e - w->s); }
-      else if (w->v != w->v0) t.replace(w->vs, w->e - w->vs, trim(w->v));
+      else if (w->v != w->v0) t.replace(w->vs, w->e - w->vs, clean(w->v));
     }
     std::string add;
-    for (auto& w : ws) if (w.s < 0 && !w.del) add += (add.empty() ? "" : " ") + w.L + trim(w.v);
-    if (!trim(addV).empty()) add += (add.empty() ? "" : " ") + addL + trim(addV);
+    for (auto& w : ws) if (w.s < 0 && !w.del) add += (add.empty() ? "" : " ") + w.L + clean(w.v);
+    if (!trim(addV).empty()) add += (add.empty() ? "" : " ") + addL + clean(addV);
     if (!add.empty()) {
       Strip s = strip(t);
       size_t end = trimEnd(s.code).size();

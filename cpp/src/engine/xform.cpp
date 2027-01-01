@@ -321,7 +321,9 @@ void Job::block(const Block& b, bool edit) {
   const bool turn = (b.hasG(680) || b.hasG(681) || b.hasG(925)) && has(b, "R"), tilt = b.hasG(682) || b.hasG(683) || (turn && has(b, "IJK"));
   const bool even = x.kind == Xform::SCALE && x.k[0] == x.k[1] && x.k[1] == x.k[2];
   const bool twist = x.kind < Xform::SWAP && !even && (tilt || (turn && x.kind != Xform::MOVE && x.kind != Xform::ROTATE));
-  if (dwell) { if (edit && (twist || (shift && (x.kind < Xform::SWAP || swaps())) || (swaps() && b.hasG(100)))) why = tr("nullpunkt eller koordinatsystem er ikke endret"); return; }
+  if (edit && x.kind == Xform::SCALE && t.cyl && (b.hasG(71) || b.hasG(1070))) why = tr("radien i G7.1 er ikke skalert");
+  else if (dwell && edit && (twist || (shift && (x.kind < Xform::SWAP || swaps())) || (swaps() && b.hasG(100)))) why = tr("nullpunkt eller koordinatsystem er ikke endret");
+  if (dwell) return;
   if (ref) {
     if (edit && swaps() && has(b, "XYZABC")) why = tr("G28, G30 og G53 betyr noe annet i G91");
     else if (edit && !b.hasG(530) && touches(b)) why = tr("mellompunktet i G28/G30 er ikke endret");
@@ -586,6 +588,10 @@ XformRes xform(const std::vector<std::string>& ls, int from, int to, const Xform
   const IndexP ix = indexLines(ls);
   Job J(x, ix, from, to);
   J.R.lines = ls;
+  if (x.kind == Xform::SCALE && !(std::min({x.k[0], x.k[1], x.k[2]}) > 0)) {  // en negativ faktor speiler, men bytter ikke G2/G3 og G41/G42
+    J.R.ok = false; J.R.skipped.push_back({from, tr("faktoren må være større enn 0")});
+    return std::move(J.R);
+  }
   // Nye tall får like mange desimaler som koden har
   auto decimals = [](const std::string& s, size_t a = 0, size_t b = std::string::npos) { const size_t p = s.find('.', a); int n = 0; if (p < b) for (size_t k = p + 1; k < s.size() && isDig(s[k]); k++) n++; return n; };
   for (int i = 0; i < to; i++) for (auto& w : ix->bl[(size_t)i]->st.words) if (w.dec && !w.dyn && std::strchr("XYZUVWABCIJKR", w.L)) J.dec = std::max(J.dec, decimals(ls[(size_t)i], (size_t)w.s, (size_t)w.e));
