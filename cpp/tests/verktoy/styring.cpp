@@ -93,6 +93,8 @@ static void tid() {
     lik(u->steg(7).dt * 60, 15, std::string("C180 med F720 på X") + x, 0.02); lik(u->steg(8).dt * 60, 15 * std::sqrt(2.0), std::string("C og Z på X") + x, 0.05);
   }
   lik(go("maz", MAZ + "G0 X50. Y0. Z0. C0.\nG7.1 C50.\nG1 C90. F500.\nM30")->steg(7).rate, 500, "G7.1: F på overflaten");
+  // G92 C gir C et nytt navn, og aksen står stille
+  lik(go("maz", MAZ + "G0 X50. Z0. C0.\nG92 C3600.\nG0 X52.\nM30")->steg(7).dt, go("maz", MAZ + "G0 X50. Z0. C0.\nM8\nG0 X52.\nM30")->steg(7).dt, "ilgang etter G92 C", 1e-9);
   // G7.1 rett etter G0 til mer enn 180 grader: C går den programmerte veien videre derfra, ikke en hel runde
   { const double g = 25 * PI / 180;
     lik(go("maz", MAZ + "G0 X50. Y0. Z0. C0.\nG0 C190.\nG7.1 C50.\nG1 C200. F500.\nM30")->steg(8).len, 10 * g, "G7.1 etter G0 C190", 0.05);
@@ -192,6 +194,10 @@ static void sykluser() {
   ok(!u->harFeil() && u->antall(5) == 1, "G73 P Q uten calc"); { int n = 0; for (auto& s : u->m->steps) n += s.line == 3 && s.t == 1; ok(n == 6, "tre kutt i G73: " + std::to_string(n)); }
   u = go("maz", "M98 P2 Q50\nM30\nO2\nG0 X10.\nN50 G0 X20.\nM99", uten()); ok(!u->harFeil() && u->antall(4) == 0 && u->antall(5) == 1, "M98 Q uten calc");
   u = go("fl", "G99\nG97 S500 M3\nG0 X50. Z5.\nG83 Z-5. R2. K3 F0.1\nX40. K2\nM30", uten()); int n = 0, k = 0; for (auto& s : u->m->steps) { n += s.line == 3 && s.t == 1; k += s.line == 4 && s.t == 1; } ok(n == 3 && k == 2, "K i borsyklus uten calc"); sted(*u, u->steg(5, 0), 20, 0, 5, "X uten calc");
+  // G76 uten X eller Z, og et tall som er for stort, er feil. Banen og tiden skal ikke bli uten verdi
+  auto hel = [](const Ut& q) { for (double v : q.m->pts) if (!std::isfinite(v)) return false; for (auto& x : q.m->steps) if (!std::isfinite(x.dt) || !std::isfinite(x.len)) return false; return true; };
+  for (const char* g : {"Z-20.", "X22."}) { u = go("fl", std::string("G97 S500 M3\nG0 X30. Z5.\nG76 P021060 Q100 R0.05\nG76 ") + g + " P974 Q200 F1.5\nG0 X40.\nM30"); ok(u->sier("G76 trenger både X og Z") && hel(*u), std::string("G76 med bare ") + g); }
+  u = go("maz", MAZ + "#1=EXP[999.]\nG0 X10.\nX#1\nZ[0-#1]\nM30"); ok(u->sier("X: tallet er for stort") && hel(*u), "uendelig tall i X");
   u = go("maz", MAZ + "G10.9 X0\nG0 X0. Y0.\nG51 X0. Y0. I2000 J2000\nG0 X10. Y5.\nM30", uten()); sted(*u, u->steg(8), 20, 10, 200, "G51 uten calc");
 }
 static void variabler() {
@@ -258,6 +264,14 @@ static void hull() {
   u = go("qt", "G98\nM200\nS2000 M203\nG0 X30. Z5. C0.\nG83 Z-15. H90. R-3. F150. K3\nG80\nM30"); lik(u->steg(5, -1).C, 270, "G83 H90. K3 på QuickTurn");
   u = go("maz", MAZ + "G0 X0. Y0. Z5.\nG83 Z-150. R2. Q0.01 F200.\nG80\nM30"); { double z = 1e9; for (auto& x : u->m->steps) z = std::min(z, u->slutt(x)[2]); lik(z, -150, "G83 med Q0.01"); }
   u = go("maz", MAZ + "G10.9 X1\nG0 X40000 Y0 Z5000\nM30", uten()); sted(*u, u->steg(6), 20, 0, 5, "G10.9 X1 når tall uten desimalpunkt er tusendeler");
+  // X og Z i G274–G276 følger G90/G91 på Integrex (13-6-5). Startpunktet er X50. Z2.
+  const std::string T = "G21 G90 G95 G18\nT1 M6\nG97 S500 M203\nG0 X50. Y0. Z2.\n";
+  const char* par[][2] = {{"G274 X30. Z-18. P2. Q3. F0.1", "G274 X-20. Z-20. P2. Q3. F0.1"}, {"G275 X30. Z-18. P2. Q3. F0.1", "G275 X-20. Z-20. P2. Q3. F0.1"}, {"G276 X47. Z-18. P1.5 Q0.3 F1.5", "G276 X-3. Z-20. P1.5 Q0.3 F1.5"}};
+  for (auto& k : par) {
+    const auto a = go("maz", T + k[0] + "\nM30"), b = go("maz", T + "G91 " + k[1] + "\nM30");
+    ok(a->antall(5) > 4 && a->m->pts.size() == b->m->pts.size() && a->m->steps.size() == b->m->steps.size(), std::string(k[1]) + " i G91: antall steg");
+    double d = 0; for (size_t i = 0; i < std::min(a->m->pts.size(), b->m->pts.size()); i++) d = std::max(d, std::fabs(a->m->pts[i] - b->m->pts[i])); lik(d, 0, std::string(k[1]) + " i G91 mot G90");
+  }
   // G16 i G12.1: C er vinkelen også i borsyklusene
   u = go("maz", MAZ + "G0 X100. C0. Z5.\nG12.1\nG16\nG81 X50. C30. Z-5. R2. F100.\nC60.\nG80\nM30"); sted(*u, u->steg(8, 0), 50 * std::cos(30 * D2R), 25, 5, "G81 X50. C30. i G16 og G12.1"); sted(*u, u->steg(9, 0), 25, 50 * std::cos(30 * D2R), 5, "C60.");
 }
