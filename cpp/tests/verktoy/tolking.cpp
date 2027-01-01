@@ -71,6 +71,28 @@ int main() {
     ok(std::string("feilsøker: ") + f.u + " etter linje " + std::to_string(f.linje + 1), f2 == f.vent, "er " + f2 + ", ikke " + f.vent);
   }
 
+  // M98 har de samme lokale variablene som programmet som kalte, G65 får egne (Matrix-håndboken 13-9)
+  Doc q; q.id = 1; q.ver = 1001; q.ctl = "maz"; q.lathe = true;
+  q.lines = splitLines("%\nO1\n#1=3\nM98 P2\nG0 X#1\nG65 P3 A7.\n#2=#1\nM30\nO2\nG0 Z#1\n#1=#1+1\nM99\nO3\n#4=#1\nM98 P2\n#3=#1\nM99\n%");
+  auto mq = std::make_shared<Machine>(std::vector<const Doc*>{&q}, 1, o); mq->run(); mq->finish();
+  V.use(2, mq, {&q}, 1);
+  auto b1 = parse("IF[#1]GOTO1");
+  const std::vector<std::pair<int, int>> fasit{{3, 3}, {4, 3}, {9, 3}, {10, 3}, {11, 4}, {12, 4}, {5, 4}, {6, 4}, {13, 7}, {14, 7}, {15, 7}, {9, 7}, {10, 7}, {11, 8}, {12, 8}, {16, 8}, {17, 8}, {7, 4}, {8, 4}};  // linje, #1 etter linjen
+  ok("M98 og G65: blokkene", mq->tl.size() == fasit.size() + 1, std::to_string(mq->tl.size()));
+  for (int runde = 0; runde < 2; runde++)  // forfra og bakfra, slik man går fram og tilbake i vinduet
+    for (size_t k = 0; k < fasit.size(); k++) {
+      const size_t j = runde ? fasit.size() - 1 - k : k;
+      double v = NIL;
+      const bool r = V.eval(*b1, (int)j + 2, v);  // blokk 1 er O1
+      ok("lokal #1 etter linje " + std::to_string(fasit[j].first), r && mq->tl[j + 1] == fasit[j].first - 1 && v == fasit[j].second, "linje " + std::to_string(mq->tl[j + 1] + 1) + ": " + fmt(v) + ", ikke " + std::to_string(fasit[j].second));
+    }
+
+  // ---- En alarm etter mange meldinger skal med i Kontroll ----
+  Doc w; w.id = 1; w.ver = 1002; w.ctl = "maz"; w.lathe = true;
+  w.lines = splitLines("%\nO1\n#1=0\nWHILE[#1 LT 600]DO1\n#1=#1+1\n#3006=#1\nEND1\n#3000=1(FEIL DEL)\nM30\n%");
+  Machine mw({&w}, 1, o); mw.run(); mw.finish();
+  ok("alarm etter 600 meldinger", mw.alarm && std::any_of(mw.probs.begin(), mw.probs.end(), [](auto& p) { return p.sev == "feil" && p.line == 7; }), std::to_string(mw.probs.size()) + " meldinger");
+
   std::printf("tolking: %d av %d ok\n", n - bad, n);
   return bad ? 1 : 0;
 }

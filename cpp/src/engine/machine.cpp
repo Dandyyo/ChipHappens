@@ -87,7 +87,8 @@ void Machine::warn(const std::string& msg, const std::string& sev, bool once) {
   std::string k = once ? msg : msg + std::to_string(line) + ":" + std::to_string(doc);
   if (seen.count(k)) return;
   seen.insert(k);
-  if (probs.size() < 500) probs.push_back({doc, line, sev, msg});
+  // en feil sent i programmet må ikke bli borte fordi listen alt er full av meldinger
+  if (probs.size() < (sev == "feil" && !opt.legacyTime ? 1000u : 500u)) probs.push_back({doc, line, sev, msg});
 }
 
 /* ---------- Variabler ---------- */
