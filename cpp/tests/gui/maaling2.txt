@@ -25,6 +25,14 @@ click XY 7 5
 ro
 measis Diameter 10   (radius 5)
 meashas linje 30
+click XY -12 2
+ro
+measis Diameter 4   (radius 2)
+meashas linje 34
+click XY -12 -8
+ro
+measis Diameter 4   (radius 2)
+meashas linje 38
 view 4
 ro
 meas 1

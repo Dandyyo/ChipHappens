@@ -2,6 +2,9 @@ open @EKS@/eksempel-integrex.eia
 ro
 guess
 matsim 1
+scol 2
+ro
+devwait
 scol 1
 pos 20
 ro

@@ -88,6 +88,9 @@ static void files() {
   const std::string a = "solid x\nfacet normal 0 0 1\n outer loop\n  vertex 0 0 0\n  vertex 1.5e0 0 0\n  vertex 0 1 0\n endloop\nendfacet\nendsolid x\n";
   std::string A = a, b = stl({{0, 0, 0}, {1.5f, 0, 0}, {0, 1, 0}});
   for (char& c : A) c = (char)std::toupper(c);
+  std::string K = a;
+  K.replace(K.find("0 0 0"), 5, "0,0 0,000 0"); K.replace(K.find("1.5e0"), 5, "1,5e+00");
+  read("tekst med desimalkomma", K);
   read("tekst", a); read("tekst med store bokstaver", A); read("binær", b); read("binær med byte til overs", b + "ab");
   std::memcpy(&b[0], "solid part", 10);
   read("binær med «solid»", b); read("binær med «solid» og byte til overs", b + std::string(2, '\0'));

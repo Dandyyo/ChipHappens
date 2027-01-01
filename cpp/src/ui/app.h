@@ -73,8 +73,9 @@ struct App {
 
   // simulering
   std::shared_ptr<SimResult> sim;      // gjeldende
-  std::shared_ptr<SimResult> pending;
+  std::shared_ptr<SimResult> pending;  // skrives av arbeideren: bare med mu låst så lenge den går
   std::mutex mu;
+  bool simPending() { std::lock_guard<std::mutex> l(mu); return pending != nullptr; }
   std::thread worker;
   std::atomic<long long> gen{0};
   long long wantGen = 0;
@@ -205,7 +206,7 @@ struct App {
   // sammenligning med CAD-modell
   bool modelWin = false; std::shared_ptr<const StlModel> modelRaw; int modelRev = 0; std::string modelPath, modelErr, modelKey;
   struct FitJob { const char* fail = nullptr; std::atomic<float> prog{0}; std::atomic<bool> done{false}; ModelRef r; double score = 0; int doc = 0; };
-  struct GrvJob { const char* fail = nullptr; std::atomic<bool> done{false}; const void* sim = nullptr; std::map<std::string, ToolDef> res; std::string txt; int bad = 0; };
+  struct GrvJob { const char* fail = nullptr; std::atomic<bool> done{false}; long long sim = -1; std::map<std::string, ToolDef> res; std::string txt; int bad = 0; };
   struct LoadJob { const char* fail = nullptr;  /* satt når arbeidet stoppet */ std::atomic<bool> done{false}; std::string path, err; std::shared_ptr<StlModel> m; };
   bool idle();  // ingenting regnes i bakgrunnen (testene venter på dette)
   std::shared_ptr<LoadJob> loadJob; int loadFit = 0;  // modellen leses i bakgrunnen. loadFit: dokumentet som skal tilpasses etterpå

@@ -210,6 +210,7 @@ CylFit fitCylinder(const Solid& s, const D3& p, const D3& n) {
     ox = p[a] + (bx * yy - by * xy) / det; oy = p[b] + (by * xx - bx * xy) / det; k = dir;
     return std::hypot(p[a] - ox, p[b] - oy) > 1e-3;
   };
+  double straight = 0;  // andelen av normalene som står på tvers av aksen
   // 2. tilpass sirkel og akse til stadig større deler av flaten
   auto fit = [&](double reach, double tol) {
     nearEnds(s, p, reach, E, 30000); roll();
@@ -253,9 +254,9 @@ CylFit fitCylinder(const Solid& s, const D3& p, const D3& n) {
     f.rms = std::sqrt(f.rms / (double)P.size());
     f.arc = 0; for (auto q : seen) f.arc += q * 5;
     std::vector<double> turn;
-    f.skew = 0;
-    for (auto& q : N) { f.skew += dot3(q, axis) * dot3(q, axis); turn.push_back(std::atan2(dot3(q, v), dot3(q, u)) / DEG); }
-    f.skew = std::sqrt(f.skew / (double)N.size()) / DEG;
+    f.skew = 0; straight = 0;
+    for (auto& q : N) { const double a = dot3(q, axis); f.skew += a * a; straight += std::fabs(a) < 0.35 * DEG; turn.push_back(std::atan2(dot3(q, v), dot3(q, u)) / DEG); }
+    f.skew = std::sqrt(f.skew / (double)N.size()) / DEG; straight /= (double)N.size();
     // normalene på en kjegle ligger i et plan som ikke går gjennom null
     D3 mid{}; for (auto& q : N) mid = add(mid, q, 1 / (double)N.size());
     for (int i = 0; i < 3; i++) for (int j = 0; j < 3; j++) { A[i][j] = 0; for (auto& q : N) A[i][j] += (q[i] - mid[i]) * (q[j] - mid[j]); }
@@ -279,7 +280,8 @@ CylFit fitCylinder(const Solid& s, const D3& p, const D3& n) {
     f.axis = axis; f.c = c; f.R = R;
     f.ok = fits && f.rms < std::max(0.02, 0.01 * R);
     if (go == -2) first = f;
-    if (f.ok && (go == -2 ? f.skew < 0.35 : f.skew < 0.05 && f.same < 0.3 && R > 0.5 * s.h)) return f;
+    // et hull med kulebunn eller hulkil går jevnt over i den, så noen av normalene er skjeve
+    if (f.ok && (go == -2 ? f.skew < 0.35 || straight > 0.5 : f.skew < 0.05 && f.same < 0.3 && R > 0.5 * s.h)) return f;
   }
   f = first;
   f.cone = f.cone && f.ok;

@@ -798,6 +798,7 @@ void App::plotPanel(float w, float h) {
     for (double t : ts) key(toolColor(t), ("T" + fmt(t)).c_str(), false);
   } else { key(TH.feed, tr("G1 mating"), false); key(TH.arc, tr("G2/G3 bue"), false); key(TH.thr, tr("Gjenging"), false); }
   if (O.col == 4) key(TH.mut, tr("Luft"), false);
+  if (!plot.comp.empty()) key(TH.comp, tr("Kompensert bane"), false);
   if (limOn) key(TH.lim, tr("Utenfor grensene"), false);
   ImGui::NewLine();
   if (sim) { plotMax = ImVec2(ImGui::GetWindowPos().x + ImGui::GetWindowWidth(), ImGui::GetCursorScreenPos().y); plotFrame = frame; }

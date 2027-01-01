@@ -85,6 +85,10 @@ int main() {
   none("forsenkning 90°", h, 20, 4.5, -1.5, -q, q);
   dia("hull Ø10 under Ø10,5", h, -20, 0, 5, -9, -1, 0, 10, 0.01); dia("hull Ø10,5 over Ø10", h, -20, 0, 5.25, -3, -1, 0, 10.5, 0.01);
   dia("hulkil R3 i bunnen av et hull", h, 0, 22, 5 + 3 * q, -7 - 3 * q, -q, q, 6, 0.06); dia("kulebunn R3", h, 0, -22, 3 * std::cos(nc::PI / 6), -8.5, -std::cos(nc::PI / 6), 0.5, 6, 0.12);
+  // veggen over bunnen: normalene i hulkilen nærmest veggen trakk med seg, så hullet ga feil diameter eller ingen
+  { Solid g; g.initBox(-35, 35, -35, 35, -60, 0);
+    applyPrims(g, {Prim::stamp(tool(8.8, 8.8, false), {10, -10, -30}, {0, 0, 1}), Prim::stamp(tool(5, 5, false), {-18, 14, -22}, {0, 0, 1}), Prim::stamp(tool(9, 4, false), {-15, -15, -30}, {0, 0, 1})});
+    for (double z : {-5., -12., -16.}) { dia("hull med kulebunn R8.8, Z" + nc::fmt(z), g, 10, -10, 8.8, z, -1, 0, 17.6, 0.02); dia("hull med kulebunn R5, Z" + nc::fmt(z), g, -18, 14, 5, z, -1, 0, 10, 0.02); dia("hull med hulkil R4, Z" + nc::fmt(z), g, -15, -15, 9, z, -1, 0, 18, 0.02); } }
   bool mil = false; for (auto& q2 : m->steps) mil |= q2.mill && q2.t == 1;
   ok("fresing i programmet", mil);
   int k = line({8, 0, -6}, {0, 0, 1}); ok("steg: bunn i sporet", k == 22, std::to_string(k));

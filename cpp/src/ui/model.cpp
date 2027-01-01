@@ -2,6 +2,7 @@
 #include "model.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -83,7 +84,15 @@ bool StlModel::load(const std::string& d, std::string& err) {
       char* e = nullptr;
       V v{};
       bool ok = true;
-      for (int a = 0; a < 3 && ok; a++) { v[a] = std::strtof(s, &e); ok = e != s; s = e; }
+      for (int a = 0; a < 3 && ok; a++) {
+        v[a] = std::strtof(s, &e); ok = e != s;
+        if (ok && *e == ',' && std::isdigit((unsigned char)e[1]) && std::find(s, (const char*)e, '.') == e) {  // desimalkomma
+          std::string t(s, (size_t)(e - s) + 1 + std::strspn(e + 1, "0123456789eE+-"));
+          t[(size_t)(e - s)] = '.';
+          v[a] = std::strtof(t.c_str(), &e); e = const_cast<char*>(s) + (e - t.c_str());
+        }
+        s = e;
+      }
       if (!ok) continue;
       q[k++] = v;
       if (k == 3) { add(q[0], q[1], q[2]); k = 0; if (p.size() > MAXT * 3) { err = tr("Modellen har over 4 millioner trekanter. Eksporter den grovere."); p.clear(); return false; } }
