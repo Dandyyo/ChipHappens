@@ -780,6 +780,15 @@ struct Runner {
     }
   }
 
+  // Siden av aksen dreiestålet står på når steget begynner. Planing litt forbi senter bytter ikke side: stålet sitter som før
+  double sideAt(int i, double lim) const {
+    for (int j = i; j >= 0 && m.steps[(size_t)j].ti == m.steps[(size_t)i].ti; j--) {
+      const double* a = &m.pts[(size_t)m.steps[(size_t)j].a * 3], r = sr(a[0], a[1]);
+      if (std::fabs(r) > lim || (std::fabs(r) > 1e-6 && (j == 0 || m.steps[(size_t)j - 1].t == 0))) return r < 0 ? -1 : 1;
+    }
+    return 1;
+  }
+
   void turn(int i) {
     const Step& s = m.steps[i];
     const auto& P = m.pts;
@@ -871,6 +880,14 @@ struct Runner {
         last = q0 + 1 == n;
         seg(zc, 0, zb, std::fabs(rb));
       } else seg(za, std::fabs(ra), zb, std::fabs(rb));
+      // Forbi senter går resten av skjæret over aksen. Regnet bare med avstanden sto det igjen en tapp etter neseradien midt på flaten
+      if (!rapid && !d->round()) {
+        const double a = C ? sr((*C)[q0][0], (*C)[q0][1]) : ra, b = C ? sr((*C)[q0 + 1][0], (*C)[q0 + 1][1]) : rb, t = C ? sh.tr : 0, lim = 2 * d->R + 1.5;
+        if (std::min(a, b) < t && std::min(std::fabs(a), std::fabs(b)) <= lim) {
+          const double sd = sideAt(i, lim), x = a * sd - t, y = b * sd - t;
+          if (std::min(x, y) < 0 && std::min(x, y) > -lim) vol += R.add(sweep2(sh.poly, za, x, zb, y));
+        }
+      }
     }
     if (st && !rapid) regVol.push_back({i, vol});
   }

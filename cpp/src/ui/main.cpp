@@ -321,7 +321,7 @@ void App::runTest() {
     else if (cmd == "type") { ed().focused = true; ed().insert(arg); changed(cur()); }
     else if (cmd == "undo") { ed().undo(); changed(cur()); }
     else if (cmd == "pick") { Document* f = nullptr; for (auto& d : docs) if (d->name == arg) f = d.get(); if (f) pick(act, f); else std::fprintf(stderr, "AVVIK %s er ikke åpen\n", arg.c_str()); }
-    else if (cmd == "pane") act = std::atoi(arg.c_str());
+    else if (cmd == "pane") { const int i = arg == "1"; if (act != i) { act = i; refresh(); } }  // som et klikk i ruten
     else if (cmd == "plot") O.plot = arg == "1";
     else if (cmd == "side") O.side = arg == "1";
     // vent N bilder. «ro» venter til alt i bakgrunnen er ferdig, og er det som skal brukes før en kontroll eller et bilde
