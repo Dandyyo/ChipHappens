@@ -108,6 +108,27 @@ TurnShape makeTurnShape(const ToolDef& d, const Machine& m, const std::vector<in
     bz += w * (z1 - z0) / Lm; br += w * (r1 - r0) / Lm;
   }
   if (fl > 0 && r0a >= 0 && std::fabs(r0a - fr / fl) > 0.2) br += r0a > fr / fl ? 0.3 : -0.3;
+  // Stikkstål går rett inn og samme vei ut, og mater ofte ut også. Da sier ilgangen etterpå ingenting: den går videre til neste sted
+  if (d.kind == ToolDef::GROOVE) for (size_t q = 0; q < steps.size(); q++) {
+    const Step& s = m.steps[steps[q]];
+    if (s.t == 0 || s.ref) continue;
+    auto dir = [&](const Step& x) {
+      P2 w{P[x.b * 3 + 2] - P[x.a * 3 + 2], std::fabs(sr(P[x.b * 3], P[x.b * 3 + 1])) - std::fabs(sr(P[x.a * 3], P[x.a * 3 + 1]))};
+      const double l = std::hypot(w[0], w[1]);
+      return l < 0.01 ? P2{0, 0} : P2{w[0] / l, w[1] / l};
+    };
+    const P2 u = dir(s), n = q + 1 < steps.size() && !m.steps[steps[q + 1]].ref ? dir(m.steps[steps[q + 1]]) : P2{0, 0};
+    if (u[0] * n[0] + u[1] * n[1] < -0.99) {  // ikke fram og tilbake langs bunnen etter innstikket: det er dreiing med siden av platen
+      bool side = false;
+      for (size_t j = q; j-- > 0 && m.steps[steps[j]].t > 0 && !side;) {
+        const P2 p = dir(m.steps[steps[j]]);
+        side = p[0] * p[0] + p[1] * p[1] > 0.5 && std::fabs(u[0] * p[0] + u[1] * p[1]) < 0.5;
+      }
+      if (!side) { bz += 2 * n[0]; br += 2 * n[1]; }
+    }
+    const bool first = q > 0 && m.steps[steps[q - 1]].t == 0 && !m.steps[steps[q - 1]].ref, last = q + 1 < steps.size() && m.steps[steps[q + 1]].t == 0;
+    if (first != last && std::max(std::fabs(u[0]), std::fabs(u[1])) > 0.99) { const double w = last ? 0.6 : -0.6; bz += w * u[0]; br += w * u[1]; }
+  }
   if ((d.kind == ToolDef::TURN || d.kind == ToolDef::UNKNOWN) && br > -0.3 && (inner || insideHole(m, steps) > 0)) {
     const double w = std::max(std::fabs(bz), 0.3);
     bz = bz < 0 ? -w : w; br = -w;
@@ -644,6 +665,7 @@ struct Runner {
     };
     auto hits = [&](const std::vector<P2>& p) { const auto q = cut(p); return q.size() > 2 && fx.turned(sweep2(q, za, ra, zb, rb)) > 0.1; };
     if (!d.round() && hits(sh.nose)) { note(i, 8); return; }
+    if (sh.idle) return;
     if (hits(sh.poly)) { note(i, guess ? 16 : 8); if (!guess) return; }
     for (auto& q : sh.hold) if (hits(q)) { note(i, sh.est || guess ? 16 : 8); return; }
     if (d.round()) {  // bor på dreiesenter
@@ -1420,14 +1442,20 @@ void runSolid(SolidRun& run, const Machine& m) {
     else { circle(sh.nose, sh.cz, sh.cr, std::max(0.05, std::min(d.R, 2.0)), 12); sh.nose = hull(sh.nose); rapidShape(sh, d, run.start.h); addHolder(sh, d, s, rmin, zh - zl); }
     return sh;
   };
+  std::vector<char> fedTool(run.defs.size(), 0);  // verktøy med mating et eller annet sted i programmet
+  for (auto& s : S0) if (s.t > 0 && !s.ref && s.ti >= 0 && s.ti < (int)fedTool.size()) fedTool[(size_t)s.ti] = 1;
   std::map<int, std::vector<int>> unsure;  // første steg -> operasjoner der bevegelsene ikke viser om skjæret står i et hull
   for (auto& st : turnOps(m)) {
     const int ti = cutStep(m, st).ti;
     bool fed = false;
     for (int q : st) fed = fed || S0[q].t > 0;
-    if (!fed || ti >= (int)run.defs.size()) continue;
+    if (ti >= (int)run.defs.size()) continue;
     const ToolDef& d = run.defs[ti];
+    // Et verktøy som aldri mates, prøves i ilgang: da er G1 gjerne glemt. Ukjente verktøy er ofte stangstopp og griper, som skal inntil
+    const bool idle = !fed && d.kind != ToolDef::UNKNOWN && !fedTool[(size_t)ti];
+    if (!fed && !idle) continue;
     run.shapes.push_back(shape(st, false));
+    if (idle) { TurnShape& sh = run.shapes.back(); sh.idle = true; sh.hold.clear(); sh.body.clear(); if (!d.round()) sh.rap = {sh.nose = {{-0.5, -0.5}, {0.5, -0.5}, {0.5, 0.5}, {-0.5, 0.5}}}; }
     for (int q : st) run.shapeOf[q] = (int)run.shapes.size() - 1;
     if ((d.kind == ToolDef::TURN || d.kind == ToolDef::UNKNOWN) && std::fabs(std::sin(run.shapes.back().beta)) < 0.35 && insideHole(m, st) == 0) unsure[st.front()] = st;
   }

@@ -12,7 +12,7 @@ static int antall = 0, feil = 0;
 static void ok(const std::string& hva, bool b, const std::string& fikk = "") { antall++; if (!b) { feil++; std::printf("FEIL %s%s%s\n", hva.c_str(), fikk.empty() ? "" : ": ", fikk.c_str()); } }
 static void near(const std::string& hva, double fikk, double skal, double tol) { ok(hva, std::fabs(fikk - skal) <= tol, fmt(fikk, 3) + ", skal være " + fmt(skal, 3)); }
 
-struct Emne { double d = 100, l = 60, id = 0; Chuck kjoks; };
+struct Emne { double d = 100, l = 60, id = 0; Chuck kjoks; double subL = 0; };
 using Endre = std::function<void(ToolDef&)>;
 struct Kjort {
   Doc doc; std::unique_ptr<Machine> m; Analysis a; SolidRun run;
@@ -36,6 +36,7 @@ static std::unique_ptr<Kjort> go(const std::string& prg, const char* maskin, con
   if (!regn) return k;
   r.chuck[0] = e.kjoks;
   r.start.initCyl(0, e.l, e.d, e.id);
+  if (e.subL > 0) { r.xf.on = true; r.xf.L = e.subL; }
   runSolid(r, *k->m);
   return k;
 }
@@ -133,6 +134,31 @@ static void maalPaaDelen() {
     ok(std::string(T) + ": målet er anslått", !k->run.defs[0].known);
   }
 }
+// Er G1 glemt, går hele operasjonen i ilgang, og da skal den meldes. Stangstopp og griper er ukjente verktøy og står inntil med vilje
+static void glemtG1() {
+  auto k = go(FL + "CNMG 120408" + SP + "G0 X90. Z2.\nZ-20. F0.2\nX102.\nZ2.\n" + SLUTT, "fl");
+  ok("dreiestål uten G1", k->pa(7, k->run.hits) == 1 && k->tatt() < 1);
+  k = go(FL + "BOR Ø20" + SP + "G0 X0 Z5.\nZ-30. F0.1\nG0 Z5.\n" + SLUTT, "fl");
+  ok("bor uten G1", k->pa(7, k->run.hits) == 1);
+  k = go(FL + "CNMG 120408" + SP + "G0 X102. Z2.\nZ-20.\nX110.\nZ2.\n" + SLUTT, "fl");
+  ok("utenfor emnet", k->run.hits.empty() && k->run.estHits.empty());
+  k = go(FL + "STANGSTOPP" + SP + "G0 X0 Z0.\nG0 Z50.\n" + SLUTT, "fl");
+  ok("stangstopp", k->run.hits.empty());
+}
+// Stikkstål som mater ut av sporet igjen: ilgangen etterpå går til neste sted og sier ingenting om hvor holderen er
+static void stikkretning() {
+  struct { const char* navn; const char* prg; double skal; Emne e; double vol; } T[] = {
+    {"utvendig, mater ut", "G0 X104. Z-22.\nG1 X90. F0.1\nG1 X104.\nG0 X200. Z100.\n", 90, {}, ring(100, 90, 3)},
+    {"utvendig, mater ut og ilgang i Z", "G0 X104.\nG0 Z-22.\nG1 X90. F0.1\nX104.\nG0 Z-25.\nG1 X90.\nX104.\nG0 Z50.\nX200.\n", 90, {}, ring(100, 90, 6)},
+    {"innvendig, mater ut", "G0 X36. Z5.\nG0 Z-22.\nG1 X50. F0.1\nG1 X36.\nG0 Z5.\nG0 X200. Z100.\n", -90, {100, 60, 40}, ring(50, 40, 3)},
+    {"plan, mater ut", "G0 X60. Z2.\nG1 Z-5. F0.1\nG1 Z2.\nG0 X200.\nZ100.\n", 0, {}, ring(63, 57, 5)}};
+  for (auto& t : T) {
+    auto k = go(FL + "STIKKSTAL B3 R0.1" + SP + t.prg + SLUTT, "fl", t.e, [](ToolDef& d) { d.ref = 0; d.src = 2; });
+    near(std::string("stikkstål ") + t.navn + ": retning", k->run.shapes[0].beta * 180 / PI, t.skal, 1e-6);
+    near(std::string("stikkstål ") + t.navn + ": volum", k->tatt(), t.vol, 0.05 * t.vol);
+    ok(std::string("stikkstål ") + t.navn + ": uten treff", k->run.hits.empty());
+  }
+}
 // Stikkstål målt i venstre eller høyre hjørne, B3 R0,4, med G41/G42 langs veggen: veggen skal stå der den er programmert
 static void stikk() {
   for (int ref : {1, 2}) {
@@ -228,7 +254,7 @@ static void sjekkpunkt() {
 }
 
 int main() {
-  plate(); bor(); tapp(); maalPaaDelen(); stikk(); ilgang(); gjenge(); langsAksen(); bue(); forslag(); sjekkpunkt();
+  plate(); bor(); tapp(); maalPaaDelen(); glemtG1(); stikkretning(); stikk(); ilgang(); gjenge(); langsAksen(); bue(); forslag(); sjekkpunkt();
   std::printf("%d kontroller, %d feil\n", antall, feil);
   return feil != 0;
 }

@@ -890,7 +890,7 @@ bool Plot::toolAt(int si, float A[4][3], bool& hit) const {
   const ToolDef& d = tools[s.ti];
   hit = false;
   if (!s.mill && !d.round()) {
-    if (!solid || si >= (int)solid->shapeOf.size() || solid->shapeOf[si] < 0) return false;
+    if (!solid || si >= (int)solid->shapeOf.size() || solid->shapeOf[si] < 0 || solid->shapes[(size_t)solid->shapeOf[si]].idle) return false;
     double r = std::hypot(P[0], P[1]), ux = r > 1e-6 ? P[0] / r : 1, uy = r > 1e-6 ? P[1] / r : 0;
     if (std::fabs(P[1]) < 1e-6) { ux = P[0] < 0 ? -1 : 1; uy = 0; }
     double q[3][3] = {{0, 0, 1}, {ux, uy, 0}, {-uy, ux, 0}};
