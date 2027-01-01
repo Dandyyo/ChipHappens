@@ -828,6 +828,7 @@ const char* Machine::counts(const Block& b, const std::vector<Word>& ws) const {
   if (b.hasM(98) || b.hasM(198)) return "Q";  // Q er blokknummeret i kallet
   bool drill = cyc && (lathe || cyc->g >= 2830);
   for (int g : b.G) {
+    if (g == 109) return "X";  // G10.9 X1 er diameter og X0 radius
     if (g == 710 || g == 720 || (lathe && (g == 700 || g == 730)) || (g >= 2700 && g <= 2730)) return has('P') && has('Q') ? "Q" : g % 100 == 30 ? "R" : "";  // R: antall kutt i G73
     if ((lathe && g > 800 && g < 900) || (g >= 2830 && g < 2900)) return "K";  // K er antall hull
     if (g <= 30 || (g >= 320 && g <= 340) || g == 800) drill = false;
@@ -1438,9 +1439,11 @@ bool Machine::drill(double* W, bool* has, bool* dec, std::array<int, 3>*) {
     if (c.g == 2830 || c.g == 2870) c.Q = NIL;  // Q gjelder bare blokken den står i
   }
   if (H('Q')) c.Q = std::fabs(um('Q'));
-  if (H('P')) c.P = Wv('P');
+  // I dreiemaskinens borsykluser er Q uten desimalpunkt tusendeler (13-3-9: Q5000 er 5 mm). Under 100 er det trolig ment som mm
+  if (H('Q') && !opt.legacyTime && maz && la && opt.calc && !dec[Li('Q')] && c.Q >= 100) c.Q /= 1000;
+  if (H('P')) c.P = Wv('P') * (dec[Li('P')] && !opt.legacyTime ? 1000 : 1);  // P.2 er sekunder, som i G4
   double n;
-  if (maz && c.g < 2830) n = H('L') ? Wv('L') : 1;
+  if (maz && (!la || (opt.legacyTime && c.g < 2830))) n = H('L') ? Wv('L') : 1;  // K er antallet i dreiemaskinens borsykluser
   else n = H('K') ? Wv('K') : H('L') ? Wv('L') : 1;
   if (n <= 0) return false;
   if (isNil(c.Z)) { warn("G" + gName(c.g) + tr(" mangler ") + std::string(1, dk) + tr("-dybde"), "feil", false); return false; }
@@ -1505,12 +1508,14 @@ bool Machine::drill(double* W, bool* has, bool* dec, std::array<int, 3>*) {
     double gap = mod.unit == 20 ? 0.04 : 1;
     if (pk && c.Q > 0) {
       double z = c.R; int g = 0;
-      while (upd * (z - c.Z) > 1e-9 && g++ < 500) {
+      const int most = opt.legacyTime ? 500 : 2000;
+      while (upd * (z - c.Z) > 1e-9 && g++ < most) {
         if (z != c.R && pk == 2) emit(0, {at(z + upd * gap)});
         z = upd * (z - c.Q * upd - c.Z) < 0 ? c.Z : z - c.Q * upd;
         emit(1, {at(z)});
         if (upd * (z - c.Z) > 1e-9) emit(0, {at(pk == 1 ? z + upd * gap : c.R)});
       }
+      if (!opt.legacyTime && upd * (z - c.Z) > 1e-9) emit(1, {at(c.Z)});  // svært små stikk: resten i ett, så hullet blir helt
     } else {
       tap = !tapping ? 0 : pitch ? 2 : 1;
       emit(tapping ? 4 : 1, {at(c.Z)});

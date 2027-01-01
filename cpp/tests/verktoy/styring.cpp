@@ -236,6 +236,12 @@ static void hull() {
   lik(u->steg(7, 0).C, 60, "G91 C30. i G283"); lik(u->steg(7, -1).C, 90, "K2 gjentar C"); { double z = 1e9; for (auto& s : u->m->steps) if (s.line == 6) z = std::min(z, u->slutt(s)[2]); lik(z, -7, "dybden måles fra R-punktet: 5 - 2 - 10"); }
   u = go("maz", R + "G90 G283 C60. Z-10. R2. F100.\nG80\nM30"); { double z = 1e9; for (auto& s : u->m->steps) if (s.line == 6) z = std::min(z, u->slutt(s)[2]); lik(z, -10, "G90: dybden er koordinaten"); } lik(u->steg(7, 0).C, 60, "G90 C60.");
   u = go("maz", R + "G283 X40. U90. Z-10. R2. F100.\nG80\nM30"); lik(std::hypot(u->slutt(u->steg(7, -1))[0], u->slutt(u->steg(7, -1))[1]), 20, "U i G283 flytter ikke X");
+  // Q uten desimalpunkt er tusendeler (13-3-9: Q5000), og P.2 er sekunder. 20 mm med Q5. gir fire stikk
+  for (const char* q : {"Q5000", "Q5.", "Q5"}) { u = go("maz", R + "G283 X40. C30. Z-20. R5. " + q + " P.2 F200.\nG80\nM30"); int k = 0; for (auto& x : u->m->steps) k += x.line == 6 && x.t == 1; ok(k == 4, std::string("G283 ") + q + ": " + std::to_string(k) + " stikk"); lik(u->pause(), 0.2, std::string("P.2 i G283 ") + q); }
+  // K er antall hull også på QuickTurn, og svært små stikk gir likevel et helt hull
+  u = go("qt", "G98\nM200\nS2000 M203\nG0 X30. Z5. C0.\nG83 Z-15. H90. R-3. F150. K3\nG80\nM30"); lik(u->steg(5, -1).C, 270, "G83 H90. K3 på QuickTurn");
+  u = go("maz", MAZ + "G0 X0. Y0. Z5.\nG83 Z-150. R2. Q0.01 F200.\nG80\nM30"); { double z = 1e9; for (auto& x : u->m->steps) z = std::min(z, u->slutt(x)[2]); lik(z, -150, "G83 med Q0.01"); }
+  u = go("maz", MAZ + "G10.9 X1\nG0 X40000 Y0 Z5000\nM30", uten()); sted(*u, u->steg(6), 20, 0, 5, "G10.9 X1 når tall uten desimalpunkt er tusendeler");
   // G16 i G12.1: C er vinkelen også i borsyklusene
   u = go("maz", MAZ + "G0 X100. C0. Z5.\nG12.1\nG16\nG81 X50. C30. Z-5. R2. F100.\nC60.\nG80\nM30"); sted(*u, u->steg(8, 0), 50 * std::cos(30 * D2R), 25, 5, "G81 X50. C30. i G16 og G12.1"); sted(*u, u->steg(9, 0), 25, 50 * std::cos(30 * D2R), 5, "C60.");
 }
