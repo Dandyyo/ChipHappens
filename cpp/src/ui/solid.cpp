@@ -254,19 +254,36 @@ TurnShape makeTurnShape(const ToolDef& d, const Machine& m, const std::vector<in
     for (int i = (int)std::ceil(c - half + 0.6); i <= (int)std::floor(c + half - 0.6); i++) g += hist[((i % 180) + 180) % 180];
     return g;
   };
+  // Der et rett kutt slutter med ilgang, kan det stå igjen en vegg. Da må hele platen ligge bak spissen i materetningen (κ 90° eller mer),
+  // ellers blir veggen skåret på skrå. Går kuttene begge veier, sier de ingenting. Mating mot den frie enden og mot holderen kan være retrett.
+  bool wall[2][2] = {};  // [Z, X][negativ, positiv retning]
+  const bool hole = sb < -0.05;  // borestål
+  for (size_t q = 0; q < steps.size(); q++) {
+    const Step& s = m.steps[steps[q]];
+    if (s.t != 1 || (q + 1 < steps.size() && m.steps[steps[q + 1]].t != 0 && !leadMove(q + 1))) continue;
+    const double r1 = std::fabs(sr(P[s.b * 3], P[s.b * 3 + 1])), dz = P[s.b * 3 + 2] - P[s.a * 3 + 2], dr = r1 - std::fabs(sr(P[s.a * 3], P[s.a * 3 + 1]));
+    if (std::fabs(dz) > 0.5 && std::fabs(dr) < 0.02 * std::fabs(dz) && (dz > 0 == (sp == 2) || dz * cb < 0.17 * std::fabs(dz))) wall[0][dz > 0] = true;
+    if (std::fabs(dr) > 0.5 && std::fabs(dz) < 0.02 * std::fabs(dr) && r1 > 1 && dr > 0 == hole) wall[1][dr > 0] = true;
+  }
+  const int tz = wall[0][1] - wall[0][0], tr = wall[1][1] - wall[1][0];
+  auto shy = [&](double c) {  // legges til mm skåret i konturen: nok til å velge mellom stillinger som ellers er like gode
+    const double a0 = (c - half) * DEG, a1 = (c + half) * DEG;
+    auto over = [](double v) { return v > 0.012 ? 0.1 * (1 + v) : 0; };  // v: hvor langt forbi veggen platen heller
+    return over(std::max(tz * std::cos(a0), tz * std::cos(a1))) + over(std::max(tr * std::sin(a0), tr * std::sin(a1)));
+  };
   sh.gouge = 0;
   double e0, a = ang, bd = beta / DEG;
   if (d.sa >= 0 && d.kind == ToolDef::TURN) {
     // skjæret er fast i holderen. Er siden ikke oppgitt, velges den som går klar av konturen
     const double p = normA(base + d.sa * DEG), n = normA(base - d.sa * DEG);
-    auto cost = [&](double t) { return (d.shape == 'R' ? 0 : gouge(t / DEG)) + 0.01 * std::fabs(normA(t - beta)) / DEG; };
+    auto cost = [&](double t) { return (d.shape == 'R' ? 0 : gouge(t / DEG) + shy(t / DEG)) + 0.0005 * std::fabs(normA(t - beta)) / DEG; };
     const double t = d.saSide == 1 ? p : d.saSide == 2 ? n : cost(p) <= cost(n) ? p : n;
     if (d.shape != 'R') { sh.gouge = gouge(t / DEG); const double c = std::atan2(std::fabs(std::sin(t)), std::fabs(std::cos(t))) / DEG; sh.kr = (d.face ? 90 + c : 180 - c) - half; }
     beta = sh.beta = t;
     e0 = -a / 2;
   } else if (d.kr > 0 && d.shape != 'R') {
     // innstillingsvinkelen måles fra materetningen mot spindelen; skjærkanten ligger da i 180° - κ
-    double sz = bz >= 0 ? 1 : -1, srr = br >= 0 ? 1 : -1;
+    double sz = tz ? -tz : bz >= 0 ? 1 : -1, srr = br >= 0 ? 1 : -1;
     double lead = PI - d.kr * DEG, back = lead - ang;
     if (d.face) { lead = PI / 2 - lead; back = PI / 2 - back; }  // planing: det samme, målt fra matingen mot senter
     auto mir = [&](double t) { return std::atan2(srr * std::sin(t), sz * std::cos(t)); };
@@ -280,14 +297,15 @@ TurnShape makeTurnShape(const ToolDef& d, const Machine& m, const std::vector<in
     // stillingen nærmest beta der platen går klar av hele konturen
     double best = 1e30, bo = 0;
     for (int k = 0; k <= 170; k++) for (int sg : {1, -1}) {
-      double o = sg * k * 0.5, c = gouge(bd + o) + k * 0.0005;
+      double o = sg * k * 0.5, c = gouge(bd + o) + shy(bd + o) + k * 0.0005;
       if (c < best) { best = c; bo = o; }
     }
     sh.gouge = gouge(bd + bo);
     // midt i det frie området, så begge kanter får klaring
     double l = bo, h = bo;
-    while (l > bo - 40 && gouge(bd + l - 0.5) <= sh.gouge + 1e-6) l -= 0.5;
-    while (h < bo + 40 && gouge(bd + h + 0.5) <= sh.gouge + 1e-6) h += 0.5;
+    const double lim = sh.gouge + shy(bd + bo) + 1e-6;
+    while (l > bo - 40 && gouge(bd + l - 0.5) + shy(bd + l - 0.5) <= lim) l -= 0.5;
+    while (h < bo + 40 && gouge(bd + h + 0.5) + shy(bd + h + 0.5) <= lim) h += 0.5;
     if (h - l < 60) bo = std::fabs(bo) < 1e-9 ? std::max(l + std::min(5.0, (h - l) / 2), std::min(h - std::min(5.0, (h - l) / 2), 0.0)) : bo + (bo > 0 ? std::min(5.0, (h - bo) / 2) : -std::min(5.0, (bo - l) / 2));
     e0 = bo * DEG - a / 2;
   }
@@ -472,6 +490,7 @@ struct Runner {
   int endTi = -1; D3 endP{}, endV{};
   int minStep = 1 << 30, maxStep = -1;
   bool loaded = false;
+  P2 skew{}; int skewAt = -1;  // se turn(): steget som begynner litt fra veggen
   double work = 0;  // omtrent hvor mye det koster å regne stegene om igjen, i stråler. Likt hver gang, så sjekkpunktene også blir det
   double cost(const Prim& p) const {
     double n[3];
@@ -719,6 +738,18 @@ struct Runner {
         return;
       }
     }
+    // Rett ut fra en vegg skraper spissen kilen på noen få grader som skjærkanten lot stå. Det er ikke et treff: etter mating prøves
+    // ilgangen med enden flyttet litt fra veggen (6°, høyst 1,2 mm), og neste ilgang begynner der
+    P2 o0{0, 0}, o1{0, 0};
+    if (rapid && st && !d->round() && d->kind != ToolDef::GROOVE) {
+      if (skewAt == i) o0 = skew;
+      const Step* q = i > 0 ? &m.steps[(size_t)i - 1] : nullptr;
+      const double dz = P[s.b * 3 + 2] - P[s.a * 3 + 2], dr = std::fabs(sr(P[s.b * 3], P[s.b * 3 + 1])) - std::fabs(sr(P[s.a * 3], P[s.a * 3 + 1])), l = std::hypot(dz, dr);
+      if (q && q->t > 0 && !q->mill && q->ti == s.ti && q->sp == s.sp && l > 1e-6) {
+        const double k = (dz * std::sin(sh.dir) - dr * std::cos(sh.dir) < 0 ? 1 : -1) * std::min(0.1, 1.2 / l);
+        o1 = {dr * k, -dz * k}; skew = o1; skewAt = i + 1;
+      }
+    }
     const bool groove = rapid && i > 0 && m.steps[(size_t)i - 1].t == 4;  // ut av gjengen: skjer i rillen når den går på tvers
     TurnRegion& R = region(tagOf(s));
     const auto* C = comp(i);
@@ -739,7 +770,7 @@ struct Runner {
       if (!st || (groove && std::fabs(rb - ra) > 1e-6)) return;
       if (rapid && !sh.rap.empty() && !(hitMark[i] & 1)) {
         bool all = true;
-        for (auto& q : sh.rap) all = all && R.touch(sweep2(q, za, ra, zb, rb), 0.35 + S.h * 0.4, 0.4);
+        for (auto& q : sh.rap) all = all && R.touch(sweep2(q, za + o0[0], ra + o0[1], zb + o1[0], rb + o1[1]), 0.35 + S.h * 0.4, 0.4);
         if (all) note(i, 1);
       }
       int bit = sh.est ? 4 : 2;

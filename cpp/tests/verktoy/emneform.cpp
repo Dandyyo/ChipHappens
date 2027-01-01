@@ -67,6 +67,29 @@ static void plate() {
     }
     auto k = go(H + "G0 X96. Z2.\nG1 Z-30. F0.2\nG0 Z5.\n" + SLUTT, "fl");  // samme bane utenpå: ingen ting tyder på et hull
     near(n + "utvendig, rett ut i Z", k->tatt(), ring(100, 96, 30), 0.02 * ring(100, 96, 30));
+    // Ett kutt mot en vegg, med ilgang inn: veggen skal bli rett, og ilgangen ut langs den er ikke et treff
+    for (const char* ut : {"G0 X94.\nZ2.\n", "G0 U1. W0.5\nZ2.\n", "G0 X200. Z100.\n", "G1 X103.\nG0 Z2.\n"}) {
+      auto r = go(H + "G0 X90. Z2.\nG1 Z-20. F0.2\n" + ut + SLUTT, "fl");
+      near(n + "mot en vegg, ut med " + std::string(ut).substr(0, 5), r->tatt(), ring(100, 90, 20), (*T == 'D' ? 0.06 : 0.02) * ring(100, 90, 20));  // en spiss plate kan stå så den etterlater en skrå vegg
+      ok(n + "mot en vegg, uten treff", r->run.hits.empty() && r->run.bodyHits.empty());
+    }
+    k = go(H + "G0 X46. Z2.\nG1 Z-30. F0.2\nG0 X38.\nZ5.\n" + SLUTT, "fl", {100, 60, 40});
+    near(n + "innvendig mot en vegg", k->tatt(), ring(46, 40, 30), 0.02 * ring(46, 40, 30));
+    ok(n + "innvendig mot en vegg, uten treff", k->run.hits.empty());
+    k = go(H + "G0 X104. Z-3.\nG1 X40. F0.2\nG0 Z5.\n" + SLUTT, "fl");  // planing inn til et trinn
+    near(n + "planing inn til et trinn", k->tatt(), ring(100, 40, 3), 0.03 * ring(100, 40, 3));
+  }
+  // ilgang på tvers av en vegg er fortsatt et treff
+  auto t = go(FL + "CNMG 120408" + SP + "G0 X90. Z2.\nG1 Z-20. F0.2\nG0 Z-26.\nG0 X110.\n" + SLUTT, "fl");
+  ok("ilgang videre inn i veggen", t->pa(8, t->run.hits) == 1);
+  // G42 der en sylinder møter en bue rett utover: skjæret snur der de forskjøvne banene krysser hverandre, og tar ikke av sylinderen
+  for (const char* T : {"CNMG 120412", "DNMG 150608"}) {
+    auto k = go(FL + T + SP + "G0 X27. Z3.\nG42 G0 X23. Z1.\nG1 Z-8.5 F0.1\nG3 X37. Z-15.5 R7.\nG1 Z-20.\nX45.\nG40 G0 Z5.\n" + SLUTT, "fl", {42, 40});
+    const Solid e = solidAt(k->run, *k->m, (int)k->m->steps.size());
+    for (double z : {-5., -6.3, -7.}) {
+      const Solid::End* x = nullptr; const auto* q = e.ray(0, (int)std::lround((z - e.o[2]) / e.h), (int)std::lround(-e.o[1] / e.h), &x);
+      near(std::string("G42 fra sylinder til bue, ") + T + " Z" + fmt(z), q && q->n ? x[1].p : 0, 11.5, 0.05);
+    }
   }
 }
 
