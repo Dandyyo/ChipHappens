@@ -44,7 +44,6 @@ Built buildCycle(const json& c, const std::map<std::string, std::string>& v) {
     if (li == 0 && !fixG && !nG) parts.push_back(g);
     else if (li > 0 && g != "G130" && g != "G148") parts.push_back(g);
     if (g == "G130" && li == 1) parts.push_back("G130");
-    if (g == "G148" && li == 0) parts.push_back("G148");
     for (auto& f : ln) {
       auto& o = f["o"];
       std::string id = std::to_string(li) + f["id"].get<std::string>();

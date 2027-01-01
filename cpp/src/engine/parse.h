@@ -23,7 +23,7 @@ struct VK {
 struct Ctx;  // evaluering (maskinen)
 
 enum class Op : uint8_t { Const, Var, Neg, Mul, Div, And, Mod, Add, Sub, Or, Xor, EQ, NE, GT, GE, LT, LE, Func, True };
-enum Fn : uint8_t { F_SIN, F_COS, F_TAN, F_ASIN, F_ACOS, F_ATAN, F_SQRT, F_SQR, F_ABS, F_BIN, F_BCD, F_ROUND, F_RND, F_FIX, F_FUP, F_LN, F_EXP, F_POW, F_ADP, F_PRM, F_N };
+enum Fn : uint8_t { F_SIN, F_COS, F_TAN, F_ASIN, F_ACOS, F_ATAN, F_SQRT, F_SQR, F_ABS, F_BIN, F_BCD, F_ROUND, F_RND, F_FIX, F_FUP, F_LN, F_EXP, F_POW, F_ADP, F_PRM, F_ATN, F_N };  // ATN er en kortform av ATAN
 extern const char* const FUNCS[F_N];
 
 struct Node { Op op; uint8_t fn = 0; int a = -1, b = -1; double v = 0; int ref = -1; };
@@ -68,7 +68,7 @@ struct Block {
   bool hasOut = false; std::string out;  // DPRNT/BPRNT-innhold
   bool io = false;
   bool hasSetvn = false; long long setvnN = 0; std::vector<std::string> setvnNames;
-  int ifE = -1; bool then = false, ifb = false;
+  int ifE = -1; bool then = false, ifb = false, noThen = false;  // noThen: IF [..] ELSE, der ifE er det motsatte vilkåret
   bool isElse = false, elseIn = false, endif = false;
   int whileE = -1; long long doN = -1; long long endN = -1;
   bool hasG(int g10) const { for (int g : G) if (g == g10) return true; return false; }

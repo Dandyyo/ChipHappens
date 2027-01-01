@@ -37,7 +37,7 @@ struct MachineDef {
   // M-kode og spindelen den starter: 0 fres, 1 hoved, 2 andre, -1 fres når C-aksen er i bruk og ellers hoved.
   // Koden må ende på 3 (med klokken) eller 4 (mot klokken).
   std::vector<std::pair<int, int>> spin{{3, -1}, {4, -1}};
-  bool m5mill = false;   // M5 stopper bare fresespindelen
+  std::vector<std::pair<int, int>> stop{{5, 0}, {5, 1}};  // M-kode og spindelen den stopper
   bool millKnown = true; // M-kodene for fresespindelen er kjent, så retningen kan kontrolleres
   int sub1 = 0, sub2 = 0;     // M-kodene som velger hovedspindel og andre spindel
   std::vector<int> cOff{3, 4};  // M-koder som slipper C-aksen
@@ -51,6 +51,7 @@ struct MachineDef {
   std::vector<std::pair<std::string, std::string>> snippets;  // kodesnutter: navn og kode
 
   int spinOf(int m, bool cm) const { for (auto& s : spin) if (s.first == m) return s.second < 0 ? (cm ? 0 : 1) : s.second; return -1; }
+  bool stops(int m, int k) const { for (auto& s : stop) if (s.first == m && s.second == k) return true; return false; }
   bool ownSpin() const { for (auto& s : spin) if (s.second == 0) return true; return false; }  // fresespindelen har egne M-koder
   bool isWait(double m) const { return m >= waitLo && m <= waitHi; }
   bool offC(int m) const { for (int x : cOff) if (x == m) return true; return false; }
