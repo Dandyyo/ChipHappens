@@ -15,7 +15,7 @@ Het NC Editor til og med 2.6.2. Editor og simulator for NC-programmer til Mazak 
 Arbeidet er delt i to. **Er du i prosjektet «ChipHappens Runner»: følg bare `runner/LES-MEG.md`.** Resten av denne filen gjelder prosjektet «ChipHappens».
 
 «ChipHappens» gjør klart alt som krever at man forstår endringen, på én gren:
-1. Kode og nye tester. Kjør `tests/kjor.sh` og testene endringen gjelder.
+1. Kode og nye tester. Kjør `tests/kjor.sh` og testene endringen gjelder. Kjør også `./build-linux.sh` med samme Zig som Runner (`pip install ziglang==VERSJON`, se `runner/Dockerfile`): pakken bygges med clang og libc++, som avviser kode g++ godtar, og testene bruker g++.
 2. Nummeret i `cpp/VERSJON` («Om» og Windows-manifestet følger den).
 3. «## Nytt i X.Y.Z» i `cpp/README.md` (én setning som ingress, så punktene). Se over «Prøvd» og «Vær oppmerksom på». Dette blir utgivelsesteksten.
 4. `docs/revisjon/X.Y.Z.md`, teksten til revisjonsdokumentet: første linje til oversikten, så ingressen, så punktene. `{tester}` byttes med antall tester som besto. Se `docs/revisjon/2.13.2.md`.
@@ -118,6 +118,7 @@ Kjør bare testen det gjelder underveis. Runner kjører `alt` til slutt.
 - Spør aldri disken i tegningen av et vindu. En nettverksmappe som er borte, kan bruke et halvt minutt. Se `diskStat` i `app_ribbon.cpp`.
 - `xvfb-run -a` kan gi to samtidige tester samme skjerm, og da feiler de uten grunn. `kjor.py` gir derfor hver sitt nummer å lete fra.
 - Wine stopper ved start med enkelte miljøvariabler satt. `tests/kjor.py` starter det derfor med tomt miljø (`env -i`).
+- I libc++ er leddene i en `fs::path` midlertidige: `for (const fs::path& q : p)`, ikke `auto&`. Det stoppet Runner i byggingen av 2.14.0.
 - Zig slår av grensesjekkene i libc++ på to steder (`_LIBCPP_HARDENING_MODE` og `_LIBCPP_ASSERTION_SEMANTIC_DEFAULT`); begge må settes. `nccli --grensetest` skal krasje, og byggeskriptene kontrollerer det.
 
 ## Fasit

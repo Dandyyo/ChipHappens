@@ -142,7 +142,7 @@ std::string absolute(const std::string& path) {
   const fs::path p = fs::absolute(fs::u8path(path), ec);
   if (ec) return path;
   fs::path r;
-  for (auto& q : p) if (q != ".") r /= q;
+  for (const fs::path& q : p) if (q != ".") r /= q;  // ikke auto&: i libc++ (Zig) er leddene midlertidige
   return r.u8string();
 }
 // Operativsystemet slipper låsen når prosessen slutter, også etter et krasj. Filen blir liggende og betyr ingenting alene
