@@ -2560,5 +2560,7 @@
 "En del av økten kunne ikke leses.": "Part of the session could not be read.",
 " Emne og merker er husket til den åpnes igjen.": " The stock and markers are remembered until it is opened again.",
 "Jobbinfoen er låst av et annet program. Prøv igjen.": "The job info is locked by another program. Try again.",
-"Jobbinfoen kunne ikke leses.": "The job info could not be read."
+"Jobbinfoen kunne ikke leses.": "The job info could not be read.",
+" var endret på disken og er lest inn på nytt": " had changed on disk and has been reloaded",
+"Linjer på over 500 tegn er ikke med": "Lines longer than 500 characters are not included"
 }

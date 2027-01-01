@@ -41,7 +41,7 @@ target_link_libraries(nccli ncengine)
 
 # Emne, verktøy, modell, måling: alt i src/ui som ikke tegner noe. Deles av programmet og testene.
 # Nye filer uten ImGui/OpenGL legges til her, så kan de testes uten vindu.
-set(SOLID solid tri tools toolmesh cutsim model step cdt fixture measure checks loads textdoc settings files lang)
+set(SOLID solid tri tools toolmesh cutsim model step cdt fixture measure checks loads textdoc textops settings files lang)
 list(TRANSFORM SOLID PREPEND src/ui/)
 list(TRANSFORM SOLID APPEND .cpp)
 find_package(Threads REQUIRED)

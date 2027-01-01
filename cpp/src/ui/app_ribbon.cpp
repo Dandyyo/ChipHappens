@@ -870,7 +870,7 @@ void App::sheetDlg() {
   ImGui::PopStyleColor(3);
   if (html) {
     std::string base = d->name.substr(0, d->name.rfind('.'));
-    std::string p = pfd::save_file(tr("Lagre oppsettark"), (d->path.empty() ? "" : files::dirName(d->path) + "/") + base + tr("-oppsett.html"), {tr("Nettside"), "*.html"}, pfd::opt::force_overwrite).result();
+    std::string p = pfd::save_file(tr("Lagre oppsettark"), (d->path.empty() ? "" : files::dirName(d->path) + "/") + base + tr("-oppsett.html"), {tr("Nettside"), "*.html"}, pfd::opt::none).result();
     if (!p.empty()) {
       sheetPath = p; sheetPng = cfgDir + "/oppsett-plott.png";
       plot.savePng(sheetPng);

@@ -5,6 +5,9 @@
 #include <cmath>
 #include <chrono>
 #include <cstdio>
+#include <deque>
+#include <filesystem>
+#include <functional>
 #include <thread>
 #include <cstring>
 #include <cstdlib>
@@ -119,6 +122,10 @@ void App::frameUI() {
       if (t >= (int)m.tl.size()) stop();
     }
   }
+  // Tastene går til teksten i den aktive ruten. Et klikk tar dem derfra, og det som klikkes, kan gi dem tilbake: teksten selv,
+  // navigatoren og knapper som endrer teksten. Derfor før noe er tegnet
+  if (ImGui::IsMouseClicked(0) && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) ed().focused = false;
+  panes[1 - act].ed.focused = false;
   // globale hurtigtaster
   bool modal = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
   if (!modal) {
@@ -218,6 +225,12 @@ bool App::idle() {
 /* ---------- Testmodus: skriptede steg med skjermbilder ---------- */
 static std::vector<std::pair<std::string, ImVec4>> gPending;  // skjermbilder som skal tas etter tegning
 static ImGuiKey pendingUp = ImGuiKey_None;
+static std::deque<std::function<void()>> gLater;  // ett steg per bilde: knappen ned, så opp
+static ImGuiKey keyNamed(const std::string& n) {  // «a», «f12», «pagedown» som i ImGui::GetKeyName
+  for (int k = ImGuiKey_NamedKey_BEGIN; k < ImGuiKey_NamedKey_END; k++) if (lower(ImGui::GetKeyName((ImGuiKey)k)) == lower(n)) return (ImGuiKey)k;
+  return ImGuiKey_None;
+}
+static std::string unescape(const std::string& s) { std::string o; for (size_t i = 0; i < s.size(); i++) if (s[i] == '\\' && i + 1 < s.size() && s[i + 1] == 'n') { o += '\n'; i++; } else o += s[i]; return o; }
 void App::runTest() {
   // skript: én handling per linje, utført med noen bilders mellomrom
   static std::vector<std::string> steps;
@@ -228,6 +241,8 @@ void App::runTest() {
     steps = splitLines(t);
   }
   if (pendingUp != ImGuiKey_None) { ImGui::GetIO().AddKeyEvent(pendingUp, false); pendingUp = ImGuiKey_None; }
+  if (!gLater.empty()) { auto f = gLater.front(); gLater.pop_front(); f(); return; }
+  if (!ImGui::GetCurrentContext()->InputEventsQueue.empty()) return;  // ImGui deler tastene fra «write» på flere bilder
   if (wait > 0) { wait--; return; }
   if (pending || (worker.joinable() && !sim)) return;  // vent på simulering
   while (si < (int)steps.size()) {
@@ -296,7 +311,7 @@ void App::runTest() {
     else if (cmd == "stock") { Stock k; k.cyl = true; k.d = 120; k.l = 80; k.z = 1; double a = 0, b = 0, c = 0; if (std::sscanf(arg.c_str(), "%lf %lf %lf", &a, &b, &c) == 3) { k.d = a; k.l = b; k.z = c; } cur()->stock = k; plotExtra(); plot.fit(); }
     else if (cmd == "type") { ed().focused = true; ed().insert(arg); changed(cur()); }
     else if (cmd == "undo") { ed().undo(); changed(cur()); }
-    else if (cmd == "pick") { for (auto& d : docs) if (d->name == arg) pick(act, d.get()); }
+    else if (cmd == "pick") { Document* f = nullptr; for (auto& d : docs) if (d->name == arg) f = d.get(); if (f) pick(act, f); else std::fprintf(stderr, "AVVIK %s er ikke åpen\n", arg.c_str()); }
     else if (cmd == "pane") act = std::atoi(arg.c_str());
     else if (cmd == "plot") O.plot = arg == "1";
     else if (cmd == "side") O.side = arg == "1";
@@ -311,6 +326,7 @@ void App::runTest() {
     else if (cmd == "wait") { wait = std::atoi(arg.c_str()); return; }
     else if (cmd == "time") { if (sim) std::fprintf(stderr, "TID %s %.4f\n", cur()->name.c_str(), sim->m->time); }
     else if (cmd == "probs") { int f = 0; for (auto& p : allProbs()) if (p.sev == "feil") f++; std::fprintf(stderr, "FEIL %d\n", f); }
+    else if (cmd == "savedlg") save(cur(), true);  // gjennom filvalgvinduet (tests/gui/falsk/zenity)
     else if (cmd == "saveas") { cur()->path = arg; cur()->name = files::baseName(arg); cur()->mtime = -1; save(cur()); }
     else if (cmd == "line") { auto k = arg.find(' '); int l = std::atoi(arg.substr(0, k).c_str()) - 1; std::string want = k == std::string::npos ? "" : arg.substr(k + 1); std::string got = l >= 0 && l < (int)cur()->text.lines.size() ? cur()->text.lines[l] : "<mangler>"; std::fprintf(stderr, "%s linje %d: «%s»\n", got == want ? "OK" : "AVVIK", l + 1, got.c_str()); }
     else if (cmd == "dirty") std::fprintf(stderr, "ENDRET %d\n", (int)cur()->text.dirty());
@@ -322,6 +338,47 @@ void App::runTest() {
     else if (cmd == "msgis") std::fprintf(stderr, "%s melding: %s\n", msgText.find(arg) != std::string::npos ? "OK" : "AVVIK", msgText.c_str());
     else if (cmd == "rmfile") std::remove(arg.c_str());
     else if (cmd == "key") { ed().focused = true; ImGuiKey k = arg == "enter" ? ImGuiKey_Enter : arg == "bs" ? ImGuiKey_Backspace : arg == "del" ? ImGuiKey_Delete : arg == "home" ? ImGuiKey_Home : arg == "end" ? ImGuiKey_End : ImGuiKey_None; ImGui::GetIO().AddKeyEvent(k, true); pendingUp = k; }
+    // keys KOMBINASJON: ekte tastetrykk, for eksempel ctrl+shift+7, uten å gi teksten tastene først slik «key» og «type» gjør
+    else if (cmd == "keys") {
+      std::vector<ImGuiKey> ks; std::string c;
+      for (char ch : arg + "+") if (ch == '+') { ImGuiKey k = c == "ctrl" ? ImGuiKey_LeftCtrl : c == "shift" ? ImGuiKey_LeftShift : c == "alt" ? ImGuiKey_LeftAlt : keyNamed(c); if (k == ImGuiKey_None) std::fprintf(stderr, "AVVIK ukjent tast %s\n", c.c_str()); else ks.push_back(k); c.clear(); } else c += ch;
+      auto send = [](ImGuiKey k, bool down) {
+        ImGuiIO& q = ImGui::GetIO(); q.AddKeyEvent(k, down);
+        if (k == ImGuiKey_LeftCtrl) q.AddKeyEvent(ImGuiMod_Ctrl, down); else if (k == ImGuiKey_LeftShift) q.AddKeyEvent(ImGuiMod_Shift, down); else if (k == ImGuiKey_LeftAlt) q.AddKeyEvent(ImGuiMod_Alt, down);
+      };
+      for (ImGuiKey k : ks) send(k, true);
+      gLater.push_back([ks, send] { for (size_t i = ks.size(); i-- > 0;) send(ks[i], false); });
+    }
+    // write TEKST: tegn og Enter (\n) i samme bilde, som når man skriver fort mens programmet henger litt
+    else if (cmd == "write") {
+      ImGuiIO& q = ImGui::GetIO(); std::string c;
+      for (char ch : unescape(arg) + "\n") { if (ch != '\n') { c += ch; continue; } q.AddInputCharactersUTF8(c.c_str()); c.clear(); q.AddKeyEvent(ImGuiKey_Enter, true); q.AddKeyEvent(ImGuiKey_Enter, false); }
+    }
+    else if (cmd == "mouse") {  // klikk med venstre knapp i vinduet (1500 x 920)
+      float x = 0, y = 0; std::sscanf(arg.c_str(), "%f %f", &x, &y);
+      glfwSetCursorPos((GLFWwindow*)window, x, y);
+      gLater = {[] {}, [x, y] { ImGui::GetIO().AddMousePosEvent(x, y); }, [] { ImGui::GetIO().AddMouseButtonEvent(0, true); }, [] { ImGui::GetIO().AddMouseButtonEvent(0, false); }};
+    }
+    else if (cmd == "curis") { int l = 0, c = 0; const int q = std::sscanf(arg.c_str(), "%d %d", &l, &c); const Pos p = ed().cur; std::fprintf(stderr, "%s markør: linje %d kolonne %d\n", p.line + 1 == l && (q < 2 || p.col == c) ? "OK" : "AVVIK", p.line + 1, p.col); }
+    else if (cmd == "topis") std::fprintf(stderr, "%s øverste linje er %d\n", ed().top() + 1 == std::atoi(arg.c_str()) ? "OK" : "AVVIK", ed().top() + 1);
+    else if (cmd == "caretvis") std::fprintf(stderr, "%s markøren er på %.0f, plottet begynner på %.0f\n", ed().caretScreen.x < gPlotMin.x ? "OK" : "AVVIK", ed().caretScreen.x, gPlotMin.x);
+    else if (cmd == "dlgis") std::fprintf(stderr, "%s dialog: %s\n", dlg == arg ? "OK" : "AVVIK", dlg.c_str());
+    else if (cmd == "docis") std::fprintf(stderr, "%s program: %s\n", cur()->name == arg ? "OK" : "AVVIK", cur()->name.c_str());
+    else if (cmd == "simis") { std::string n; for (auto& d : docs) if (sim && d->id == sim->docId) n = d->name; std::fprintf(stderr, "%s simulert: %s\n", n == arg ? "OK" : "AVVIK", n.c_str()); }
+    else if (cmd == "lines") std::fprintf(stderr, "%s antall linjer: %zu\n", (int)cur()->text.lines.size() == std::atoi(arg.c_str()) ? "OK" : "AVVIK", cur()->text.lines.size());
+    else if (cmd == "foldis") std::fprintf(stderr, "%s brettet: %zu\n", (int)cur()->text.folded.size() == std::atoi(arg.c_str()) ? "OK" : "AVVIK", cur()->text.folded.size());
+    else if (cmd == "fold") cur()->text.toggleFold(std::atoi(arg.c_str()) - 1);
+    else if (cmd == "skip") toggleSkip();
+    else if (cmd == "comment") toggleComment();
+    else if (cmd == "regex") findRe = arg == "1";
+    else if (cmd == "replace" || cmd == "replaceall") { findR = arg; findReplace(cmd == "replaceall"); }
+    else if (cmd == "findis") std::fprintf(stderr, "%s søk: %s\n", findInfo == arg ? "OK" : "AVVIK", findInfo.c_str());
+    else if (cmd == "diff") goDiff(std::atoi(arg.c_str()) - 1);
+    else if (cmd == "diffis") { const std::string t = std::to_string(cmp.i + 1) + " av " + std::to_string(cmp.b.size()); std::fprintf(stderr, "%s forskjell %s\n", t == arg ? "OK" : "AVVIK", t.c_str()); }
+    else if (cmd == "copydiff") copyDiff(std::atoi(arg.c_str()));
+    else if (cmd == "back") back();
+    // writefile FIL TEKST: en annen har lagret filen. Tiden settes fram, for den regnes i hele sekunder
+    else if (cmd == "writefile") { auto k = arg.find(' '); const std::string f = arg.substr(0, k); files::writeAtomic(f, unescape(arg.substr(k + 1))); static int n = 0; std::error_code ec; const auto p = std::filesystem::u8path(f); std::filesystem::last_write_time(p, std::filesystem::last_write_time(p, ec) + std::chrono::seconds(5 * ++n), ec); }
     else if (cmd == "ribbon") { O.ribbon = arg; O.ribbonMin = false; }
     else if (cmd == "dest") { auto k = arg.find(' '); Dest d; d.name = arg.substr(0, k); d.dir = arg.substr(k + 1); d.nameMode = 1; d.ext = ".EIA"; O.dests.push_back(d); }
     else if (cmd == "sel") { int a = 0, b = 0; std::sscanf(arg.c_str(), "%d %d", &a, &b); ed().selectRange({a - 1, 0}, {b, 0}); }
@@ -574,9 +631,13 @@ int main(int argc, char** argv) {
   glfwSetDropCallback(win, [](GLFWwindow*, int n, const char** p) { for (int i = 0; i < n; i++) gDropped.push_back(p[i]); });
   glfwSetWindowCloseCallback(win, [](GLFWwindow* w) { glfwSetWindowShouldClose(w, GLFW_FALSE); gApp->requestQuit(); });
   float lastScale = app.O.ui;
+  // Etter en tast eller et klikk må det tegnes flere ganger: markøren flyttes i ett bilde, rullingen settes i det neste og
+  // gjelder først i det tredje. Uten dette ruller teksten først når ventetiden under er ute
+  int extra = 3;
   while (!glfwWindowShouldClose(win) && !app.quit) {
-    if (app.playing || app.pending || app.changedAt >= 0 || !app.testScript.empty() || app.worker.joinable()) glfwPollEvents();
-    else glfwWaitEventsTimeout(0.5);
+    if (app.playing || app.pending || app.changedAt >= 0 || !app.testScript.empty() || app.worker.joinable() || extra > 0) glfwPollEvents();
+    else glfwWaitEventsTimeout(ImGui::IsAnyMouseDown() ? 0.015 : 0.5);  // knappen holdt nede: merking under vinduet ruller
+    if (!ImGui::GetCurrentContext()->InputEventsQueue.empty()) extra = 3; else if (extra > 0) extra--;
     if (app.O.ui != lastScale) {  // ny størrelse på grensesnittet
       app.scale = std::max(1.0f, xs) * app.O.ui;
       app.applyTheme();
