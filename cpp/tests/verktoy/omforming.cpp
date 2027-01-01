@@ -448,6 +448,10 @@ static void rules() {
   want("G68 uten senter skalert", change("G68 R30.\nG1 X20. F100\nG69", big), "G68 R30.|G1 X40. F100|G69");
   want("G68 uten senter flyttet", change("G68 R30.\nG1 X20. F100\nG69", mx), "G68 R30.|G1 X25. F100|G69");
   for (const Xform& q : {mx, mY, rot}) ok(change("G68.2 I30. J20. K0\nG0 Z5.\nG69", q).rfind("-", 0) == 0, "G68.2 uten nullpunkt meldes");
+  want("vektoren i G41", change("G0 X0. Y0.\nG41 X5. Y5. I3. J4. D1", mY), "-G0 X0. Y0.|G41 X5. Y5. I3. J4. D1");
+  want("vektoren i G38", change("G0 X0. Y0.\nG38 I3. J4.", rot), "-G0 X0. Y0.|G38 I3. J4.");
+  want("vektoren på tvers av speilingen", change("G0 X0. Y0.\nG41 X5. Y5. I3. J0 D1", mY), "G0 X0. Y0.|G42 X5. Y-5. I3. J0 D1");
+  want("antallet i G83 er ikke en retning", change("G0 X0. Y0. Z5.\nG83 X9. Y2. Z-9. R2. K3 F100", rot), "G0 X0. Y0. Z5.|G83 X-2. Y9. Z-9. R2. K3 F100");
   want("G41.2 speilet", change("G41.2 X5. Y5. D1\nG2 X20. Y5. R9. F100\nG40", mY), "G42.2 X5. Y-5. D1|G3 X20. Y-5. R9. F100|G40");
   want("G71.1 er en borsyklus", change("G0 X0. Y0. Z5.\nG71.1 X5. Y5. Z-5. Q1. R2. F100", mv), "G0 X0. Y0. Z10.|G71.1 X5. Y5. Z0. Q1. R7. F100");
   want("G31.1 stopper der proben treffer", change("G0 X0. Z5.\nG31.1 Z-5. F100\nG1 Z-9.", inc, "maz", 1), "!G0 X0. Z5.|G31.1 Z-5. F100|G1 Z-9.");

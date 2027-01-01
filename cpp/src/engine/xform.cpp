@@ -371,17 +371,22 @@ void Job::block(const Block& b, bool edit) {
   arc = moved && round;
   const bool side = x.kind == Xform::MOVE ? x.d[0] != 0 || x.d[1] != 0 : x.kind == Xform::MIRROR ? x.axis < 2 : x.kind <= Xform::SCALE;  // i X eller Y
   if (edit && mirror && side && !b.hasM(90)) why = tr("nullpunkt eller koordinatsystem er ikke endret");
-  else if (edit && !words && (moved || find(b, 'R'))) {
+  else if (edit && !words && (moved || find(b, 'R') || b.hasG(380))) {
     bool inCont = false;
     for (auto& c : cont) if (at >= c.first && at <= c.second) inCont = true;
     // radius og vinkel (G16), og X og C i G12.1, kan ikke regnes om. Langs den tredje aksen er koordinatene som ellers
     const auto q = t.ax(t.plane);
     const bool along = x.kind == Xform::MOVE ? x.d[(size_t)q[0]] == 0 && x.d[(size_t)q[1]] == 0 : x.kind == Xform::MIRROR && x.axis == q[2];
     auto set = [&](const char* L) { for (const char* c = L; *c; c++) if (auto w = find(b, *c); w && !(w->hasStatic() && w->v == 0)) return true; return false; };
+    // I, J og K i en linje er en retning: vektoren i G41 og G38, eller siden fasen går til
+    std::string dir;
+    if (x.kind == Xform::MIRROR) dir = "IJK"[x.axis];
+    if (x.kind == Xform::ROTATE) { const auto r = t.ax(x.plane ? x.plane : t.plane); dir = {"IJK"[r[0]], "IJK"[r[1]]}; }
     if (t.polar && !along) why = tr("polare koordinater (G16)");
     else if (t.g12 && x.kind <= Xform::SCALE && !along) why = tr("polar interpolasjon (G12.1)");
     else if (t.cyl && ((round && (x.kind == Xform::TO_IJK || x.kind == Xform::TO_R)) || ((round || An) && !along && x.kind >= Xform::MIRROR && x.kind <= Xform::SCALE && !(x.kind == Xform::MIRROR && x.axis == 2)))) why = tr("sylinderinterpolasjon (G7.1): C er en lengde i buen");
     else if (t.tcp && (x.kind == Xform::MIRROR || x.kind == Xform::ROTATE || (x.kind == Xform::SCALE && (x.k[0] != x.k[1] || x.k[1] != x.k[2]))) && (set("BC") || (!round && set("IJK")))) why = tr("verktøyretningen i G43.4 og G43.5 (B, C og I/J/K) kan ikke regnes om");
+    else if (!round && !t.cyc && t.mot < 2 && set(dir.c_str())) why = tr("I, J og K er en retning her (G41, G38 eller fas) og kan ikke regnes om");
     else if (swaps() && inCont) why = tr("dreiesyklus: målene regnes ikke om");
     else if (swaps() && has(b, "UVW")) why = tr("U, V og W regnes ikke om");
     else if (swaps() && preCyc && t.single()) why = tr("syklusen går utenfor utvalget");

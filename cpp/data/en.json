@@ -2592,5 +2592,6 @@
 "linje med vinkel (A): endepunktet er ikke kjent her": "line with an angle (A): the end point is not known here",
 "adressen det byttes til, står i blokken fra før": "the address you change to is already in the block",
 "faktoren må være større enn 0": "the factor must be greater than 0",
-"radien i G7.1 er ikke skalert": "the radius in G7.1 has not been scaled"
+"radien i G7.1 er ikke skalert": "the radius in G7.1 has not been scaled",
+"I, J og K er en retning her (G41, G38 eller fas) og kan ikke regnes om": "I, J and K are a direction here (G41, G38 or a chamfer) and cannot be converted"
 }
