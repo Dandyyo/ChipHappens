@@ -125,5 +125,5 @@ Norske og engelske ord virker, uansett språk.
 - Holderkoder kan skrives uten mellomrom, som `PCLNR2525M12`.
 - H- og D-nummer for korreksjon regnes ikke som mål når diameteren også står der.
 - Står det bare en diameter på et dreieverktøy, som `SLETT Ø35H7`, gjelder den delen og ikke verktøyet.
-- Måleprobe, stopp, stangtrekker og roterende senterspiss skjærer ikke i emnet.
+- Måleprobe, stopp, stangtrekker og roterende senterspiss leses ikke som bor eller fres. Går de med mating inn i emnet mens det dreies, tas likevel noe av emnet bort.
 - Har programmet en verktøyliste øverst, slik CAM-systemer skriver den, leses den når hver linje begynner med T-nummeret.

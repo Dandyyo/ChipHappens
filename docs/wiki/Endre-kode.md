@@ -25,7 +25,7 @@ N kan ha høyst fem sifre. Blir numrene større, stopper omnummereringen, og du 
 2. Velg **Legg til**, **Gang med** eller **Sett til**, og skriv verdien.
 3. Velg hele programmet eller de merkede linjene.
 
-Eksempel: for å senke matingen 20 %, velg F, **Gang med** og `0.8`. Linjer med variabler, G28, G53, G65, G10 og lignende røres ikke. Turtallsgrensen, nullpunkter, programnumre og antall blir også stående. F i gjenging og gjengetapping er stigningen, og endres ikke. Går gjengetappingen i mm/min, varsler programmet når en ny S eller F gir feil stigning.
+Eksempel: for å senke matingen 20 %, velg F, **Gang med** og `0.8`. Verdier med variabler blir stående, og det gjør også mål på linjer med G28, G53, G65, G10 og lignende. F og S i et makrokall (G65) endres. Turtallsgrensen, nullpunkter, programnumre og antall blir også stående. F i gjenging og gjengetapping er stigningen, og endres ikke. Går gjengetappingen i mm/min, varsler programmet når en ny S eller F gir feil stigning.
 
 ## Flytt, speil og roter
 

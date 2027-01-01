@@ -1122,7 +1122,7 @@ bool Machine::gcodes(const std::vector<int>& G, double* W, bool* has, bool* dec)
         m.unit = g == 700 ? 20 : g / 10;
         if (m.unit == 20 && !opt.legacyTime) warn(tr("G20: programmet er i tommer. Emne, verktøy, grenser og modell regnes i mm, så plottet av emnet og tiden stemmer ikke"), "advarsel");
         break;
-      case 400: case 410: case 420: m.comp = g / 10; if (g > 400) warn(opt.legacyTime ? tr("G41/G42: simuleringen viser programmert bane, uten radiuskompensering") : tr("G41/G42: plottet viser programmert bane, og kompensert bane (lilla) med skjærradius fra verktøykommentaren")); break;
+      case 400: case 410: case 420: m.comp = g / 10; if (g > 400) warn(opt.legacyTime ? tr("G41/G42: simuleringen viser programmert bane, uten radiuskompensering") : tr("G41/G42: plottet viser programmert bane, og kompensert bane (gul) med skjærradius fra verktøykommentaren")); break;
       case 430: case 440: case 490: m.len = g; break;
       case 431: m.len = g; break;
       case 434: case 435: m.len = g; warn(tr("TCP (G43.4/G43.5): plottet viser banen til verktøyspissen i delens koordinater")); break;
