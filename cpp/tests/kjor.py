@@ -175,11 +175,11 @@ def alle():
     T.append(('emne', 'avspilling', avspilling))
     T += [('regn', n, enkel(n, *a)) for n, a in enkle.items()]
     T += [('regn', 'maskiner-engelsk', enkel('maskiner', 'en')), ('regn', 'sprak', sprak)]
-    T += [('step', 'step', enkel('step', 'tests/step/fasit.txt')), ('step', 'step-tomme', enkel('step', 'tests/step/fasit.txt', TOM=1)),
+    T += [('step', 'step', enkel('step', 'tests/step/fasit.txt')), ('step', 'step-tomme', enkel('step', 'tests/step/fasit.txt', TOM=5)),
           ('regn', 'minnefeil', enkel('minnefeil', f'{EKS}/eksempel-quickturn.nc', 'qt', 'tests/step/kule-hull.step'))]
     T += [('privat', 'kompensering', kompensering), ('privat', 'cad', cad(False)), ('privat', 'cad-tilpasset', cad(True)), ('privat', 'tid', tid_privat)]
     T += [('fuzz', 'kommentarer', enkel('kommentar_fuzz', san=True)), ('fuzz', 'step-odelagt', enkel('step', 'tests/step/fasit.txt', san=True, FUZZ=N)),
-          ('fuzz', 'step-tomme-san', enkel('step', 'tests/step/fasit.txt', san=True, TOM=4))]
+          ('fuzz', 'step-tomme-alle', enkel('step', 'tests/step/fasit.txt', TOM=1)), ('fuzz', 'step-tomme-san', enkel('step', 'tests/step/fasit.txt', san=True, TOM=4))]
     T += [('fuzz', f'fuzz-{i:02d}', fuzz(f'{UT}/inn/f{i:02d}.nc')) for i in range(int(N))]
     T += [('gui', 'gui-' + f[:-4], gui('tests/gui/' + f)) for f in sorted(os.listdir('tests/gui')) if f.endswith('.txt')]
     T += [('windows', 'win-' + n, gui(f'tests/gui/{n}.txt', True)) for n in ('okt', 'verktoyvindu', 'cad-avvik', 'maaling', 'engelsk')]
