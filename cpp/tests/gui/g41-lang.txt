@@ -1,0 +1,15 @@
+open tests/gui/g41-lang.eia
+ro
+view XY
+comp 1
+ro
+verts 30000
+plotshot @UT@/lang.png
+view Alle
+ro
+verts 30000
+pos 20000
+ro
+verts 30000
+plotshot @UT@/halv.png
+quit

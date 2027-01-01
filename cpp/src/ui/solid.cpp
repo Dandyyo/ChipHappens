@@ -478,7 +478,7 @@ struct Runner {
     for (int k = 0; k < 3; k++) n[k] = std::max(0.0, (std::min<double>(p.hi[k], S.o[k] + S.h * S.n[k]) - std::max<double>(p.lo[k], S.o[k])) / S.h + 1);
     return (n[0] * n[1] + n[1] * n[2] + n[2] * n[0]) * (p.type == Prim::TURN ? 3 : p.type == Prim::THREAD ? 40 : 1);  // målt
   }
-  void loose() { flush(); dropLoose(S, 0.1); work += 15.0 * S.n[0] * S.n[1]; }  // løse biter fjernes ved hvert verktøyskifte
+  void loose(bool keep) { flush(); dropLoose(S, 0.1, keep); work += 15.0 * S.n[0] * S.n[1]; }  // løse biter fjernes ved hvert verktøyskifte. keep: delen som er stukket av, blir med videre
 
   Runner(const SolidRun& r, const Machine& mm, Solid& s, SolidRun* stat) : run(r), m(mm), S(s), st(stat) { if (st) hitMark.assign(m.steps.size(), 0); }
 
@@ -1356,6 +1356,11 @@ static bool cutsInside(const Solid& S, const Machine& m, const std::vector<int>&
   return false;
 }
 
+// Delen som er stukket av, er med videre bare når den andre spindelen har tatt den. Ellers faller den ned
+static bool subLater(const SolidRun& run, const Machine& m, int i) {
+  if (run.xf.on) for (size_t k = m.steps.size(); k-- > (size_t)i;) if (m.steps[k].sp == 2) return true;
+  return false;
+}
 void runSolid(SolidRun& run, const Machine& m) {
   auto t0 = std::chrono::steady_clock::now();
   const auto& S0 = m.steps;
@@ -1422,7 +1427,7 @@ void runSolid(SolidRun& run, const Machine& m) {
     if (i == 0 || R.work - done.back() >= std::max(2e7, R.work / maxCk)) { R.flush(); if (run.cancel) return; checkpoint(i); }
     if ((i & 63) == 0) run.progress = float(i) / std::max(1, N);
     const Step& s = S0[i];
-    if (i > 0 && s.ti != S0[i - 1].ti) R.loose();
+    if (i > 0 && s.ti != S0[i - 1].ti) R.loose(subLater(run, m, i));
     if (auto u = unsure.find(i); u != unsure.end()) { R.flush(); if (cutsInside(cur, m, u->second, run.xf)) run.shapes[(size_t)run.shapeOf[i]] = shape(u->second, true); }
     if (s.mill && s.t > 0 && !s.ref && (s.ti < 0 || s.ti >= (int)run.defs.size() || !run.defs[s.ti].round())) { run.skipped++; continue; }
     R.step(i);
@@ -1439,7 +1444,7 @@ void runSolid(SolidRun& run, const Machine& m) {
 void solidAdvance(const SolidRun& run, const Machine& m, Solid& cur, int from, int to) {
   Runner R(run, m, cur, nullptr);
   for (int i = std::max(0, from); i < to && i < (int)m.steps.size(); i++) {
-    if (i > 0 && m.steps[i].ti != m.steps[i - 1].ti) R.loose();
+    if (i > 0 && m.steps[i].ti != m.steps[i - 1].ti) R.loose(subLater(run, m, i));
     R.step(i);
   }
   R.flush();
