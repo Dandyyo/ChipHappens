@@ -24,6 +24,8 @@ STATUS=$K/status; FRAMDRIFT=$K/framdrift; PID=$K/pid
 si() { echo "[$(date +%H:%M)] $*" >> "$FRAMDRIFT"; }
 stopp() { echo "STOPPET: $*" > "$STATUS"; si "STOPPET: $*"; trap - ERR EXIT; exit 1; }
 sha_av() { git -C "$KODE" rev-parse "$1"; }
+# kjøringen lever. Etter en omstart av maskinen kan nummeret tilhøre et helt annet program
+i_gang() { grep -qa 'gi-ut\.sh' "/proc/$(cat "$PID" 2>/dev/null)/cmdline" 2>/dev/null; }
 
 # ---------- Stegene ----------
 # av linjer med «sum sti»: stiene som ikke skal ligge i et offentlig repo
@@ -73,9 +75,10 @@ kontroll() {
   utenom=$(privat_navn "$vei"); [ -z "$utenom" ] || stopp "en tidligere commit på grenen har en fil som ikke skal være offentlig: $utenom. $nygren"
   for f in "$LOKAL"/testdata/privat/*; do
     [ "$(basename "$f")" = LES-MEG.md ] && continue
-    h=$(git -C "$KODE" hash-object --no-filters "$f")
-    ! grep -q "^$h" <<< "$tre" || stopp "en av de private filene er lagt i git under et annet navn"
-    ! grep -q "^$h" <<< "$vei" || stopp "en av de private filene ligger i en tidligere commit på grenen, under et annet navn. $nygren"
+    # også med de linjeskiftene git lagrer tekst med (.gitattributes)
+    h="$(git -C "$KODE" hash-object --no-filters "$f")|$(tr -d '\r' < "$f" | git -C "$KODE" hash-object --stdin)"
+    ! grep -qE "^($h)" <<< "$tre" || stopp "en av de private filene er lagt i git under et annet navn"
+    ! grep -qE "^($h)" <<< "$vei" || stopp "en av de private filene ligger i en tidligere commit på grenen, under et annet navn. $nygren"
   done
 
   GAMMEL=$(git -C "$KODE" show "$MAIN:cpp/VERSJON"); NY=$(cat "$KODE/cpp/VERSJON")
@@ -110,7 +113,7 @@ i_beholder() {
 bare_tekst() {
   # flettet på en annen måte enn med «Create a merge commit»: GRUNN er usikker, så testene må kjøres
   [ "$PRSTATUS" != MERGED ] || [ "$(git -C "$KODE" rev-parse -q --verify "$MAIN^2")" = "$SHA" ] || return 1
-  local filer; filer=$(git -C "$KODE" diff --name-only "$GRUNN" "$SHA")
+  local filer; filer=$(git -C "$KODE" -c core.quotePath=false diff --name-only --no-renames "$GRUNN" "$SHA")  # med navnet kode ble flyttet fra
   [ -n "$filer" ] && ! grep -qvE '^(docs|runner)/|\.md$' <<< "$filer"
 }
 
@@ -156,6 +159,8 @@ sha_kontroll() {
 flett() {
   if [ "$PRSTATUS" = MERGED ]; then si "Pull request $PR er flettet fra før"
   else
+    git -C "$LOKAL" fetch -q origin main
+    [ "$(git -C "$LOKAL" rev-parse refs/remotes/origin/main)" = "$MAIN" ] || stopp "main er endret mens testene gikk. Ingenting er flettet. Grenen må oppdateres der den ble laget"
     si "Fletter pull request $PR inn i main"
     gh pr merge "$PR" -R "$REPO" --merge --match-head-commit "$SHA" > "$LOGG/flett.log" 2>&1 || stopp "pull request $PR ble ikke flettet: $(tail -1 "$LOGG/flett.log")"
   fi
@@ -228,8 +233,8 @@ vent() {
   [ -f "$STATUS" ] || { echo "STOPPET: ingen kjøring er startet"; exit 1; }
   local slutt=$((SECONDS + ${VENT:-540})) s
   while s=$(cat "$STATUS"); [ "$s" = KJØRER ] && [ $SECONDS -lt $slutt ]; do
-    if ! kill -0 "$(cat "$PID")" 2>/dev/null; then
-      sleep 1; [ "$(cat "$STATUS")" != KJØRER ] || echo "STOPPET: kjøringen ble avbrutt utenfra" > "$STATUS"
+    if ! i_gang; then
+      sleep 1; i_gang || [ "$(cat "$STATUS")" != KJØRER ] || echo "STOPPET: kjøringen ble avbrutt utenfra" > "$STATUS"
     else sleep 1; fi
   done
   cat "$FRAMDRIFT"; echo "$s"
@@ -246,9 +251,10 @@ main() {
   [ -n "$HVA" ] && [ -n "$GREN" ] && git check-ref-format "refs/heads/$GREN" || { sed -n '4,7s/^# *//p' "${BASH_SOURCE[0]}"; echo "STOPPET: feil kommando"; exit 1; }
   mkdir -p "$K"
   if [ "${4:-}" = --i-bakgrunnen ]; then arbeid; exit; fi
-  if [ -f "$STATUS" ] && [ "$(cat "$STATUS")" = KJØRER ] && kill -0 "$(cat "$PID")" 2>/dev/null; then echo "En kjøring er allerede i gang:"; vent; fi
+  if [ -f "$STATUS" ] && [ "$(cat "$STATUS")" = KJØRER ] && i_gang; then echo "En kjøring er allerede i gang:"; vent; fi
   # bruk alltid det nyeste skriptet fra main
   if [ "$HVA" != prov ] && [ -z "${OPPDATERT:-}" ]; then
+    [ "$(git -C "$LOKAL" branch --show-current)" = main ] || { echo "STOPPET: $LOKAL står ikke på main"; exit 1; }
     git -C "$LOKAL" pull -q --ff-only origin main || { echo "STOPPET: $LOKAL kunne ikke oppdateres fra main. Se feilen over"; exit 1; }
     OPPDATERT=1 exec "$SELV/gi-ut.sh" "$@"
   fi

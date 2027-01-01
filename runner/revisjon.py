@@ -19,7 +19,7 @@ def les(fil):
     L = [x.strip() for x in open(fil, encoding='utf-8') if x.strip()]
     if len(L) < 3 or any(x.startswith(('-', '#')) for x in L[:2]) or not all(x.startswith('- ') for x in L[2:]):
         stopp(f'{fil} skal ha én linje til oversikten, én linje ingress og så punkter som begynner med «- »')
-    if not any('{tester}' in x for x in L): stopp(f'{fil} mangler {{tester}} i punktet om testene')
+    if any('{tester}' in x for x in L[:2]) or not any('{tester}' in x for x in L[2:]): stopp(f'{fil} skal ha {{tester}} i punktet om testene, og bare i punktene')
     return L[0], L[1], [x[2:] for x in L[2:]]
 
 
