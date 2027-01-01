@@ -34,7 +34,8 @@ The list is also in the program, under **View → Keyboard shortcuts**.
 |---|---|
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Undo / redo |
 | <kbd>Ctrl</kbd>+<kbd>D</kbd> | Duplicate the line |
-| <kbd>Ctrl</kbd>+<kbd>/</kbd> | Block skip on/off |
+| <kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd> | Indent / unindent selected lines |
+| <kbd>Ctrl</kbd>+<kbd>/</kbd> | Block skip on/off. On a Norwegian keyboard: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>7</kbd>, or the slash on the number pad |
 | <kbd>Ctrl</kbd>+<kbd>space</kbd> | Suggestions |
 | <kbd>Ctrl</kbd>+<kbd>J</kbd> | Insert code snippet |
 | <kbd>F2</kbd> | NC assistant |

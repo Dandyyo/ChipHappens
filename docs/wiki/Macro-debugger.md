@@ -22,7 +22,7 @@ You can also run to the line at the cursor, or right-click a line and choose **D
 
 ## Watching values
 
-Enter a variable or an expression under **Watch**, for example `#100` or `#1*2+#2`, and press **Add**. You see the value now and before the last block. <kbd>F5</kbd> stops when one of them changes.
+Enter a variable or an expression under **Watch**, for example `#100` or `#1*2+#2`, and press **Add**. You see the value now and before the last block. <kbd>F5</kbd> stops when one of them changes. System variables for position, modal codes and work offsets can also be used, for example `#5003`.
 
 ## Stopping on a condition
 

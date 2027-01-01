@@ -151,7 +151,7 @@ The whole list is under **View → Keyboard shortcuts** and in the [wiki](https:
 
 ## Accuracy
 
-**Time:** a real Integrex program was calculated to 1:18:02. The machine used 1 h 18 min. The time model is calibrated against this program, and for Integrex only. For the other machines the time is an estimate.
+**Time:** a real Integrex program was calculated to 1:18:41. The machine used 1 h 18 min. The time model is calibrated against this program, and for Integrex only. For the other machines the time is an estimate.
 
 **Shape:** the share of the surfaces that lay within 0.1 mm of the CAD model, measured on open parts with version 2.3:
 

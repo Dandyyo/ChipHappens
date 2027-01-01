@@ -20,7 +20,6 @@ You only see the snippets for the machine the program is set to, and those that 
 
 Give the snippet a name and choose a machine. Changes are saved while you type.
 
-> [!CAUTION]
-> **Restore defaults** removes the snippets you have made yourself.
+**Restore defaults** puts back default snippets that are missing or changed. Your own are kept.
 
 Check the default snippets against your own machine before you use them. They follow the language of the program until you change them.

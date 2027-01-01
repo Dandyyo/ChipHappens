@@ -18,7 +18,7 @@ Blant det som kontrolleres:
 
 - skrivefeil, hopp og løkker, N-numre som mangler, og underprogram uten M99
 - buer der sluttpunktet ikke ligger på sirkelen
-- tall uten desimalpunkt
+- tall uten desimalpunkt, også C og H, og på NTX
 - mating uten F, eller mens ingen spindel går
 - spindel som går feil vei for verktøyet
 - G96 uten turtallsgrense, og S over det maskinen klarer
@@ -42,7 +42,7 @@ Varsel om topper i belastningen slår du på i vinduet for [belastning](Belastni
 
 - feil i simuleringen
 - utenfor endebegrensning
-- ilgang gjennom emnet
+- ilgang gjennom emnet, også med bor, stikkstål og gjengestål
 - ilgang under Z-grensen
 - mating uten F
 - advarsler

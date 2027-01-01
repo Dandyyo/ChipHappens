@@ -52,6 +52,9 @@ Velg holderen under **Holder**, så settes plateform, hjørne og vinkel under et
 | DSRNR, DSKNR | 75° | Lengdedreiing og planing | 90° |
 | PDJNR, SVJBR | 93° | Kopidreiing | 55°, 35° |
 | SVVBN | 72,5° | Nøytral | 35° |
+| SVPBR, SVPCR | 117,5° | Kopidreiing nedover | 35° |
+| DCMNN | 50° | Nøytral | 80° |
+| PTFNR, STFCR | 91° | Planing på firkantskaft, lengdedreiing på borestang | 60° |
 | A..-SDQCR (borestang) | 107,5° | Innvendig | 55° |
 
 - En CNMG-plate har to hjørner på 80° og to på 100°. 75°-holderne skjærer med **100°-hjørnet**.
@@ -105,7 +108,19 @@ Norske og engelske ord virker, uansett språk.
 | `DCKNR 2525M12` | Holder 75° for planing, 100°-hjørnet |
 | `A25R-SCLCR 09` | Borestang Ø25 |
 | `MGMN 300` | Stikkstål, bredde 3 |
-| `D16 R1` eller `PINNEFRES D16 R1` | Pinnefres Ø16 med hjørneradius 1 |
+| `SPORSTAL B=4 R=0.4` | Stikkstål, bredde 4, radius 0,4 |
+| `KAPPSTAL 3MM` | Stikkstål, bredde 3 |
+| `SRDCN 2525M10` | Rund plate Ø10 |
+| `16ER 1.5 ISO` | Gjengestål, 60° |
+| `D16 R1`, `D16R1` eller `PINNEFRES 16MM R1` | Pinnefres Ø16 med hjørneradius 1. `CR=1` leses også. |
+| `SKIVEFRES D63X4` | Skivefres Ø63, bredde 4 |
+| `GJENGEFRES M8` | Anslått til Ø6,4, og bør rettes |
 | `BOR D8`, `BOR D8 HM` | Bor Ø8 med 118° eller 140° spiss |
+| `DRILL DIA 8.5` | Bor Ø8,5. `BOR 8.5` leses også, men merkes som gjettet. |
+| `880-D2500L25-03` | Bor Ø25 med flat bunn |
 | `Z4` eller `4F` | Antall skjær |
 | `LH` eller `VENSTRE` | Venstreskjærende |
+
+- Verktøyordet går foran ord for hva verktøyet brukes til: `BOR D10.2 GJENGE M12` er et bor.
+- Holderkoder kan skrives uten mellomrom, som `PCLNR2525M12`.
+- H- og D-nummer for korreksjon regnes ikke som mål når diameteren også står der.

@@ -22,9 +22,9 @@ Tools also show time, S, F and lowest Z. At the bottom you see the extent of the
 |---|---|
 | <kbd>Alt</kbd>+<kbd>↓</kbd> / <kbd>Alt</kbd>+<kbd>↑</kbd> | Next / previous tool change |
 | <kbd>F12</kbd> or <kbd>Ctrl</kbd>+click | GOTO target, subprogram or where the variable is set |
-| <kbd>Alt</kbd>+<kbd>←</kbd> | Back to where you were |
+| <kbd>Alt</kbd>+<kbd>←</kbd> | Back to where you were, also in another file |
 
-A subprogram in another file is only found when that file is open.
+A subprogram in another file is only found when that file is open. Each tab remembers where you were in the program.
 
 ## Bookmarks
 
@@ -36,7 +36,7 @@ A subprogram in another file is only found when that file is open.
 2. <kbd>F3</kbd> goes to the next match, and <kbd>Shift</kbd>+<kbd>F3</kbd> to the previous one.
 3. **Replace** changes one match, **Replace all** changes them all.
 
-**Match case** tells upper and lower case apart. **Regex** turns on regular expressions.
+**Match case** tells upper and lower case apart. **Regex** turns on regular expressions. They are not used on lines with more than 500 characters, and the search field tells you when that happens.
 
 ## Search in all open programs
 

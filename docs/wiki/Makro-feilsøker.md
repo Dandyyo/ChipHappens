@@ -22,7 +22,7 @@ Du kan også kjøre til linjen ved markøren, eller høyreklikke på en linje og
 
 ## Overvåke verdier
 
-Skriv en variabel eller et uttrykk under **Overvåk**, for eksempel `#100` eller `#1*2+#2`, og trykk **Legg til**. Du ser verdien nå og før siste blokk. <kbd>F5</kbd> stopper når en av dem endrer seg.
+Skriv en variabel eller et uttrykk under **Overvåk**, for eksempel `#100` eller `#1*2+#2`, og trykk **Legg til**. Du ser verdien nå og før siste blokk. <kbd>F5</kbd> stopper når en av dem endrer seg. Systemvariabler for stilling, modalkoder og nullpunkter kan også brukes, for eksempel `#5003`.
 
 ## Stoppe på et vilkår
 

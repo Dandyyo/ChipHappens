@@ -9,6 +9,8 @@ Simuleringen erstatter ikke innkjøring på maskinen. Dette bør du vite:
 - **Kjoks og bakker** har typiske katalogmål til du retter dem.
 - **Gjengefresing** vises uten gjengeform.
 - **Tiden** er kalibrert bare for Integrex.
+- **Linje med bare vinkel** (`A` eller `,A` uten X og Z, der neste linje gir krysningspunktet) regnes ikke ut. Programmet varsler.
+- **Mazak:** dreiing av nullpunktet med G92.5, speiling av B-aksen (M93) og figurrotasjon sammen med G68 er ikke med i simuleringen. Programmet varsler.
 - **Tommer (G20):** banen blir riktig, men emne, verktøy, grenser og tid regnes i mm. Programmet varsler i Kontroll.
 - **Skjæredata** i kalkulatoren er typiske verdier.
 - **Spindelretning** for roterende verktøy kontrolleres ikke i fresemodus på NTX.

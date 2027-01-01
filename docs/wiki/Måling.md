@@ -9,7 +9,7 @@
 | Måling | Slik gjør du |
 |---|---|
 | Avstand | Klikk på to punkter. Du får avstanden og forskjellen i X, Y og Z. Mellom to parallelle flater vises også avstanden på tvers. |
-| Diameter | Klikk på et hull, en tapp, en radius eller en dreid flate |
+| Diameter | Klikk på et hull, en tapp, en radius, en dreid flate, eller en bue i banen. På en fas eller kjegle rundt spindelen vises diameteren der du klikker. |
 | Vinkel | Klikk på to flater, eller to streker i banen |
 | Dybde | Klikk på flaten det måles fra, og så på bunnen |
 
@@ -21,4 +21,6 @@ Pekeren fester seg til kanter (trekant), hjørner (firkant) og enden av banen (r
 
 Du måler på emnet slik det er på linjen som vises. Uten **Solid emne** kan du bare måle på banen.
 
-Står det «Kort bue», er diameteren regnet ut fra en liten del av omkretsen og er mindre sikker.
+Står det «Kort bue», er diameteren regnet ut fra en liten del av omkretsen og er mindre sikker. En kjegle utenfor spindelaksen har ingen fast diameter, og da får du en melding i stedet.
+
+Målingen tømmes når du bytter program.

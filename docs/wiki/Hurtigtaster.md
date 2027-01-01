@@ -34,7 +34,8 @@ Listen ligger også i programmet, under **Vis → Hurtigtaster**.
 |---|---|
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Angre / gjenta |
 | <kbd>Ctrl</kbd>+<kbd>D</kbd> | Dupliser linjen |
-| <kbd>Ctrl</kbd>+<kbd>/</kbd> | Blokkhopp av/på |
+| <kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd> | Rykk merkede linjer inn / ut |
+| <kbd>Ctrl</kbd>+<kbd>/</kbd> | Blokkhopp av/på. På norsk tastatur: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>7</kbd>, eller skråstreken på talltastaturet |
 | <kbd>Ctrl</kbd>+<kbd>mellomrom</kbd> | Forslag |
 | <kbd>Ctrl</kbd>+<kbd>J</kbd> | Sett inn kodesnutt |
 | <kbd>F2</kbd> | NC-assistent |

@@ -51,5 +51,5 @@ Røde og gule merker på avspillingslinjen er feil og advarsler. Hold pekeren ov
 
 ## Annet
 
-- **Verktøy og tid → Startprogram** velger hvilket program i filen simuleringen begynner med.
-- **Plott → Lagre bilde** lagrer plottet som PNG.
+- **Verktøy og tid → Startprogram** velger hvilket program i filen simuleringen begynner med. Valget huskes, og følger O-nummeret når linjene over endres.
+- **Plott → Lagre bilde** lagrer plottet som PNG. Plottet må være synlig.

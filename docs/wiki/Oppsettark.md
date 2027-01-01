@@ -7,7 +7,7 @@
 ![Verktøylisten til oppsettarket](bilder/ark.png)
 
 1. Fyll ut [jobbinfo](Filer-historikk-og-jobbinfo.md#jobbinfo) hvis du vil ha med kunde, tegning og materiale.
-2. Still inn plottet slik du vil ha bildet.
+2. Still inn plottet slik du vil ha bildet. Er plottet skjult, blir arket uten bilde.
 3. Åpne **Oppsettark**, og trykk **Lagre og åpne oppsettark …**.
 4. Skriv ut fra nettleseren.
 

@@ -44,6 +44,8 @@ Avstanden er viktig. Er den feil, blir alt på baksiden forskjøvet. Har du en C
 | Emne: avvik fra modell | Se [Sammenligne med CAD-modell](Sammenligne-med-CAD-modell.md) |
 | Fin oppløsning | Dobbelt så fin oppløsning. Bruker mer minne og tid. |
 
+Delen som stikkes av, vises sammen med resten av stangen når programmet er ferdig. Arbeider andre spindel videre på den, følger den med dit.
+
 ## Hvilken linje laget flaten?
 
 Klikk på en flate på emnet. Markøren går til linjen, og statuslinjen viser verktøyet. Finner den ikke linjen, prøv midt på flaten.

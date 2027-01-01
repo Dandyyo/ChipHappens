@@ -18,6 +18,6 @@ Korreksjonen brukes på alle programmer for den maskinen.
 
 ## Hvor nøyaktig er tiden?
 
-Tidsmodellen er stilt inn etter ett virkelig program på Integrex: beregnet 1:18:02, på maskinen 1 t 18 min. For de andre maskinene er tiden et anslag til du har kalibrert.
+Tidsmodellen er stilt inn etter ett virkelig program på Integrex: beregnet 1:18:41, på maskinen 1 t 18 min. For de andre maskinene er tiden et anslag til du har kalibrert.
 
 Ilgang, akselerasjon, tid for verktøyskifte og annet kan du også stille inn selv under **Vis → Innstillinger → Tidsberegning**.

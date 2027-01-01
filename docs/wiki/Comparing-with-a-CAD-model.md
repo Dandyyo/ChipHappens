@@ -20,9 +20,9 @@ Opens a STEP or STL file and colours the stock by deviation.
 2. Drag the model into the window, or open **Plot → Model …** and press **Choose model …**.
 3. The position is found automatically when the stock has been calculated. If only a small part of the model matched, check the position yourself. You can change axis, angle and offset.
 4. Set **Tolerance**. It is 0.1 mm by default.
-5. **Result** shows the shares, and where there is an overcut. Click the line number to go to the line that cut too deep.
+5. **Result** shows the shares, and where there is an overcut. Click the line number to go to the line that cut too deep. Large deviations are shown as “over 5 mm”.
 
-The colours apply to the stock on the line shown. Go to the end of the program to see the finished part. For tight tolerances you should turn on **Fine resolution**.
+The colours apply to the stock on the line shown. During playback the stock may be shown without colours. They appear when playback stops. Go to the end of the program to see the finished part. For tight tolerances you should turn on **Fine resolution**.
 
 STEP files carry their own unit. For STL you choose mm or inches.
 

@@ -22,9 +22,9 @@ For verktøy vises også tid, S, F og laveste Z. Nederst står utstrekningen av 
 |---|---|
 | <kbd>Alt</kbd>+<kbd>↓</kbd> / <kbd>Alt</kbd>+<kbd>↑</kbd> | Neste / forrige verktøyskifte |
 | <kbd>F12</kbd> eller <kbd>Ctrl</kbd>+klikk | GOTO-mål, underprogram eller der variabelen settes |
-| <kbd>Alt</kbd>+<kbd>←</kbd> | Tilbake der du var |
+| <kbd>Alt</kbd>+<kbd>←</kbd> | Tilbake der du var, også i en annen fil |
 
-Et underprogram i en annen fil finnes bare når filen er åpen.
+Et underprogram i en annen fil finnes bare når filen er åpen. Hver fane husker hvor du var i programmet.
 
 ## Bokmerker
 
@@ -36,7 +36,7 @@ Et underprogram i en annen fil finnes bare når filen er åpen.
 2. <kbd>F3</kbd> går til neste treff, og <kbd>Shift</kbd>+<kbd>F3</kbd> til forrige.
 3. **Erstatt** bytter ett treff, **Erstatt alle** bytter alle.
 
-**Store/små** skiller mellom store og små bokstaver. **Regex** slår på regulære uttrykk.
+**Store/små** skiller mellom store og små bokstaver. **Regex** slår på regulære uttrykk. De brukes ikke på linjer med over 500 tegn, og søkefeltet sier fra når det skjer.
 
 ## Søk i alle åpne programmer
 

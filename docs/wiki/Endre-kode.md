@@ -11,9 +11,11 @@ Funksjonene ligger under **NC-funksjoner**. Alt kan angres med <kbd>Ctrl</kbd>+<
 1. Velg alle linjer, bare linjer som har N, eller bare verktøyskifter.
 2. Skriv start og steg, og trykk **Omnummerer**.
 
-`GOTO`, `M98 H`, `M99 P` og P/Q i G70–G73 rettes automatisk. Beregnede hopp, som `GOTO#1`, må du kontrollere selv.
+`GOTO`, `M98 H`, `M99 P` og P/Q i G70–G73 og G270–G273 rettes automatisk. Beregnede hopp, som `GOTO#1`, må du kontrollere selv. Linjene mellom G10 L50 og G11 røres ikke, for der er N nummeret på en parameter.
 
-**Fjern N** tar bort alle N-numre. Den gjør ingenting når programmet viser til N-numre i GOTO, M98 H, M99 P eller G70–G73.
+N kan ha høyst fem sifre. Blir numrene større, stopper omnummereringen, og du må velge et mindre steg.
+
+**Fjern N** tar bort alle N-numre. Den gjør ingenting når programmet viser til N-numre i GOTO, M98 H, M99 P, G70–G73 eller G270–G273.
 
 ## Endre mange verdier
 
@@ -23,7 +25,7 @@ Funksjonene ligger under **NC-funksjoner**. Alt kan angres med <kbd>Ctrl</kbd>+<
 2. Velg **Legg til**, **Gang med** eller **Sett til**, og skriv verdien.
 3. Velg hele programmet eller de merkede linjene.
 
-Eksempel: for å senke matingen 20 %, velg F, **Gang med** og `0.8`. Linjer med variabler, G28, G53, G65, G10 og lignende røres ikke.
+Eksempel: for å senke matingen 20 %, velg F, **Gang med** og `0.8`. Linjer med variabler, G28, G53, G65, G10 og lignende røres ikke. F i gjenging og gjengetapping er stigningen, og blir også stående.
 
 ## Flytt, speil og roter
 
@@ -35,13 +37,13 @@ Merk linjene først hvis bare en del av programmet skal endres. Listen viser hve
 
 | Valg | Gjør |
 |---|---|
-| Flytt | Legger en verdi til X, Y og Z. X legges til slik den er skrevet, altså i diameter når programmet bruker diameter. |
-| Speil | Speiler om en verdi på X, Y eller Z. G2/G3 og G41/G42 byttes når speilingen ligger i arbeidsplanet. |
+| Flytt | Legger en verdi til X, Y og Z. X legges til slik den er skrevet, altså i diameter når programmet bruker diameter. G53 flyttes ikke, og mellompunktet i G28 og G30 meldes. |
+| Speil | Speiler om en verdi på X, Y eller Z. G2/G3 og G41/G42 byttes når speilingen ligger i arbeidsplanet. Ta med alt fra G41/G42 til G40. |
 | Roter | Dreier om et senter. Positiv vinkel går samme vei som G3. |
-| Skaler | Samme faktor på alle akser, eller én per akse. Mating og turtall endres ikke. |
+| Skaler | Samme faktor på alle akser, eller én per akse. Mating, turtall og stikkdybden Q i borsykluser endres ikke. |
 | Bytt adresse / Fjern adresse | Bytter en bokstav, eller fjerner den. Kommentarer og makrouttrykk røres ikke. |
-| R → I/J/K og I/J/K → R | Skriver om sentrum på buer. Hele sirkler kan ikke skrives med R og blir stående. |
-| Absolutt → inkrementelt og tilbake | G90 til G91. På dreiebenk med U, V og W byttes X/Y/Z med dem. |
+| R → I/J/K og I/J/K → R | Skriver om sentrum på buer. Hele sirkler, og buer så nær 180° at R ville flyttet sentrum, blir stående. |
+| Absolutt → inkrementelt og tilbake | G90 til G91. På dreiebenk med U, V og W byttes X/Y/Z med dem. Omregningen nektes når utvalget deler en løkke, hopper ut, kaller underprogram eller har G53. |
 
 Kontroller alltid resultatet i plottet før du kjører det.
 
@@ -67,4 +69,6 @@ Følger det noe annet enn en rett linje med mating, vises hjørnet skarpt, og du
 | Blokkhopp (<kbd>Ctrl</kbd>+<kbd>/</kbd>) | Setter eller fjerner `/` foran linjen |
 | Kommenter | Setter linjen i parentes, eller tar den bort |
 
-<kbd>Ctrl</kbd>+<kbd>D</kbd> dupliserer linjen.
+Linjene er fortsatt merket etterpå, så samme knapp tar det bort igjen. Kommentarer i linjen får `<` og `>` i stedet for parentes, og `<` og `>` som sto der fra før, blir `&<` og `&>`. Alt kommer tilbake når kommentaren tas bort.
+
+<kbd>Tab</kbd> og <kbd>Shift</kbd>+<kbd>Tab</kbd> rykker de merkede linjene inn og ut. <kbd>Ctrl</kbd>+<kbd>D</kbd> dupliserer linjen.

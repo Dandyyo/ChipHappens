@@ -17,7 +17,7 @@ The wizard fills in a cycle from a form, and can also change a cycle that is alr
 
 ## Changing a cycle
 
-Put the cursor on the line with the cycle, and press <kbd>F9</kbd>. The values are read in, and the button is now called **Update**.
+Put the cursor on the line with the cycle, and press <kbd>F9</kbd>. The values are read in, and the button is now called **Update**. Only the fields you change are rewritten. N numbers, M codes and comments are left as they are. Fields that are not on the line are empty.
 
 ## Which cycles are there?
 
@@ -30,4 +30,4 @@ Put the cursor on the line with the cycle, and press <kbd>F9</kbd>. The values a
 | Special functions | G01.1, G07.1, G08.5, G12, G12.1, G34, G43.4, G51.2, G68, G68.2, G130, G140, G148 |
 
 > [!NOTE]
-> The cycles follow the format of Mazak Integrex (SmoothAi). Check the format in the manual when you write for another machine.
+> The cycles follow the format of Mazak Integrex (SmoothAi). Check the format in the manual when you write for another machine. On NTX, Fanuc lathes and QuickTurn, G73–G89 mean something else, so the wizard does not change them there. Use the [NC assistant](NC-assistant.md).

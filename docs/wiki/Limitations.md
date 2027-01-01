@@ -9,6 +9,8 @@ The simulation does not replace a prove-out on the machine. This is worth knowin
 - **Chuck and jaws** have typical catalogue dimensions until you correct them.
 - **Thread milling** is shown without the thread form.
 - **The time** is calibrated for Integrex only.
+- **A line with only an angle** (`A` or `,A` without X and Z, where the next line gives the intersection) is not calculated. The program warns you.
+- **Mazak:** rotation of the work offset with G92.5, mirroring of the B axis (M93) and figure rotation together with G68 are not simulated. The program warns you.
 - **Inches (G20):** the toolpath is right, but stock, tools, limits and time are calculated in mm. The program warns you in Checks.
 - **Cutting data** in the calculator are typical values.
 - **Spindle direction** for rotating tools is not checked in milling mode on NTX.

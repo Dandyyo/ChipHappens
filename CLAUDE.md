@@ -72,13 +72,14 @@ Kjør bare testen det gjelder underveis. Runner kjører `alt` til slutt.
 ## Arkitektur
 - `src/engine/machines.*` – tabellen over maskiner. `mill`, `lathe` og `mazt` finnes bare i testene mot JavaScript.
 - `src/engine/` – parser, Macro B, simulering til `Step`-liste, analyse, tidsmodell. Uten avhengigheter.
-  - `Step.t`: 0 ilgang, 1 mating, 2/3 bue, 4 gjenge. `ref` = G28/G30/G53. `v` er verktøyaksen, `stepAxis()` når den svinger.
+  - `Step.t`: 0 ilgang, 1 mating, 2/3 bue, 4 gjenge. `rpm` er snittet av turtallet over steget i G96, og `rate` er F ganger `rpm`. `cyl` er radien fra G7.1; `compensate()` regner da på den utbrettede mantelen. `ref` = G28/G30/G53. `v` er verktøyaksen, `stepAxis()` når den svinger.
   - `inferAxes()` finner retningen til roterende verktøy på maskiner uten B-akse, ut fra bevegelsene.
 - `src/ui/tri.*` – emnet: stråler langs X, Y og Z (tri-dexel) med eksakte ender og normaler, «dual contouring» i blokker på 32³ (`SolidMesher`). Fliser deles mellom sjekkpunkter og kopieres ved endring.
 - `src/ui/solid.*` – program til former som tas bort (`Runner`), dreieplatens stilling, holdere, treff, `guessStock`, `fitGroove`.
 - `src/ui/tools.*` – verktøy fra kommentarer, katalog, profiler og kropp. `refineTool` leser hele kommentarblokken.
 - Skjæret mot holderen: `ToolDef::sa` (0–180, -1 = fra banen) og `saSide`, regnet i `makeTurnShape` fra holderaksen `TurnShape::base` til `dir`. `turnOps` deler operasjonen når B endres. `skjaervinkel.cpp` prøver det.
 - Dreieholdere: tabellen `turnHolders()` i `tools.cpp` (κ, plateform, hjørne, planing, borestang). C-plater skjærer med 100°-hjørnet på 75°-holdere (`ToolDef::ang` = 100). `ToolDef::face`: κ måles fra X-matingen. `ref = CROSS`: programmert i krysningspunktet mellom linjene som tangerer hele skjæret i X og Z (bekreftet av Daniel 31.12.2026), regnet i `insertPoly`. Ved G41/G42 regner styringen fra tuppen likevel (`TurnShape::tz/tr`). `holdere.cpp` prøver det.
+- `TurnShape::rap` er det som prøves i ilgang (alle mangekantene må treffe), og `TurnShape::body` skaft og holder på bor i senter. `emneform.cpp` er stedet for tester av formen verktøyet etterlater.
 - `src/ui/cutsim.*` – G41/G42. `model.*` – CAD-modell, avvik og tilpasning. `toolmesh.*` – 3D-verktøy. `plot.*` – OpenGL.
 - `src/engine/xform.*` – endring av kode (flytt, speil, roter, skaler, R til I/J/K, G90/G91). Nye regler i motoren som JS-versjonen ikke har, står bak `!opt.legacyTime`.
 - `src/ui/checks.*` – spindelretning mot verktøy. `calc.h` – formlene i kalkulatoren. `measure.*` – måling og flate til linje.
@@ -87,8 +88,10 @@ Kjør bare testen det gjelder underveis. Runner kjører `alt` til slutt.
 - `src/ui/step.*` – STEP-leser uten bibliotek: teksten tolkes ved behov, hver kant deles i punkter én gang, og hver flate trianguleres i (u, v) med `cdt.*` (heltall, eksakt). Avvik høyst 0,005 mm. `NC_STEP_LOGG=1` skriver flater som ikke kunne leses.
 - `src/engine/i18n.*` – språket. `i18n::en` sier om engelsk er valgt, `i18n::comments` oversetter kommentarene i eksempler og snutter. `App::setLang` bytter mens programmet går.
 - `src/ui/background.h` – alle bakgrunnstråder går gjennom `bg::start`/`bg::each`/`bg::parallel`, som fanger unntak (tomt minne) i stedet for å la dem stoppe programmet. Bruk aldri `std::thread` direkte til nytt arbeid. `bgfail`/`bgcheck` i skriptet GUI prøver feilene.
-- `src/ui/settings.*` – innstillinger, emne og modell til og fra JSON. `textdoc.*` – teksten med angre og «ulagret». `files.*` – lesing og trygg lagring.
-- `src/ui/app_*.cpp` – vinduer, bånd og innstillinger.
+- `src/ui/settings.*` – innstillinger, emne og modell til og fra JSON. `textdoc.*` – teksten med angre og «ulagret», og bokmerker (`marks`) og stoppunkter (`stops`), som følger linjene. `textops.*` – søk, erstatt og kommenter. `history.h` – tidligere versjoner på disken. `files.*` – lesing og trygg lagring.
+- `src/ui/cycles.h` – syklusveiviseren uten vindu: den skriver bare om ordene som er endret. `dbgvalue.h` – systemvariabler i makro-feilsøkeren.
+- `src/ui/app_*.cpp` – vinduer, bånd og innstillinger. `App::fresh()` sier om simuleringen er av programmet som vises; i delt vindu er den ikke alltid det.
+- Det første vinduet eier økten (`session.lock`, `ownSession`). Flere vinduer deler innstillingene, og `mergeSettings` skriver bare det som er endret i dette vinduet.
 
 ## Lært underveis
 - Innstillingene lå i `~/.config/nc-editor` og `%APPDATA%\NC Editor` før navnebyttet. `files::configDir()` kopierer dem ved første start; ikke fjern det.
@@ -104,6 +107,11 @@ Kjør bare testen det gjelder underveis. Runner kjører `alt` til slutt.
 - STEP: løse flater ved siden av et legeme er måleplan og hjelpegeometri og tas ikke med. Noen systemer (OpenCASCADE) skriver kantløkkene baklengs på enkelte torusflater; `findTurned` retter det ut fra naboflatene.
 - Programindeksen i motoren huskes per `Doc` id og `ver`: tester må gi hver `Doc` sin egen `ver`.
 - `Step.dt` er i minutter.
+- To dokumenter kan ha samme `TextDoc::ver`: nøkler for mellomlagring må også ha nummeret til dokumentet.
+- `std::regex` i libstdc++ bruker stabel for hvert tegn. Uttrykk kjøres derfor ikke på linjer over 500 tegn.
+- ImGui holder rekkefølgen mellom tegn og Enter bare når `PlatformImeData.WantTextInput` var satt i forrige bilde. Uten den forsvinner tegn når man skriver fort.
+- Rekkefølgen på aksene i #5001, #5021, #5041, #5061 og #5201 er `MachineDef::sysAx`: X, Z, C, Y på Fanuc dreiebenk, X, Y, Z, … ellers.
+- Fletting av grener: `cpp/gen/embedded.cpp` lages på nytt med `tools/embed.py`, og nye linjer i `en.json` legges sist.
 - Bruk `SimResult::gen` eller en teller i nøkler for mellomlagring, aldri en peker: en ny simulering kan få samme adresse som den gamle.
 - Spør aldri disken i tegningen av et vindu. En nettverksmappe som er borte, kan bruke et halvt minutt. Se `diskStat` i `app_ribbon.cpp`.
 - `xvfb-run -a` kan gi to samtidige tester samme skjerm, og da feiler de uten grunn. `kjor.py` gir derfor hver sitt nummer å lete fra.
@@ -111,7 +119,7 @@ Kjør bare testen det gjelder underveis. Runner kjører `alt` til slutt.
 - Zig slår av grensesjekkene i libc++ på to steder (`_LIBCPP_HARDENING_MODE` og `_LIBCPP_ASSERTION_SEMANTIC_DEFAULT`); begge må settes. `nccli --grensetest` skal krasje, og byggeskriptene kontrollerer det.
 
 ## Fasit
-- Motor: alle tilfeller like JavaScript. Tid for testprogrammet: 1:18:02 (maskinen: 1 t 18 min).
+- Motor: alle tilfeller like JavaScript. Tid for testprogrammet: 1:18:41 (maskinen: 1 t 18 min). Til og med 2.13.2 var den 1:18:02; forskjellen er at G96 nå regnes over hele steget, ikke av diameteren der det slutter. Ingen konstanter er justert.
 - Testdelen mot CAD: 399,2 cm³ mot 400,57, 87 % innenfor 0,1 mm, 0 ilgangstreff. Resten er forskjeller mellom program og modell: Ø165,2/165,0 (op. 84), Ø22,4/22,0 (op. 38), R22,625/22,5 (T58), gjenger og gravering.
 - Åpne deler (nc2sc, NIST smstestbed) er brukt tidligere og ligger ikke her: https://github.com/mkinney/nc2sc og https://github.com/usnistgov/smstestbed
 

@@ -44,6 +44,8 @@ The distance is important. If it is wrong, everything on the back side is shifte
 | Stock: deviation from model | See [Comparing with a CAD model](Comparing-with-a-CAD-model.md) |
 | Fine resolution | Twice as fine resolution. Uses more memory and time. |
 
+The parted-off piece is shown together with the rest of the bar at the end of the program. If the second spindle goes on machining it, it moves along.
+
 ## Which line made the surface?
 
 Click a surface on the stock. The cursor goes to the line, and the status bar shows the tool. If it does not find the line, try the middle of the surface.
