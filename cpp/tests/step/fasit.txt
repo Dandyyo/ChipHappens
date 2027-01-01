@@ -33,3 +33,17 @@ ellipsebunn.step 45867.2527 8323.4536 1
 kule-stor.step 33510321.6383 502654.8246 1
 flatemodell-skall.step 10000 4600 3
 kontrollverdier.step 6000 3400 3
+# hull der aksen går gjennom flaten, og en kjegle skrevet som dreid linje: kurven krysser aksen, så hvert punkt finnes to ganger.
+# sitron-del er en torus der røret er større enn ringen, og bare en del av runden. Målene er regnet numerisk fra profilen
+akse-ellipse.step 203152.0160 21361.0666 1
+akse-linje.step 4336.1559 1703.0493 1
+akse-parabel.step 2203.2274 1064.4932 1
+akse-hyperbel.step 98247.3490 23782.6678 1
+akse-spline.step 70036.8845 13065.7202 1
+sitron-del.step 3100.0427 1334.4722 1
+# TRIMMED_CURVE i grader i en fil som sier radianer, med en lang og en kort bue. I -blandet er ett legeme oppgitt i grader og
+# det andre i radianer, og begge er riktige
+grader-kort.step 37647.60338 5952.43223 1
+grader-blandet.step 50720.5901 9101.4271 2
+# samme del flere ganger med MAPPED_ITEM i flere nivåer: dreid, skalert og speilet
+speilet.step 584916.1738 50959.5730 4

@@ -84,7 +84,17 @@ class File {
       i++;
     }
     std::stable_sort(recs.begin(), recs.end(), [](const Rec& a, const Rec& b) { return a.id < b.id; });
+    for (auto& r : recs) if (r.type == "TRIMMED_CURVE" && !degrees) try {
+      const Ent e = get(r.id), b = get(at(e[0].a, 1));
+      if (!part(b, "CIRCLE") && !part(b, "ELLIPSE")) continue;
+      double t[2];
+      for (size_t i = 0; i < 2; i++) t[i] = num(at(at(e[0].a, 2 + i).v, 0));
+      degrees = std::fabs(t[1] - t[0]) > 2 * PI * 1.0001 || std::max(std::fabs(t[0]), std::fabs(t[1])) > 4 * PI * 1.0001;
+    } catch (const Bad&) {}
   }
+  // Eldre Pro/ENGINEER skriver buene i TRIMMED_CURVE i grader selv om filen sier radianer. En bue er aldri mer enn en runde, så én
+  // lang bue avslører det, og da gjelder det alle: en kort bue i grader ser ellers ut som en gyldig bue i radianer
+  bool degrees = false;
   const Rec* rec(int64_t id) const {
     auto it = std::lower_bound(recs.begin(), recs.end(), id, [](const Rec& r, int64_t x) { return r.id < x; });
     return it != recs.end() && it->id == id ? &*it : nullptr;
@@ -379,7 +389,7 @@ struct Surf {
       case TOR: {
         const bool in = v1 - v0 < 1e200 && v0 > 0;  // indre del av en torus som skjærer seg selv
         u = std::atan2(Y, X) + (in ? PI : 0); v = std::atan2(Z, (in ? -rho : rho) - R);
-        if (v0 > -1e200) { if (v < v0) v += 2 * PI; if (rho < 1e-5) { w = v < (v0 + v1) / 2 ? 2 : 3; v = w == 2 ? v0 : v1; } }
+        if (v0 > -1e200) { if (v < v0) v += 2 * PI; if (rho < 1e-5) { w = (Z > 0) == in ? 2 : 3; v = w == 2 ? v0 : v1; } }  // på aksen kan v bli en avrunding mindre enn v0
         return;
       }
       default: break;
@@ -516,11 +526,9 @@ struct Geo {
         const Val* pt = nullptr; const Val* pa = nullptr;
         for (auto& v : s) (v.k == Val::REF ? pt : pa) = &v;
         if (pt) t[i] = c.project(pnt(*pt));
-        else if (pa) t[i] = num(*pa) * (c.k == Curve::ELL ? un.ang : c.k == Curve::LINE ? un.len * vec(at(p->a, 1)) : 1);
+        else if (pa) t[i] = num(*pa) * (c.k == Curve::ELL ? (un.ang == 1 && f.degrees ? PI / 180 : un.ang) : c.k == Curve::LINE ? un.len * vec(at(p->a, 1)) : 1);
         else throw Bad(tr("ugyldig avkortet kurve"));
       }
-      // eldre Pro/ENGINEER skriver grader selv om filen sier radianer: en bue er aldri mer enn en runde
-      if (c.k == Curve::ELL && un.ang == 1 && std::fabs(t[1] - t[0]) > 2 * PI * 1.0001) for (double& q : t) q *= PI / 180;
       if (!yes(at(p->a, 4))) std::swap(t[0], t[1]);
       const double T = c.period();
       if (T > 0) while (t[1] <= t[0] + 1e-12) t[1] += T;
@@ -1074,58 +1082,104 @@ struct Mesher {
   }
 };
 
+// Der kurven i en rotasjonsflate krysser aksen. e: fra aksen, i planet til kurven. x(t) er avstanden fra aksen den veien
+std::vector<double> crossings(const Curve& g, const P3& axis, const P3& e) {
+  const double o = dot(g.o - axis, e), A = dot(g.x, e), B = dot(g.y, e), C = g.a * A, D = (g.k == Curve::PAR ? 2 * g.a : g.b) * B;
+  auto x = [&](double t) { return dot(g.eval(t) - axis, e); };
+  std::vector<double> r;
+  auto roots = [&](double a, double b, double c) {  // a·t² + b·t + c = 0
+    if (std::fabs(a) < 1e-12 * (std::fabs(b) + std::fabs(c))) { if (b != 0) r.push_back(-c / b); return; }
+    const double d = b * b - 4 * a * c;
+    if (d >= 0) for (int s : {-1, 1}) r.push_back((-b + s * std::sqrt(d)) / (2 * a));
+  };
+  switch (g.k) {
+    case Curve::LINE: if (std::fabs(A) > 1e-9) r.push_back(-o / A); break;
+    case Curve::ELL: { const double q = std::hypot(C, D), f = std::atan2(D, C), w = std::acos(std::max(-1.0, std::min(1.0, -o / q))); if (std::fabs(o) < q + 1e-5) r = {f - w, f + w}; break; }
+    case Curve::PAR: roots(C, D, o); break;
+    case Curve::HYP: roots((C + D) / 2, o, (C - D) / 2); r.erase(std::remove_if(r.begin(), r.end(), [](double w) { return !(w > 0); }), r.end()); for (double& w : r) w = std::log(w); break;
+    case Curve::BSP: {
+      const int N = std::max(64, std::min(4000, g.kn.n() * 8));
+      for (double t : {g.t0, g.t1}) if (std::fabs(x(t)) < 1e-5 && (t == g.t0 || !g.closed)) r.push_back(t);
+      for (int i = 0; i < N; i++) {
+        double a = g.t0 + (g.t1 - g.t0) * i / N, b = g.t0 + (g.t1 - g.t0) * (i + 1) / N;
+        const bool up = x(b) > 0;
+        if ((x(a) > 0) == up || (!i && std::fabs(x(a)) < 1e-5) || (i == N - 1 && std::fabs(x(b)) < 1e-5)) continue;
+        for (int k = 0; k < 60; k++) { const double m = (a + b) / 2; ((x(m) > 0) == up ? b : a) = m; }
+        r.push_back(b);
+      }
+    }
+  }
+  std::sort(r.begin(), r.end());
+  // en kurve som bare så vidt tar borti aksen, gjør det ett sted
+  for (size_t i = 1; i < r.size();) if (const double m = (r[i - 1] + r[i]) / 2; std::fabs(x(m)) < 1e-5) { r[i - 1] = m; r.erase(r.begin() + (long)i); } else i++;
+  return r;
+}
+
 // Rotasjonsflate der kurven går gjennom aksen (ellipse-, parabel- og ogivnese): punktet på aksen er en pol, og bare
-// den ene siden av kurven brukes. Ellers finnes hvert punkt to ganger, som (u, v) og (u + 180°, speilet v).
-// Normalen er motsatt på de to sidene, så siden velges etter hvilken vei kantene går rundt aksen. left: som i Mesher
-void axisPoles(Surf& s, const std::vector<std::vector<P3>>& ch, std::vector<P3> pt, bool left) {
-  if (s.pole[2] || s.pole[3] || (s.g.k == Curve::BSP && s.g.closed)) return;
+// den ene siden av kurven brukes. Ellers finnes hvert punkt to ganger, som (u, v) og (u + 180°, speilet v), også når det er
+// et hull der aksen går. Normalen er motsatt på de to sidene, så siden velges etter hvilken vei kantene går. left: som i Mesher
+void axisPoles(Surf& s, const std::vector<std::vector<P3>>& ch, const std::vector<P3>& tip, bool left) {
+  if (s.pole[2] || s.pole[3] || s.off != 0) return;
+  const Curve& g = s.g;
+  const bool part = g.k == Curve::BSP;
   auto out = [&](const P3& p) { const P3 q = p - s.o; return q - s.z * dot(q, s.z); };  // fra aksen til punktet
-  auto rho = [&](const P3& p) { return len(out(p)); };
-  auto onAxis = [&](const P3& p) { return rho(p) < 1e-5; };
-  double turn = 0;  // vinkelen kantene går rundt aksen, til sammen
-  for (auto& c : ch) for (size_t i = 0; i < c.size(); i++) {
-    pt.push_back(c[i]);
-    if (!i || onAxis(c[i - 1]) || onAxis(c[i])) continue;
-    const P3 a = out(c[i - 1]), b = out(c[i]);
-    turn += std::atan2(dot(cross(a, b), s.z), dot(a, b));
-  }
-  if (std::none_of(pt.begin(), pt.end(), onAxis)) {
-    if (s.g.k == Curve::ELL && std::fabs(turn) > PI) throw Bad(tr("flaten mangler kanter"));  // aksen er med, men filen sier ikke hvor
-    return;
-  }
-  const bool part = s.g.k == Curve::BSP;
-  auto at = [&](double k) { return s.g.eval(part ? s.g.t0 + (s.g.t1 - s.g.t0) * k : k * 3 - 1); };
+  auto at = [&](double k) { return g.eval(part ? g.t0 + (g.t1 - g.t0) * k : k * 3 - 1); };
   P3 e{};
   for (double k : {0.43, 0.7, 1.0, 0.1}) if (const P3 r = out(at(k)); len(r) > 1e-6) { e = unit(r); break; }
   for (double k : {0.37, 0.63, 0.9, 0.0}) if (std::fabs(dot(at(k) - s.o, cross(s.z, e))) > 1e-5) return;  // kurven ligger ikke i et plan gjennom aksen
-  double lo = 0, hi = 0; int best = -1;
-  for (int sg : {1, -1}) {
-    double a = INF, b = -INF, rf = NAN; int hit = 0; bool ok = true;
-    for (int pass = 0; pass < 2 && ok; pass++) for (auto& p : pt) {  // først et punkt utenfor aksen, så vinkelen kan brettes ut fra det
-      if (!pass && (rho(p) < 1e-3 || !std::isnan(rf))) continue;
-      const P3 q = s.o + s.z * dot(p - s.o, s.z) + e * (sg * rho(p));
-      double t = s.g.project(q);
-      if (len(s.g.eval(t) - q) > 1e-3) { ok = false; break; }
-      if (!pass) { rf = t; continue; }
-      if (s.g.k == Curve::ELL && !std::isnan(rf)) t = rf + std::remainder(t - rf, 2 * PI);
-      hit += len(s.g.eval(t) - p) < 1e-4 && rho(p) > 1e-3;  // ligger på kurven selv: en skjøt
+  struct Pt { P3 p; double rho, du; };  // du: vinkelen rundt aksen fra punktet før
+  std::vector<Pt> pt;
+  double turn = 0;
+  for (auto& c : ch) for (size_t i = 0; i < c.size(); i++) {
+    const P3 b = out(c[i]);
+    Pt q{c[i], len(b), 0};
+    if (i && q.rho >= 1e-5 && pt.back().rho >= 1e-5) { const P3 a = out(c[i - 1]); q.du = std::atan2(dot(cross(a, b), s.z), dot(a, b)); }
+    turn += q.du;
+    pt.push_back(q);
+  }
+  for (auto& p : tip) pt.push_back({p, len(out(p)), 0});
+  const bool cap = std::fabs(turn) > PI && std::none_of(pt.begin(), pt.end(), [](const Pt& q) { return q.rho < 1e-5; });  // aksen er med, men filen sier ikke hvor
+  const std::vector<double> x = crossings(g, s.o, e);
+  const double T = g.period();
+  double v0 = 0, v1 = 0; bool p0 = false, p1 = false; int best = -1, fit = 0;
+  for (size_t i = 0; i < x.size() + (T > 0 ? 0 : 1) && !x.empty(); i++) {
+    // kurven mellom to kryss ligger på samme side av aksen
+    const double lo = T > 0 ? x[i] : i ? x[i - 1] : part ? g.t0 : -INF, hi = T > 0 ? (i + 1 < x.size() ? x[i + 1] : x[0] + T) : i < x.size() ? x[i] : part ? g.t1 : INF;
+    const bool fl = lo > -INF, fh = hi < INF;
+    const double mid = fl && fh ? (lo + hi) / 2 : fl ? lo + 1 : hi - 1, sg = dot(g.eval(mid) - s.o, e) < 0 ? -1 : 1;
+    double a = INF, b = -INF, sum = 0, last = 0; int hit = 0; bool ok = hi > lo, pl = ch.empty() && fl && fh, ph = pl;
+    for (auto& q : pt) {
+      if (!ok) break;
+      if (q.rho < 1e-5) {
+        const double dl = fl ? len(g.eval(lo) - q.p) : INF, dh = fh ? len(g.eval(hi) - q.p) : INF;
+        ok = std::min(dl, dh) < 1e-3; (dl < dh ? pl : ph) = true;
+        continue;
+      }
+      const P3 w = s.o + s.z * dot(q.p - s.o, s.z) + e * (sg * q.rho);  // dreid inn i planet til kurven
+      double t = g.project(w);
+      if (T > 0) t = mid + std::remainder(t - mid, T);
+      t = std::max(lo, std::min(hi, t));
+      ok = len(g.eval(t) - w) < 1e-3;
+      hit += len(g.eval(t) - q.p) < 1e-4 && q.rho > 1e-3;  // ligger på kurven selv: en skjøt
+      sum -= (t + last) / 2 * q.du; last = t;
       a = std::min(a, t); b = std::max(b, t);
     }
-    if (!ok || !(b > a)) continue;
-    const bool pa = onAxis(s.g.eval(a)), pb = onAxis(s.g.eval(b));
-    if (pa != pb && std::fabs(turn) > 0.01 && (turn > 0) == (left == pb)) hit += 1000000;
-    if (hit > best) { best = hit; lo = a; hi = b; }
+    if (!ok) continue;
+    // flaten skal ligge til venstre for kantene i (u, v): arealet der kantene er løkken, har riktig fortegn bare på den ene siden
+    auto side = [&](bool l, bool h) {
+      const double c0 = l ? lo : a, c1 = h ? hi : b, A = l && h ? 0 : sum + (l ? lo : h ? hi : 0) * turn;
+      if (!(c1 > c0)) return;
+      const int sure = std::fabs(A) < 1e-6 * (c1 - c0) ? 1 : (A > 0) == left ? 2 : 0;
+      if (cap && sure < 2) return;
+      fit++;
+      if (hit + sure * 1000000 > best) { best = hit + sure * 1000000; v0 = c0; v1 = c1; p0 = l; p1 = h; }
+    };
+    if (!cap) side(pl, ph); else { if (fl) side(true, false); if (fh) side(false, true); }
   }
-  if (best < 0 && s.g.k == Curve::ELL && std::all_of(pt.begin(), pt.end(), onAxis)) {  // hele ellipsoiden: til det andre krysset
-    lo = s.g.project(pt[0]); double m = INF;
-    for (int i = 100; i <= 3900; i++) { const double t = lo + 2 * PI * i / 4000, r = rho(s.g.eval(t)); if (r < m) { m = r; hi = t; } }
-    for (double w = 2 * PI / 4000; w > 1e-15; w *= 0.6) for (double t : {hi - w, hi + w}) if (rho(s.g.eval(t)) < rho(s.g.eval(hi))) hi = t;
-    if (onAxis(s.g.eval(hi))) best = 0;
-  }
+  if (cap && (fit > 1 || (!fit && g.k == Curve::ELL))) throw Bad(tr("flaten mangler kanter"));
   if (best < 0) return;
-  s.v0 = lo; s.v1 = hi; s.Pv = 0; s.seed.clear();
-  s.pole[2] = onAxis(s.g.eval(lo)); s.pole[3] = onAxis(s.g.eval(hi));
-  for (int j = 0; j <= 48; j++) { const double v = lo + (hi - lo) * j / 48; const P3 p = s.eval(0, v); s.seed.push_back({0, v, p[0], p[1], p[2]}); }
+  s.v0 = v0; s.v1 = v1; s.Pv = 0; s.pole[2] = p0; s.pole[3] = p1; s.seed.clear();
+  for (int j = 0; j <= 48; j++) { const double v = v0 + (v1 - v0) * j / 48; const P3 p = s.eval(0, v); s.seed.push_back({0, v, p[0], p[1], p[2]}); }
 }
 
 // need: toleransen flaten måtte ha sist. Der begynner den nå
@@ -1450,7 +1504,7 @@ bool loadStep(const std::string& d, std::vector<std::array<float, 3>>& tri, Step
   info = StepInfo{};
   const size_t MAXT = 4000000;
   try {
-    const File f(d);
+    File f(d);
     if (f.recs.empty()) { err = tr("STEP-filen er tom eller skadet."); return false; }
     Model mo(f);
     mo.build();
@@ -1467,6 +1521,8 @@ bool loadStep(const std::string& d, std::vector<std::array<float, 3>>& tri, Step
       info.open = (int)loose.size();
       mo.shells.erase(std::remove_if(mo.shells.begin(), mo.shells.end(), [](const Shell& s) { return !s.solid; }), mo.shells.end());
     }
+    // er noen av legemene oppgitt i grader, er det de som har de lange buene, og resten av filen er i radianer som den sier
+    if (std::any_of(mo.shells.begin(), mo.shells.end(), [](const Shell& s) { return s.un.ang != 1; })) f.degrees = false;
     std::vector<double> need;  // toleransen hver flate måtte ha i runden før
     for (int round = 0;; round++) {
       std::vector<Face> faces;
