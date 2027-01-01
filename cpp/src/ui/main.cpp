@@ -367,6 +367,10 @@ void App::runTest() {
     else if (cmd == "topis") std::fprintf(stderr, "%s øverste linje er %d\n", ed().top() + 1 == std::atoi(arg.c_str()) ? "OK" : "AVVIK", ed().top() + 1);
     else if (cmd == "caretvis") std::fprintf(stderr, "%s markøren er på %.0f, plottet begynner på %.0f\n", ed().caretScreen.x < gPlotMin.x ? "OK" : "AVVIK", ed().caretScreen.x, gPlotMin.x);
     else if (cmd == "dlgis") std::fprintf(stderr, "%s dialog: %s\n", dlg == arg ? "OK" : "AVVIK", dlg.c_str());
+    else if (cmd == "dlghel") {  // alt i dialogen vises uten rulling, så knappene kan ses
+      const ImGuiWindow* t = ImGui::GetTopMostPopupModal();
+      std::fprintf(stderr, "%s dialogen %s mangler %.0f punkter i høyden\n", t && t->ScrollMax.y <= 0 ? "OK" : "AVVIK", dlg.c_str(), t ? t->ScrollMax.y : -1);
+    }
     else if (cmd == "docis") std::fprintf(stderr, "%s program: %s\n", cur()->name == arg ? "OK" : "AVVIK", cur()->name.c_str());
     else if (cmd == "emneis") {  // «husk», og så «likt» eller «nytt»: ble emnet regnet på nytt etter endringen?
       static long long g0 = 0; const long long g = solidRun && solidFresh() ? solidRun->gen : -1;

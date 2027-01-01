@@ -654,8 +654,10 @@ void App::assistDlg() {
   dlgState["_o"] = false;
   if (open) ImGui::OpenPopup(tr("NC-assistent"));
   ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-  ImGui::SetNextWindowSize(ImVec2(720 * scale, 0), ImGuiCond_Appearing);
-  if (!ImGui::BeginPopupModal(tr("NC-assistent"), nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
+  // høyden følger linjen som vises, så knappene ikke havner under kanten med «Neste linje» og «Legg til»
+  ImGui::SetNextWindowSizeConstraints(ImVec2(720 * scale, 0), ImVec2(720 * scale, ImGui::GetIO().DisplaySize.y * 0.9f));
+  if (!ImGui::BeginPopupModal(tr("NC-assistent"), nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) return;
+  if (const float over = ImGui::GetWindowPos().y + ImGui::GetWindowHeight() - ImGui::GetIO().DisplaySize.y; over > 0) ImGui::SetWindowPos(ImVec2(ImGui::GetWindowPos().x, std::max(0.0f, ImGui::GetWindowPos().y - over)));
   auto close = [&] { ImGui::CloseCurrentPopup(); dlg.clear(); };
   Document* d = cur();
   int line = std::max(0, std::min(dlgState.value("line", ed().cur.line), (int)d->text.lines.size() - 1));
@@ -1160,8 +1162,9 @@ void sendDialog(App& a) {
   };
   if (init) { name = mkName(); init = false; }
   ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-  ImGui::SetNextWindowSize(ImVec2(640 * a.scale, 0), ImGuiCond_Appearing);
-  if (!ImGui::BeginPopupModal(tr("Send til maskin"), nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
+  // høyden følger innholdet: svaret fra disken kommer etter at vinduet er åpnet, og knappene skal ikke havne under kanten
+  ImGui::SetNextWindowSizeConstraints(ImVec2(640 * a.scale, 0), ImVec2(640 * a.scale, ImGui::GetIO().DisplaySize.y * 0.9f));
+  if (!ImGui::BeginPopupModal(tr("Send til maskin"), nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) return;
   auto close = [&] { ImGui::CloseCurrentPopup(); a.dlg.clear(); };
   ImGui::TextDisabled("%s", tr("Program")); ImGui::SameLine(110 * a.scale); ImGui::TextUnformatted(d->name.c_str());
   ImGui::TextDisabled("%s", tr("Til")); ImGui::SameLine(110 * a.scale);

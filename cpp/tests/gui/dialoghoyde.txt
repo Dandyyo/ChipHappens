@@ -1,0 +1,35 @@
+; knappene i dialogene skal ikke havne under kanten når innholdet vokser etter at dialogen er åpnet
+open @EKS@/eksempel-integrex.eia
+ro
+goto 5
+key end
+type  (ENDRET)
+ro
+; send to ganger: den andre gangen kommer svaret om at filen finnes, etter at dialogen er åpnet, og gir en linje til
+dest MASKIN @UT@
+ribbon xfer
+wait 3
+tap 60 75
+wait 20
+dlgis send
+dlghel
+tap 521 533
+wait 20
+filehas @UT@/O3000.EIA (ENDRET)
+tap 60 75
+wait 20
+dlgis send
+dlghel
+key escape
+wait 5
+; «Neste linje» fra en kort linje til en lang
+goto 42
+dlg assist
+wait 5
+dlghel
+tap 524 554
+wait 5
+dlghel
+key escape
+wait 5
+quit
