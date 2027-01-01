@@ -124,6 +124,15 @@ static void tapp() {
   }
 }
 
+// «Ø90» i kommentaren til et dreiestål er delen. Før ble det lest som en pinnefres Ø90, som tok bort hele delen
+static void maalPaaDelen() {
+  const std::string B = "G0 X102. Z2.\nX90.\nG1 Z-20. F0.2\nG0 X102.\nZ2.\n";
+  for (const char* T : {"SLETT Ø90H7", "UTV SLETT Ø90", "OD FINISH RIGHT - 80 DEG.", "ID FINISH MIN. 12. DIA. - 55 DEG."}) {
+    auto k = go(FL + T + SP + B + SLUTT, "fl");
+    near(std::string(T) + ": dreid", k->tatt(), ring(100, 90, 20), 0.02 * ring(100, 90, 20));
+    ok(std::string(T) + ": målet er anslått", !k->run.defs[0].known);
+  }
+}
 // Stikkstål målt i venstre eller høyre hjørne, B3 R0,4, med G41/G42 langs veggen: veggen skal stå der den er programmert
 static void stikk() {
   for (int ref : {1, 2}) {
@@ -219,7 +228,7 @@ static void sjekkpunkt() {
 }
 
 int main() {
-  plate(); bor(); tapp(); stikk(); ilgang(); gjenge(); langsAksen(); bue(); forslag(); sjekkpunkt();
+  plate(); bor(); tapp(); maalPaaDelen(); stikk(); ilgang(); gjenge(); langsAksen(); bue(); forslag(); sjekkpunkt();
   std::printf("%d kontroller, %d feil\n", antall, feil);
   return feil != 0;
 }
