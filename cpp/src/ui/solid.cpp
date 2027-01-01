@@ -684,12 +684,13 @@ struct Runner {
     return zUnsure;
   }
   // Det samme mot emnet på andre spindel: tallene for referansepunktet ligger da på feil side av delen, så linjen dit går gjennom den.
+  // På hovedspindelen gjelder det når referansepunktet i innstillingene ligger innenfor emnet, for det gjør det aldri på maskinen.
   // 1: prøv bare enden, 2: ingenting, for Z er fortsatt ukjent
   bool zLost = false; double zRef = 0; int blind = 0;
   int blindRapid(int i) {
     const Step& s = m.steps[i];
     const double za = m.pts[(size_t)s.a * 3 + 2];
-    if (i == 0 || m.steps[i - 1].ref || m.steps[i - 1].sp != s.sp) { zLost = s.sp == 2; zRef = za; }
+    if (i == 0 || m.steps[i - 1].ref || m.steps[i - 1].sp != s.sp) { zLost = s.sp == 2 || (!s.mill && std::hypot(m.pts[(size_t)s.a * 3], m.pts[(size_t)s.a * 3 + 1]) < S.rmax); zRef = za; }
     if (s.t != 0 || std::fabs(za - zRef) > 1e-6) zLost = false;
     return !zLost ? 0 : std::fabs(m.pts[(size_t)s.b * 3 + 2] - zRef) < 1e-6 ? 2 : 1;
   }
@@ -854,7 +855,10 @@ struct Runner {
       if (blind) { if (blind == 2 || !last) return; za = zb; ra = rb; }
       if (rapid && !sh.rap.empty() && !(hitMark[i] & 1)) {
         bool all = true;
-        for (auto& q : sh.rap) all = all && R.touch(sweep2(q, za + o0[0], ra + o0[1], zb + o1[0], rb + o1[1]), 0.35 + S.h * 0.4, 0.4);
+        auto touch = [&](const P2& a, const P2& b) { for (auto& q : sh.rap) all = all && R.touch(sweep2(q, za + a[0], ra + a[1], zb + b[0], rb + b[1]), 0.35 + S.h * 0.4, 0.4); };
+        touch(o0, o1);
+        // den flyttede banen går inn i den andre siden av et spor platen har stukket: et treff må også være der uten flyttingen
+        if (all && (o0 != P2{0, 0} || o1 != P2{0, 0})) touch({0, 0}, {0, 0});
         if (all) note(i, 1);
       }
       int bit = sh.est ? 4 : 2;
@@ -1444,13 +1448,23 @@ static void rapidShape(TurnShape& sh, const ToolDef& d, double h) {
   const double R = std::max({std::min(d.R, 2.0), 0.5, h}), rn = std::max(std::fabs(sh.tz), std::fabs(sh.tr)), k = rn > 0 ? std::max(0.0, R - rn) / rn : 0;
   std::vector<P2> q;
   circle(q, sh.cz + sh.tz * k, sh.cr + sh.tr * k, R, 12);
-  sh.rap = {hull(q)};
+  q = hull(q);
+  // ikke utenfor platen: ellers treffer en spiss plate sidene i sitt eget spor på vei ut når rutene er store
+  std::vector<P2> p = sh.poly;
+  for (size_t i = 0; i < q.size() && p.size() > 2; i++) { const P2 &a = q[i], &b = q[(i + 1) % q.size()], n{a[1] - b[1], b[0] - a[0]}; p = keep(p, n, n[0] * a[0] + n[1] * a[1]); }
+  sh.rap = {p.size() > 2 ? hull(p) : q};
 }
 // Bor, brotsj og tapp i senter: skjæret, og skaft og holder bak det. Skaftet bare når skjærlengden er oppgitt, som ved fresing
 static void centerTool(TurnShape& sh, const ToolDef& d, double h) {
   const double e = std::cos(sh.beta) >= 0 ? 1 : -1;
   auto box = [&](double a0, double a1, double r0, double r1) { return hull({{e * a0, r0}, {e * a1, r0}, {e * a1, r1}, {e * a0, r1}}); };
-  sh.rap = {d.known ? sh.poly : box(0.1, 5, 0, 0.5 + h)};  // ukjent diameter: bare midten
+  sh.rap = {sh.poly};
+  if (!d.known) {  // ukjent diameter: bare midten, og ikke mer enn verktøyet selv tar. Ellers treffer det bunnen og veggen i sitt eget hull når rutene er store
+    const double r = 0.5 + 0.4 * h;
+    double rm = 0;
+    for (auto& p : sh.poly) rm = std::max(rm, p[1]);
+    sh.rap = {rm > r ? keep(keep(keep(sh.poly, {0, 1}, 0), {0, -1}, -r), {-e, 0}, -5) : box(0.1, 5, 0, r)};
+  }
   const ToolBody b = toolBody(d);
   sh.est = b.est;
   if (d.src == 0 && d.hd <= 0) return;  // ukjent verktøy
@@ -1486,9 +1500,11 @@ static bool cutsInside(const Solid& S, const Machine& m, const std::vector<int>&
 // Er hovedspindelen ferdig, er delen kjørt bort fra stangen (2). Blir stangen stående noen millimeter bak delen, treffer verktøyene den
 static int subLater(const SolidRun& run, const Machine& m, int i) {
   if (!run.xf.on) return 0;
-  bool sub = false, main = false;
+  bool sub = false, main = false, here = false;
   for (size_t k = m.steps.size(); k-- > (size_t)i && !(sub && main);) { const Step& s = m.steps[k]; if (s.sp == 2) sub = true; else if (s.t > 0 && !s.ref) main = true; }
-  return !sub ? 0 : main || m.steps[(size_t)i].sp != 2 ? 1 : 2;
+  // verktøyet kan kjøre til referansepunktet («G53 X0.») før M902 velger andre spindel: det er hele operasjonen som teller
+  for (size_t k = (size_t)i; k < m.steps.size() && m.steps[k].ti == m.steps[(size_t)i].ti && !here; k++) here = m.steps[k].sp == 2;
+  return !sub ? 0 : main || !here ? 1 : 2;
 }
 namespace {
 struct Mix {

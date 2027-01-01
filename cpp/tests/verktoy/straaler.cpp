@@ -116,6 +116,12 @@ int main() {
     double vol = 0; for (size_t i = 0; i < q->m->steps.size(); i++) if (q->m->steps[i].sp == 2) vol += q->r.vol[i];
     const double skal = 3.14159265 * (900 - 625) * 8;
     ok("andre spindel dreier bare i delen", q->r.hits.empty() && std::fabs(vol - skal) < 0.04 * skal, std::to_string(q->r.hits.size()) + " treff, " + std::to_string(vol) + " mm3, skal være " + std::to_string(skal));
+    // verktøyet kjører til referansepunktet før M902 velger spindelen: operasjonen er like mye på andre spindel
+    for (const char* H : {"G53 X0.\n", "G28 U0 W0\n", "G0 X300. Z200.\n"}) {
+      auto f = program("maz", head + "N2 T2 M6 (CNMG 120408)\n" + H + "M902\nM302\nG97 S500 M303\nG0 X50. Z-2.\nG1 Z8. F0.2\nX64.\nG0 Z-5.\nM30\n%\n", 60, 200, 16.5);
+      vol = 0; for (size_t i = 0; i < f->m->steps.size(); i++) if (f->m->steps[i].sp == 2) vol += f->r.vol[i];
+      ok("stangen er borte også når operasjonen starter fra referansepunktet", f->r.hits.empty() && std::fabs(vol - skal) < 0.04 * skal && !f->end.has(12, 0, -60), std::string(H) + std::to_string(f->r.hits.size()) + " treff, " + std::to_string(vol) + " mm3, skal være " + std::to_string(skal));
+    }
     // neste del på hovedspindelen etterpå: da trengs stangen
     q = program("maz", head + dreie + "M1\nN3 T3 M6 (CNMG 120408)\nM901\nM202\nG97 S500 M203\nG0 X50. Z-15.\nG1 Z-40. F0.2\nX64.\nG0 Z50.\nM30\n%\n", 60, 200, 16.5);
     ok("stangen er med til neste del", q->end.has(12, 0, -60) && !q->end.has(27, 0, -30));

@@ -46,6 +46,19 @@ key enter
 ro
 emneis likt
 fixlineis 12
+emnefasit
+emneis husk
+; linjen tas bort igjen sammen med et annet verktøy: meldingene skal ikke bli stående på de gamle linjene mens emnet regnes
+toolwin T0303
+toolset STIKKSTAL 5MM
+undo
+simro
+fixlineis 11
+ro
+emneis nytt
+fixlineis 11
+emnefasit
+emneis husk
 ; et annet verktøy gir nytt emne
 toolwin T0303
 toolset STIKKSTAL 4MM
@@ -57,4 +70,34 @@ ro
 guess
 ro
 emneis nytt
+quit
+=== ny start
+; avviket mot modellen sier hvilken linje som skar for dypt: den flytter seg med linjene selv om emnet beholdes
+open @EKS@/eksempel-integrex.eia
+ro
+guess
+matsim 1
+ro
+stl @UT@/eb.stl
+goto 22
+key end
+key enter
+type G1 X61. Z-3. F0.2
+ro
+emneis husk
+goto 1
+key end
+key enter
+ro
+emneis likt
+model @UT@/eb.stl
+fit
+ro
+scol 2
+devwait 27
+undo
+ro
+emneis likt
+devwait 26
+emnefasit
 quit
