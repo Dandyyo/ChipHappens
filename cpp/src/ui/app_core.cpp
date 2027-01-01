@@ -177,7 +177,7 @@ void App::loadSession() {
       // tiden fra da filen ble lest: er den endret på disken siden, skal lagring spørre
       if (stored && !path.empty() && x.contains("mtime") && x["mtime"].is_number_integer()) d->mtime = x["mtime"].get<int64_t>();
       sessionExtras(d, x);
-    } catch (const json::exception&) { bad = true; }
+    } catch (const std::exception&) { bad = true; }
   }
   if (bad && !f.broken) note(tr("En del av økten kunne ikke leses.") + keptAs(keepBroken(cfgDir, "session", f.text)));
   if (good(j) && j.contains("gone") && j["gone"].is_array()) for (auto& x : j["gone"]) {
@@ -322,7 +322,7 @@ void App::openFiles(const std::vector<std::string>& paths) {
     last = addDoc(files::baseName(p), text, p, enc);
     for (auto i = gone.begin(); i != gone.end(); ++i) if (str(*i, "path") == p) {  // den var borte ved en tidligere start
       if (const std::string c = str(*i, "ctl"); !c.empty()) { setCtl(last, c); last->autoCtl = false; }
-      try { sessionExtras(last, *i); } catch (const json::exception&) {}
+      try { sessionExtras(last, *i); } catch (const std::exception&) {}
       gone.erase(i);
       break;
     }
