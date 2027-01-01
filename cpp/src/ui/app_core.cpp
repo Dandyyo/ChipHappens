@@ -108,6 +108,7 @@ bool App::saveSession(bool sync) {
     // uendrede filer på disk lastes på nytt; bare endrede og nye lagres med tekst
     if (d->path.empty() || d->text.dirty()) x["text"] = d->text.text("\n");
     if (d->text.dirty()) x["mtime"] = d->mtime;
+    if (d->prog >= 0) { x["prog"] = d->prog; x["progO"] = d->progO; }
     if (d->stock) x["stock"] = stockJson(*d->stock);
     if (d->model) x["model"] = modelJson(*d->model);
     ds.push_back(x);
@@ -130,14 +131,15 @@ std::vector<Document*> App::unsaved(bool kept) const {
   for (auto& d : docs) if (d->text.dirty() && (!d->path.empty() || (!kept && d->text.text().find_first_not_of("%\n \t") != std::string::npos))) r.push_back(d.get());
   return r;
 }
+static std::string str(const json& x, const char* k) { return x.contains(k) && x[k].is_string() ? x[k].get<std::string>() : ""; }
 // Det i en oppføring i økten som hører til dokumentet, men ikke står i filen
 static void sessionExtras(Document* d, const json& x) {
   for (auto [k, m] : {std::make_pair("bps", &d->text.stops), std::make_pair("marks", &d->text.marks)}) if (x.contains(k) && x[k].is_array())
     for (auto& b : x[k]) if (b.is_number_integer() && b.get<int>() >= 0 && b.get<int>() < (int)d->text.lines.size()) m->insert(b.get<int>());
+  if (x.contains("prog") && x["prog"].is_number_integer()) { d->prog = x["prog"].get<int>(); d->progO = str(x, "progO"); }
   if (x.contains("stock") && x["stock"].is_object()) d->stock = stockFrom(x["stock"]);
   if (x.contains("model") && x["model"].is_object()) { ModelRef r = modelFrom(x["model"]); if (!r.path.empty()) d->model = r; }
 }
-static std::string str(const json& x, const char* k) { return x.contains(k) && x[k].is_string() ? x[k].get<std::string>() : ""; }
 void App::loadSession() {
   auto blank = [&] { show(0, addDoc(tr("ny.nc"), "%\n\n%", "", "utf8", "", "", true)); show(1, panes[0].d); };
   if (files::lock(cfgDir + "/session.lock") == files::Lock::TAKEN) {
@@ -455,6 +457,7 @@ nc::Opt App::simOpt(const Document& d) const {
 void App::refresh(bool force) {
   Document* d = cur();
   if (!d) return;
+  findStart(*d);
   nc::Opt o = simOpt(*d);
   json k = {o.calc, o.skip, o.home, o.links, o.tail, o.tcpT, o.prog, O.start, d->ctl, timeJson(o.tm), o.arcTol, o.spinCheck, o.ck.css, o.ck.comp, o.ck.smax[0], o.ck.smax[1], o.ck.smax[2]};
   if (o.lim) { auto& l = *o.lim; k.push_back({l.x0, l.x1, l.y0, l.y1, l.m, l.x, l.y, l.z, l.z0, l.z1, l.b, l.b0, l.b1, l.c, l.c0, l.c1}); }

@@ -1,0 +1,40 @@
+; Startprogrammet for simuleringen følger programmet når linjene over det endres, og huskes til neste gang
+open tests/gui/vinduer.nc
+ro
+saveas @UT@/deler.nc
+timeis 0.4733
+dlg prog
+wtap 60 64
+ro
+timeis 0.3351
+goto 3
+key enter
+ro
+timeis 0.3351
+undo
+ro
+timeis 0.3351
+goto 3
+key enter
+ro
+saveas @UT@/deler.nc
+quit
+=== ny start
+ro
+nameis deler.nc
+timeis 0.3351
+; nytt O-nummer: programmet som begynner på samme linje
+line 24 O2000 (DEL B)
+sel 24 24
+type O2001 (DEL B)
+ro
+timeis 0.3351
+msgis O2001
+; slettes det, simuleres det første, og det sies fra
+goto 24
+key home
+key del
+ro
+timeis 0.4733
+msgis O2001 finnes ikke lenger
+quit
