@@ -25,15 +25,18 @@ std::vector<D3> circle(const D3& c, const D3& a, double R) {
   for (int i = 0; i < 96; i++) { const double t = i * PI / 48; r.push_back({c[0] + (e[0] * std::cos(t) + w[0] * std::sin(t)) * R, c[1] + (e[1] * std::cos(t) + w[1] * std::sin(t)) * R, c[2] + (e[2] * std::cos(t) + w[2] * std::sin(t)) * R}); }
   return r;
 }
-const char* KIND[6] = {"", tr("flate"), tr("kant"), tr("hjørne"), tr("snittflate"), tr("bane")};
+const char* KIND[6] = {"", N_("flate"), N_("kant"), N_("hjørne"), N_("snittflate"), N_("bane")};  // oversettes der de vises
 }  // namespace
 
 void App::measClear() { measP.clear(); measOut.clear(); plot.measDraw = {}; plot.measN = 0; }
+// Punkter fra et annet program kan ikke måles sammen med dette
+void App::measCheck() { if (sim && sim->docId != measDoc) { measClear(); measDoc = sim->docId; } }
 void App::measMode(int k) { plot.meas = k; measWin = k > 0; measClear(); }
 
 void App::measPick(const Plot::Click& c) {
   const int mode = plot.meas;
   const bool la = sim && cur() && plot.lathe;
+  measCheck();
   auto pos3 = [&](const D3& p) { return std::string("X") + (la ? "ø" : "") + fmt(la ? 2 * p[0] : p[0], 3) + "  Y" + fmt(p[1], 3) + "  Z" + fmt(p[2], 3); };
   auto axisName = [](const D3& a) { for (int k = 0; k < 3; k++) if (std::fabs(a[(size_t)k]) > 0.99995) return std::string(tr("langs ")) + "XYZ"[k]; return tr("mot Z: ") + fmt(std::acos(std::min(1.0, std::fabs(a[2]))) * 180 / PI, 2) + "°"; };
   if (measP.size() >= 2 || (measP.size() == 1 && measP[0].sp != c.sp) || mode == 2) measClear();
@@ -44,8 +47,15 @@ void App::measPick(const Plot::Click& c) {
       const Step& s = sim->m->steps[(size_t)c.p.step];
       auto P = [&](int i) { return D3{sim->m->pts[(size_t)i * 3], sim->m->pts[(size_t)i * 3 + 1], sim->m->pts[(size_t)i * 3 + 2]}; };
       if ((s.t != 2 && s.t != 3) || s.b - s.a < 2) { measOut = {tr("Dette er ikke en bue i banen. Klikk på en rund flate eller en G2/G3.")}; return; }
-      const D3 a = P(s.a), b = P(s.a + (s.b - s.a) / 3), d = P(s.a + (s.b - s.a) * 2 / 3), u = sub(b, a), v = sub(d, a);
-      const D3 n = {u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]};
+      const int j = (s.b - s.a) / 3;
+      const D3 a = P(s.a), b = P(s.a + j), d = P(s.a + 2 * j), e = P(s.a + 3 * j);
+      auto cross = [](const D3& x, const D3& y) { return D3{x[1] * y[2] - x[2] * y[1], x[2] * y[0] - x[0] * y[2], x[0] * y[1] - x[1] * y[0]}; };
+      D3 u = sub(b, a), v = sub(d, a);
+      // stiger buen (heliks), måles den sett langs aksen. Annendifferansene av jevnt fordelte punkter står på tvers av den
+      const D3 h = cross(sub(sub(d, b), u), sub(sub(e, d), sub(d, b)));
+      const double hh = dot(h, h);
+      if (hh > 1e-18) { const double ku = dot(u, h) / hh, kv = dot(v, h) / hh; for (size_t k = 0; k < 3; k++) { u[k] -= ku * h[k]; v[k] -= kv * h[k]; } }
+      const D3 n = cross(u, v);
       const double n2 = dot(n, n), uu = dot(u, u), vv = dot(v, v);
       if (n2 < 1e-12) { measOut = {tr("Buen er for kort til å måles")}; return; }
       D3 o;  // senter = a + ((v²)(n x u)·(-1) + ...) / 2n²
@@ -70,8 +80,9 @@ void App::measPick(const Plot::Click& c) {
     } else if (!f.plane && r > 0.2 && tang < 0.02 && rad > 0.02) {
       const D3 q = plot.fromMain({0, 0, c.main.p[2]}, c.sp);
       D.ring = circle(q, {0, 0, 1}, r); D.label = "Ø" + fmt(2 * r, 3);
-      measOut = {tr("Diameter ") + fmt(2 * r, 3) + tr(" ved Z") + fmt(q[2], 3), tr("Kjegle eller radius rundt spindelen, flaten står ") + fmt(std::asin(std::min(1.0, std::fabs(c.main.n[2]))) * 180 / PI, 2) + tr("° mot Z")};
-    } else { D.label.clear(); measOut = {f.plane ? tr("Flaten er plan") : tr("Fant ingen sylinder her. Klikk midt på den runde flaten.")}; }
+      const double nz = std::fabs(c.main.n[2]);
+      measOut = {tr("Diameter ") + fmt(2 * r, 3) + tr(" ved Z") + fmt(q[2], 3), nz < 0.001 ? std::string(tr("Dreid flate rundt spindelen")) : tr("Kjegle eller radius rundt spindelen, flaten står ") + fmt(std::asin(std::min(1.0, nz)) * 180 / PI, 2) + tr("° mot Z")};
+    } else { D.label.clear(); measOut = {f.plane ? tr("Flaten er plan") : f.cone ? tr("Flaten er en kjegle. Diameteren kan bare måles når den går rundt spindelen.") : tr("Fant ingen sylinder her. Klikk midt på den runde flaten.")}; }
     return;
   }
   if (c.p.kind == SurfPick::SECTION && mode != 1) { measOut = {tr("Klikk på kanten av snittet, ikke på snittflaten")}; return; }
@@ -81,7 +92,7 @@ void App::measPick(const Plot::Click& c) {
   D.pts.push_back(c.p.p); D.at = c.p.p;
   auto dirOf = [](const Plot::Click& q) { D3 n = q.p.n; const double l = len(n); if (l > 0) for (double& x : n) x /= l; return n; };
   if (measP.size() == 1) {
-    measOut = {std::string(tr("Punkt 1 (")) + KIND[c.p.kind] + ")  " + pos3(c.p.p)};
+    measOut = {std::string(tr("Punkt 1 (")) + tr(KIND[c.p.kind]) + ")  " + pos3(c.p.p)};
     if (la) measOut.push_back(tr("Avstand fra aksen ") + fmt(std::hypot(c.p.p[0], c.p.p[1]), 3) + ", ø" + fmt(2 * std::hypot(c.p.p[0], c.p.p[1]), 3));
     if (mode == 3) { const D3 n = dirOf(c); const double a = std::acos(std::min(1.0, std::fabs(n[2]))) * 180 / PI; measOut.push_back(std::string(c.p.kind == SurfPick::PATH ? tr("Streken") : tr("Flaten")) + tr(" står ") + fmt(c.p.kind == SurfPick::PATH ? a : 90 - a, 2) + tr("° mot Z-aksen")); }
     measOut.push_back(mode == 1 ? tr("Klikk på punkt 2") : mode == 3 ? tr("Klikk på flate eller strek 2") : tr("Klikk på bunnen eller et punkt på den andre flaten"));
@@ -96,7 +107,7 @@ void App::measPick(const Plot::Click& c) {
     D.lines.push_back({A.p.p, B.p.p}); D.label = fmt(len(d), 3);
     measOut = {tr("Avstand ") + fmt(len(d), 3), "ΔX " + fmt(std::fabs(d[0]), 3) + (la ? " (ø" + fmt(2 * std::fabs(d[0]), 3) + ")" : "") + "   ΔY " + fmt(std::fabs(d[1]), 3) + "   ΔZ " + fmt(std::fabs(d[2]), 3)};
     if (A.p.kind == SurfPick::FACE && B.p.kind == SurfPick::FACE && (nn < 0.5 || nn > 179.5)) measOut.push_back(tr("Mellom de parallelle flatene ") + fmt(std::fabs(dot(d, A.p.n)), 3));
-    measOut.push_back(std::string("1 (") + KIND[A.p.kind] + ")  " + pos3(A.p.p)); measOut.push_back(std::string("2 (") + KIND[B.p.kind] + ")  " + pos3(B.p.p));
+    measOut.push_back(std::string("1 (") + tr(KIND[A.p.kind]) + ")  " + pos3(A.p.p)); measOut.push_back(std::string("2 (") + tr(KIND[B.p.kind]) + ")  " + pos3(B.p.p));
   } else if (mode == 3) {
     // flater: vinkelen mellom planene. Strek mot flate: mot planet
     double a = nn;
@@ -116,7 +127,7 @@ void App::surfClick(const Plot::Click& c) {
   if (c.main.kind == SurfPick::SECTION) { msg(tr("Snittflaten er ikke laget av et verktøy. Klikk på kanten av snittet, eller bruk 3D.")); return; }
   if (!solidRun || !sim || !sim->m || !c.s) return;
   auto j = std::make_shared<SurfJob>();
-  j->sim = sim.get(); j->at = c.p.p; j->sp = c.sp;
+  j->sim = sim->gen; j->at = c.p.p; j->sp = c.sp;
   surfJob = j;
   auto run = solidRun; auto m = sim->m; auto s = c.s; const D3 p = c.main.p, n = c.main.n; const int pos = std::min(c.pos, (int)m->steps.size());
   msg(tr("Finner linjen som laget flaten …"));
@@ -127,7 +138,7 @@ void App::surfPoll() {
   auto j = surfJob; surfJob.reset();
   surfLast = -2;
   if (j->fail) { msg(std::string(tr("Fant ikke linjen: ")) + j->fail); return; }
-  if (!sim || j->sim != sim.get() || !sim->m) return;
+  if (!sim || j->sim != sim->gen || !sim->m) return;
   surfLast = j->step;
   if (j->step == -1) { msg(tr("Flaten er råemnet. Den er ikke bearbeidet.")); return; }
   if (j->step < 0 || j->step >= (int)sim->m->steps.size()) { msg(tr("Fant ikke linjen som laget flaten. Prøv midt på flaten.")); return; }
@@ -142,7 +153,7 @@ void App::surfPoll() {
 }
 
 void App::measWindow() {
-  surfPoll();
+  surfPoll(); measCheck();
   if (!measWin) { if (plot.meas) { plot.meas = 0; measClear(); } return; }
   ImGui::SetNextWindowSize(ImVec2(360 * scale, 0), ImGuiCond_FirstUseEver);
   ImGui::SetNextWindowPos(ImVec2(ImGui::GetIO().DisplaySize.x - 380 * scale, 520 * scale), ImGuiCond_FirstUseEver);

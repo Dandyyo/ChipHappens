@@ -221,9 +221,9 @@ struct App {
   void cycleDlg(const std::string& g = "");
   void xformDlg();
   // måling og klikk på flate
-  bool measWin = false; std::vector<Plot::Click> measP; std::vector<std::string> measOut;
-  void measClear(); void measMode(int k); void measPick(const Plot::Click& c); void measWindow();
-  struct SurfJob { const char* fail = nullptr; std::atomic<bool> done{false}; const void* sim = nullptr; int step = -2, sp = 1; D3 at{}; };
+  bool measWin = false; std::vector<Plot::Click> measP; std::vector<std::string> measOut; int measDoc = 0;  // measDoc: programmet målingen gjelder
+  void measClear(); void measCheck(); void measMode(int k); void measPick(const Plot::Click& c); void measWindow();
+  struct SurfJob { const char* fail = nullptr; std::atomic<bool> done{false}; long long sim = 0; int step = -2, sp = 1; D3 at{}; };
   std::shared_ptr<SurfJob> surfJob; int surfLast = -2; void surfClick(const Plot::Click& c); void surfPoll();
   bool chuckWin = false; void chuckWindow(); void chuckToggle(); std::vector<nc::Prob> fixProbs; void fixUpdate();
   bool loadWin = false; std::string loadTool; std::vector<CutLoad> cutL; std::vector<LoadPeak> loadPk; std::vector<double> loadUsual; std::vector<nc::Prob> loadProbs;

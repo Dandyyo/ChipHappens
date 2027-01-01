@@ -249,6 +249,7 @@ void App::runTest() {
     else if (cmd == "meas") { measMode(std::atoi(arg.c_str())); wait = 2; return; }
     else if (cmd == "click") { char ax[8] = ""; double a = 0, b = 0; if (std::sscanf(arg.c_str(), "%7s %lf %lf", ax, &a, &b) == 3) plot.clickAt(ax, a, b); wait = 3; return; }
     else if (cmd == "measis") { bool ok = !measOut.empty() && measOut[0].find(arg) != std::string::npos; std::fprintf(stderr, "%s måling: %s\n", ok ? "OK" : "AVVIK", measOut.empty() ? "ingen" : measOut[0].c_str()); }
+    else if (cmd == "meashas") { bool ok = arg == "-" && measOut.empty(); for (auto& x : measOut) ok |= x.find(arg) != std::string::npos; std::fprintf(stderr, "%s måling har «%s»: %d linjer\n", ok ? "OK" : "AVVIK", arg.c_str(), (int)measOut.size()); }  // i en av linjene. -: ingen måling
     else if (cmd == "lineis") { const int l = surfLast >= 0 && sim ? sim->m->steps[(size_t)surfLast].line + 1 : surfLast; std::fprintf(stderr, "%s flaten: linje %d, markøren på %d\n", l == std::atoi(arg.c_str()) && (l < 0 || ed().cur.line + 1 == l) ? "OK" : "AVVIK", l, ed().cur.line + 1); }
     else if (cmd == "chuck") {  // spindel størrelse bakke [z], 0 = av
       int k = 1, sz = 12, jw = 0; double z = NIL; const int q = std::sscanf(arg.c_str(), "%d %d %d %lf", &k, &sz, &jw, &z);

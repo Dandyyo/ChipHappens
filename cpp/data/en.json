@@ -2509,5 +2509,7 @@
 "M-koder": "M codes",
 "Roterende verktøy": "Rotating tools",
 "»": "”",
-"«": "“"
+"«": "“",
+"Dreid flate rundt spindelen": "Turned surface around the spindle",
+"Flaten er en kjegle. Diameteren kan bare måles når den går rundt spindelen.": "The surface is a cone. Its diameter can only be measured when it goes around the spindle."
 }

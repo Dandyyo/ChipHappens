@@ -1,0 +1,44 @@
+open tests/gui/maal2.nc
+ro
+stock 46 60 0
+matsim 1
+view 4
+ro
+meas 2
+click YZ 9 -1
+ro
+measis Diameter 17.9
+meashas 45° mot Z
+shot @UT@/fas.png
+click YZ 20 -11.5
+ro
+measis Diameter 40
+meashas Dreid flate rundt spindelen
+view XY
+ro
+click XY 0 3
+ro
+measis Diameter 6   (radius 3)
+meashas linje 26
+shot @UT@/heliks.png
+click XY 7 5
+ro
+measis Diameter 10   (radius 5)
+meashas linje 30
+view 4
+ro
+meas 1
+click YZ 10 -6
+ro
+measis Punkt 1 (kant)
+open tests/gui/maal.nc
+ro
+meashas -
+lang en
+ro
+open tests/gui/maal2.nc
+ro
+click YZ 10 -6
+ro
+measis Point 1 (edge)
+quit
