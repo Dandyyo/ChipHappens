@@ -308,18 +308,24 @@ int stepOfSurface(const SolidRun& run, const nc::Machine& m, const Solid& shown,
   // punktet like utenfor flaten på den samme strålen: da er svaret nøyaktig
   const int d = best->dir;
   const double t = best->p[d] + (best->n[d] > 0 ? 0.004 : -0.004) / std::max(0.3, std::fabs(best->n[d]));
-  auto has = [&](const Solid& s) {
+  const int ka = d == 2 ? 1 : 2, kb = d == 0 ? 1 : 0;
+  auto has = [&](const Solid& s) {  // strålen har et annet nummer i et utsnitt
     const Solid::End* e = nullptr;
-    const Solid::Ray* r = s.ray(d, best->a, best->b, &e);
+    const Solid::Ray* r = s.ray(d, best->a - (int)std::lround((s.o[ka] - shown.o[ka]) / s.h), best->b - (int)std::lround((s.o[kb] - shown.o[kb]) / s.h), &e);
     if (r) for (int k = 0; k < r->n; k++) if (t >= e[2 * k].p && t <= e[2 * k + 1].p) return true;
     return false;
   };
   if (!has(run.start)) return -1;
   size_t k = 0;
   while (k + 1 < run.ck.size() && run.ck[k + 1].first <= pos && has(*run.ck[k + 1].second)) k++;
-  Solid cur = *run.ck[k].second;
+  Solid cur = run.ck[k].second->crop(best->p, 3);  // bare strålene rundt punktet, som i stepThatCut
   int lo = run.ck[k].first, hi = pos;
   if (k + 1 < run.ck.size()) hi = std::min(hi, run.ck[k + 1].first);
+  {
+    Solid x = cur;
+    solidAdvance(run, m, x, lo, hi);
+    if (has(x)) cur = *run.ck[k].second;  // punktet var i en bit som falt av: det sees bare på hele emnet
+  }
   while (hi - lo > 1) {
     const int mid = lo + (hi - lo) / 2;
     Solid x = cur;
