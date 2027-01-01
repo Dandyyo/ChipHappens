@@ -46,8 +46,13 @@ D3 closest(const D3& p, const D3& a, const D3& b, const D3& c) {
 }
 float box2(const V& p, const V& lo, const V& hi) {
   float s = 0;
-  for (int k = 0; k < 3; k++) { float d = p[k] < lo[k] ? lo[k] - p[k] : p[k] > hi[k] ? p[k] - hi[k] : 0; s += d * d; }
+  for (int k = 0; k < 3; k++) { const float d = std::max(0.f, std::max(lo[k] - p[k], p[k] - hi[k])); s += d * d; }
   return s;
+}
+// ordet foran hvert hjørne i en tekst-STL, slik det er skrevet i filen
+const char* vertexWord(const std::string& d) {
+  for (const char* w : {"vertex", "VERTEX", "Vertex"}) if (d.find(w) != std::string::npos) return w;
+  return nullptr;
 }
 // er punktet i materialet? (uten toleranse)
 bool solidHas(const Solid& s, double x, double y, double z) { return s.has(x, y, z); }
@@ -60,15 +65,19 @@ bool StlModel::load(const std::string& d, std::string& err) {
   auto add = [&](const V& a, const V& b, const V& c) { if (fin(a) && fin(b) && fin(c)) { p.push_back(a); p.push_back(b); p.push_back(c); } };
   uint32_t n = 0;
   if (d.size() >= 84) std::memcpy(&n, d.data() + 80, 4);
+  const uint64_t need = (uint64_t)n * 50 + 84;
+  const bool fits = n > 0 && d.size() >= need;
+  // en binær fil kan også begynne med «solid» og ha noen byte til overs. Da er det bare dette ordet som skiller den fra tekst
+  const char* word = step || (fits && (need == d.size() || d.compare(0, 5, "solid") != 0)) ? nullptr : vertexWord(d);
   if (step) { if (!loadStep(d, p, info, err)) return false; }
-  else if (d.size() >= 84 && (uint64_t)n * 50 + 84 <= d.size() && n > 0 && ((uint64_t)n * 50 + 84 == d.size() || d.compare(0, 5, "solid") != 0)) {
+  else if (fits && !word) {
     if (n > MAXT) { err = tr("Modellen har over 4 millioner trekanter. Eksporter den grovere."); return false; }
     p.reserve((size_t)n * 3);
     for (uint32_t i = 0; i < n; i++) { float f[9]; std::memcpy(f, d.data() + 84 + (size_t)i * 50 + 12, 36); add({f[0], f[1], f[2]}, {f[3], f[4], f[5]}, {f[6], f[7], f[8]}); }
-  } else {
+  } else if (word) {
     V q[3]; int k = 0;
     size_t i = 0;
-    while ((i = d.find("vertex", i)) != std::string::npos) {
+    while ((i = d.find(word, i)) != std::string::npos) {
       i += 6;
       const char* s = d.c_str() + i;
       char* e = nullptr;
@@ -83,6 +92,17 @@ bool StlModel::load(const std::string& d, std::string& err) {
   if (p.empty()) { err = tr("Fant ingen trekanter. Filen må være STEP eller STL."); return false; }
   lo = hi = p[0];
   for (auto& v : p) for (int k = 0; k < 3; k++) { lo[k] = std::min(lo[k], v[k]); hi[k] = std::max(hi[k], v[k]); }
+  if (!step) {  // speilvendte STL-filer har trekantene med innsiden ut. En lukket flate skal ha positivt volum
+    double vol = 0, area = 0;
+    D3 sum{0, 0, 0};
+    const D3 o = dbl(lo);
+    for (size_t i = 0; i + 2 < p.size(); i += 3) {
+      const D3 a = sub(dbl(p[i]), o), b = sub(dbl(p[i + 1]), o), c = sub(dbl(p[i + 2]), o), n = cross(sub(b, a), sub(c, a));
+      vol += dot(a, cross(b, c)); area += std::sqrt(dot(n, n));
+      for (int k = 0; k < 3; k++) sum[k] += n[k];
+    }
+    if (vol < 0 && std::sqrt(dot(sum, sum)) < 1e-3 * area) for (size_t i = 0; i + 2 < p.size(); i += 3) std::swap(p[i + 1], p[i + 2]);
+  }
   return true;
 }
 
@@ -102,82 +122,135 @@ StlModel StlModel::placed(const ModelRef& r) const {
   return o;
 }
 
-int StlModel::split(std::vector<int>& id, int a, int b, int depth) {
+int StlModel::split(std::vector<Box>& id, int a, int b, int depth) {
   Node nd{{1e30f, 1e30f, 1e30f}, {-1e30f, -1e30f, -1e30f}, a, b, -1};
   V cl = nd.lo, ch = nd.hi;
-  auto cen = [&](int i, int k) { return (p[(size_t)i * 3][k] + p[(size_t)i * 3 + 1][k] + p[(size_t)i * 3 + 2][k]) / 3; };
   for (int i = a; i < b; i++) for (int k = 0; k < 3; k++) {
-    for (int q = 0; q < 3; q++) { float x = p[(size_t)id[i] * 3 + q][k]; nd.lo[k] = std::min(nd.lo[k], x); nd.hi[k] = std::max(nd.hi[k], x); }
-    float c = cen(id[i], k); cl[k] = std::min(cl[k], c); ch[k] = std::max(ch[k], c);
+    nd.lo[k] = std::min(nd.lo[k], id[i].lo[k]); nd.hi[k] = std::max(nd.hi[k], id[i].hi[k]);
+    cl[k] = std::min(cl[k], id[i].c[k]); ch[k] = std::max(ch[k], id[i].c[k]);
   }
   int me = (int)nodes.size();
   nodes.push_back(nd);
-  if (b - a <= 6 || depth > 48) return me;
+  if (b - a <= 3 || depth > 48) return me;
   int ax = 0;
   for (int k = 1; k < 3; k++) if (ch[k] - cl[k] > ch[ax] - cl[ax]) ax = k;
-  int mid = (a + b) / 2;
-  std::nth_element(id.begin() + a, id.begin() + mid, id.begin() + b, [&](int x, int y) { return cen(x, ax) < cen(y, ax); });
+  // del der flatene av de to boksene ganger antallet trekanter blir minst (16 mulige steder per akse)
+  const int NB = 16;
+  int mid = a, best = -1, at = 0;
+  float low = 1e30f;
+  auto slot = [&](const Box& t, int k) { return std::max(0, std::min(NB - 1, (int)((t.c[k] - cl[k]) / (ch[k] - cl[k]) * NB))); };
+  for (int k = 0; k < 3 && depth < 28; k++) {
+    if (!(ch[k] - cl[k] > 1e-6f)) continue;
+    struct Bin { V lo{1e30f, 1e30f, 1e30f}, hi{-1e30f, -1e30f, -1e30f}; int n = 0; } bin[NB];
+    for (int i = a; i < b; i++) {
+      const Box& t = id[i];
+      Bin& q = bin[slot(t, k)];
+      q.n++;
+      for (int c = 0; c < 3; c++) { q.lo[c] = std::min(q.lo[c], t.lo[c]); q.hi[c] = std::max(q.hi[c], t.hi[c]); }
+    }
+    auto grow = [](Bin& o, const Bin& q) { o.n += q.n; for (int c = 0; c < 3; c++) { o.lo[c] = std::min(o.lo[c], q.lo[c]); o.hi[c] = std::max(o.hi[c], q.hi[c]); } };
+    auto area = [](const Bin& q) { const float x = q.hi[0] - q.lo[0], y = q.hi[1] - q.lo[1], z = q.hi[2] - q.lo[2]; return (x * y + y * z + z * x) * (float)q.n; };
+    float left[NB];
+    Bin l, r;
+    for (int i = 0; i < NB - 1; i++) { grow(l, bin[i]); left[i] = l.n ? area(l) : 1e30f; }
+    for (int i = NB - 1; i > 0; i--) { grow(r, bin[i]); if (r.n && left[i - 1] + area(r) < low) { low = left[i - 1] + area(r); best = k; at = i; } }
+  }
+  if (best >= 0) mid = (int)(std::partition(id.begin() + a, id.begin() + b, [&](const Box& t) { return slot(t, best) < at; }) - id.begin());
+  if (mid <= a || mid >= b) {  // alle på samme sted, eller veldig skjev deling: på midten
+    mid = (a + b) / 2;
+    std::nth_element(id.begin() + a, id.begin() + mid, id.begin() + b, [&](const Box& x, const Box& y) { return x.c[ax] < y.c[ax]; });
+  }
   int l = split(id, a, mid, depth + 1), r = split(id, mid, b, depth + 1);
   nodes[me].l = l; nodes[me].a = r;
   return me;
 }
 void StlModel::build() {
   nodes.clear(); t.clear();
-  std::vector<int> id(p.size() / 3);
-  for (size_t i = 0; i < id.size(); i++) id[i] = (int)i;
+  std::vector<Box> id(p.size() / 3);
+  for (size_t i = 0; i < id.size(); i++) {
+    Box& b = id[i];
+    b.i = (int)i; b.lo = b.hi = p[i * 3];
+    for (int k = 0; k < 3; k++) { for (int q = 1; q < 3; q++) { b.lo[k] = std::min(b.lo[k], p[i * 3 + q][k]); b.hi[k] = std::max(b.hi[k], p[i * 3 + q][k]); } b.c[k] = (p[i * 3][k] + p[i * 3 + 1][k] + p[i * 3 + 2][k]) / 3; }
+  }
   if (id.empty()) return;
-  nodes.reserve(id.size() / 2 + 8);
+  nodes.reserve(id.size() + 8);
   split(id, 0, (int)id.size(), 0);
   t.reserve(p.size());
-  for (int i : id) for (int q = 0; q < 3; q++) t.push_back(p[(size_t)i * 3 + q]);
+  for (const Box& b : id) for (int q = 0; q < 3; q++) t.push_back(p[(size_t)b.i * 3 + q]);
 }
-float StlModel::dist(const V& q, float maxd) const {
+float StlModel::dist(const V& q, float maxd, Near* at) const {
   if (nodes.empty()) return maxd;
   const D3 Q = dbl(q);
-  // går gjennom trekantene i boksene som er nærmere enn sqrt(lim) fra o
-  auto walk = [&](const V& o, const double& lim, auto&& f) {
-    int st[128], n = 0;
-    st[n++] = 0;
+  const double same = 1e-8;  // mm²: innenfor 0,1 µm er samme punkt
+  double best = (double)maxd * maxd, lim = 0;
+  // trekanter som møtes i det nærmeste punktet, ligger like langt unna. Derfor litt slakk, så alle blir med
+  auto bound = [&] { const double r = std::sqrt(best) + 1.1e-4; lim = r * r * (1 + 1e-5) + 1e-7; };
+  D3 near = Q;
+  int tri = -1, side = 0;
+  struct Cand { double d; int i; };
+  Cand few[64];
+  std::vector<Cand> many;  // når det er flere enn 64
+  int nf = 0;
+  auto search = [&] {
+    struct Todo { float d; int i; } st[128];
+    int n = 0;
+    nf = 0; many.clear();
+    st[n++] = {box2(q, nodes[0].lo, nodes[0].hi), 0};
     while (n) {
-      const Node& nd = nodes[st[--n]];
-      if (box2(o, nd.lo, nd.hi) > lim * (1 + 1e-5) + 1e-7) continue;
+      const Todo td = st[--n];
+      if (td.d > lim) continue;
+      const Node& nd = nodes[td.i];
       if (nd.l >= 0) {
-        float dl = box2(o, nodes[nd.l].lo, nodes[nd.l].hi), dr = box2(o, nodes[nd.a].lo, nodes[nd.a].hi);
+        const float dl = box2(q, nodes[nd.l].lo, nodes[nd.l].hi), dr = box2(q, nodes[nd.a].lo, nodes[nd.a].hi);
         if (n + 2 > 128) break;
-        if (dl < dr) { st[n++] = nd.a; st[n++] = nd.l; } else { st[n++] = nd.l; st[n++] = nd.a; }
+        if (dl < dr) { if (dr <= lim) st[n++] = {dr, nd.a}; if (dl <= lim) st[n++] = {dl, nd.l}; }
+        else { if (dl <= lim) st[n++] = {dl, nd.l}; if (dr <= lim) st[n++] = {dr, nd.a}; }
         continue;
       }
       for (int i = nd.a; i < nd.b; i++) {
         const D3 a = dbl(t[(size_t)i * 3]), b = dbl(t[(size_t)i * 3 + 1]), c = dbl(t[(size_t)i * 3 + 2]);
+        const D3 w = closest(Q, a, b, c), e = sub(Q, w);
+        const double d = dot(e, e);
+        if (d > lim) continue;
         const D3 m = cross(sub(b, a), sub(c, a));
-        const double l = std::sqrt(dot(m, m));
-        if (l > 1e-20) f(a, b, c, m, l);
+        if (!(dot(m, m) > 1e-40)) continue;  // uten areal
+        if (nf < 64) few[nf++] = {d, i}; else many.push_back({d, i});
+        if (d <= best) { best = d; near = w; tri = i; bound(); }
       }
     }
   };
-  // 1: det nærmeste punktet på modellen
-  double best = (double)maxd * maxd;
-  D3 near = Q;
-  bool hit = false;
-  walk(q, best, [&](const D3& a, const D3& b, const D3& c, const D3&, double) {
-    const D3 w = closest(Q, a, b, c), e = sub(Q, w);
-    const double d = dot(e, e);
-    if (d <= best) { best = d; near = w; hit = true; }
-  });
-  if (!hit) return maxd;
-  // 2: fortegnet fra alle trekantene som møtes i det punktet, også når det ligger på en kant eller i et hjørne.
+  if (at && at->ok) {
+    if (at->tri >= 0) {  // trekanten som var nærmest sist, gir en grense som nesten alltid er riktig
+      const size_t i = (size_t)at->tri * 3;
+      const D3 e = sub(Q, closest(Q, dbl(t[i]), dbl(t[i + 1]), dbl(t[i + 2])));
+      best = std::min(best, dot(e, e) * (1 + 1e-9) + 1e-12);
+    }
+    const D3 e = sub(Q, dbl(at->p));
+    if (dot(e, e) < at->d * at->d) side = at->d < 0 ? -1 : 1;  // kortere enn til flaten: fortsatt på samme side
+  }
+  bound();
+  search();
+  const bool far = tri < 0;
+  if (far && side) { *at = {q, side * (double)maxd, -1, true}; return (float)side * maxd; }
+  if (far) { best = 1e30; bound(); search(); if (tri < 0) return maxd; }  // lenger unna enn maxd: bare siden mangler
+  // Fortegnet fra alle trekantene som møtes i det punktet, også når det ligger på en kant eller i et hjørne.
   // Vinkelvektet normal gir riktig fortegn. Bare den nærmeste trekanten er ikke nok: ved en kant kan den være naboflaten.
-  const double same = 1e-8;  // mm²: innenfor 0,1 µm er samme punkt
   D3 nrm{0, 0, 0};
   auto is = [&](const D3& o) { const D3 x = sub(o, near); return dot(x, x) < same; };
   auto ang = [&](const D3& o, const D3& u, const D3& v) { const D3 x = sub(u, o), y = sub(v, o); const double k = std::sqrt(dot(x, x) * dot(y, y)); return k > 0 ? std::acos(std::max(-1.0, std::min(1.0, dot(x, y) / k))) : 0.0; };
-  walk({(float)near[0], (float)near[1], (float)near[2]}, same, [&](const D3& a, const D3& b, const D3& c, const D3& m, double l) {
+  auto add = [&](const Cand& k) {
+    if (k.d > lim) return;
+    const D3 a = dbl(t[(size_t)k.i * 3]), b = dbl(t[(size_t)k.i * 3 + 1]), c = dbl(t[(size_t)k.i * 3 + 2]);
     if (!is(closest(near, a, b, c))) return;
-    const double wt = is(a) ? ang(a, b, c) : is(b) ? ang(b, c, a) : is(c) ? ang(c, a, b) : nc::PI;
+    const D3 m = cross(sub(b, a), sub(c, a));
+    const double l = std::sqrt(dot(m, m)), wt = is(a) ? ang(a, b, c) : is(b) ? ang(b, c, a) : is(c) ? ang(c, a, b) : nc::PI;
     for (int k = 0; k < 3; k++) nrm[k] += m[k] / l * wt;
-  });
-  const double d = std::sqrt(best);
-  return (float)(dot(sub(Q, near), nrm) < 0 ? -d : d);
+  };
+  for (int k = 0; k < nf; k++) add(few[k]);
+  for (auto& k : many) add(k);
+  const double d = far ? maxd : std::sqrt(best), sd = dot(sub(Q, near), nrm) < 0 ? -d : d;
+  if (at) *at = {q, sd, far ? -1 : tri, true};
+  return (float)sd;
 }
 
 void deviation(SolidMesh& m, const StlModel& s, double tol, DevStats& st, const std::atomic<bool>* quit) {
@@ -188,17 +261,18 @@ void deviation(SolidMesh& m, const StlModel& s, double tol, DevStats& st, const 
   const float maxd = (float)std::max(5.0, tol * 20);
   auto P = [&](size_t v) { return V{m.pos[v * 3], m.pos[v * 3 + 1], m.pos[v * 3 + 2]}; };
   auto work = [&](size_t a, size_t b) {
+    StlModel::Near at;
     for (size_t i = a; i < b; i++) {
       if ((i & 1023) == 0 && quit && *quit) return;
       V v0 = P(i * 4), v1 = P(i * 4 + 1), v2 = P(i * 4 + 2), v3 = P(i * 4 + 3), c;
       for (int k = 0; k < 3; k++) c[k] = (v0[k] + v1[k] + v2[k] + v3[k]) / 4;
       V n = cross(sub(v2, v0), sub(v3, v1));
       ar[i] = std::sqrt(dot(n, n)) / 2;
-      d[i] = s.dist(c, maxd);
+      d[i] = s.dist(c, maxd, &at);
     }
   };
-  unsigned nt = std::max(1u, std::min(8u, std::thread::hardware_concurrency()));
-  bg::each(nt, [&](unsigned k) { work(nq * k / nt, nq * (k + 1) / nt); });
+  const size_t part = 8192;  // små biter: ruter langt fra modellen tar en annen tid enn de nære
+  bg::parallel((nq + part - 1) / part, simThreads(), [&](size_t k, unsigned) { work(k * part, std::min(nq, (k + 1) * part)); });
   if (quit && *quit) return;
   std::vector<uint32_t> ord;
   for (size_t i = 0; i < nq; i++) {
@@ -229,10 +303,12 @@ void deviation(SolidMesh& m, const StlModel& s, double tol, DevStats& st, const 
   st.ok = true;
 }
 
-int stepThatCut(const SolidRun& run, const nc::Machine& m, const V& q, int pos) {
+int stepThatCut(const SolidRun& run, const nc::Machine& m, const V& q, int pos, const Solid* now) {
   // et punkt litt inne i det som er skåret bort: flaten ligger på p, søk rundt den
   if (run.ck.empty()) return -1;
-  Solid end = solidAt(run, m, pos);
+  Solid made;
+  if (!now) { made = solidAt(run, m, pos); now = &made; }
+  const Solid& end = *now;
   V p = q;
   bool ok = false;
   for (double e : {0.15, 0.3, 0.6}) {
@@ -247,9 +323,14 @@ int stepThatCut(const SolidRun& run, const nc::Machine& m, const V& q, int pos) 
   size_t k = 0;
   while (k + 1 < run.ck.size() && run.ck[k + 1].first <= pos && solidHas(*run.ck[k + 1].second, p[0], p[1], p[2])) k++;
   // halver til steget er funnet: materiale som er borte, kommer ikke tilbake
-  Solid cur = *run.ck[k].second;
   int lo = run.ck[k].first, hi = pos;  // finnes ved lo, borte ved hi
   if (k + 1 < run.ck.size()) hi = std::min(hi, run.ck[k + 1].first);
+  Solid cur = run.ck[k].second->crop({p[0], p[1], p[2]}, 3);  // bare strålene rundt punktet
+  {
+    Solid t = cur;
+    solidAdvance(run, m, t, lo, hi);
+    if (solidHas(t, p[0], p[1], p[2])) cur = *run.ck[k].second;  // punktet var i en bit som falt av: det sees bare på hele emnet
+  }
   while (hi - lo > 1) {
     int mid = lo + (hi - lo) / 2;
     Solid t = cur;
