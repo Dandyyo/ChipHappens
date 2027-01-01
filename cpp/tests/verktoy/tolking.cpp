@@ -70,6 +70,13 @@ int main() {
     const std::string f2 = etter(f.u, f.linje);
     ok(std::string("feilsøker: ") + f.u + " etter linje " + std::to_string(f.linje + 1), f2 == f.vent, "er " + f2 + ", ikke " + f.vent);
   }
+  // variabellisten i sidepanelet: verdien av dem simulatoren regner, og historikken til navn fra SETVN
+  auto sys = [&](long long n2, int t) { double v; return V.system(VK{false, n2, ""}, t, v) ? isNil(v) ? std::string("tom") : fmt(v) : "ikke satt"; };
+  const int N = (int)m->tl.size();
+  ok("variabellisten: #5003 til slutt", sys(5003, N) == "80", sys(5003, N)); ok("variabellisten: #5003 før start", sys(5003, 0) == "200", sys(5003, 0));
+  ok("variabellisten: #4012", sys(4012, N) == "55", sys(4012, N)); ok("variabellisten: #3020", sys(3020, N) == "0", sys(3020, N));
+  for (long long n2 : {5221LL, 5007LL, 3000LL, 2001LL, 500LL}) ok("variabellisten: #" + std::to_string(n2) + " regnes ikke", sys(n2, N) == "ikke satt", sys(n2, N));
+  { const Hist* h = m->findHist("#<DYBDE>"); ok("historikken til et navn fra SETVN", h && h->w == 1 && h->max == 7); }
 
   std::printf("tolking: %d av %d ok\n", n - bad, n);
   return bad ? 1 : 0;

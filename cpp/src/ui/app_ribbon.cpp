@@ -562,7 +562,7 @@ bool App::stopHit(int t, std::string& why) {
   int line = m.tl[t - 1], doc = m.td[t - 1];
   for (auto& d : docs) if (d->id == doc && d->text.stops.count(line)) { why = tr("Stoppunkt på linje ") + std::to_string(line + 1); return true; }
   int s0 = m.stepEnd(t - 1), s1 = m.stepEnd(t);
-  if (O.stopM0) for (auto& ix : m.all) if (ix->docId == doc && line < (int)ix->bl.size()) { auto& b = *ix->bl[line]; if (b.hasM(0) || b.hasM(1)) { why = std::string(b.hasM(0) ? "M0" : "M1") + tr(" på linje ") + std::to_string(line + 1); return true; } }
+  if (O.stopM0) for (auto& ix : m.all) if (ix->docId == doc && line < (int)ix->bl.size()) { auto& b = *ix->bl[line]; if (!b.macroArgs() && (b.hasM(0) || b.hasM(1))) { why = std::string(b.hasM(0) ? "M0" : "M1") + tr(" på linje ") + std::to_string(line + 1); return true; } }
   Document* cd = nullptr;
   for (auto& d : docs) if (d->id == doc) cd = d.get();
   for (int i = s0; i < s1; i++) {

@@ -5,6 +5,7 @@
 
 #include "app.h"
 #include "cycles.h"
+#include "dbgvalue.h"
 #include "files.h"
 #include "imgui_internal.h"
 #include "imgui_stdlib.h"
@@ -303,8 +304,10 @@ void App::editors(float w, float h) {
 }
 
 /* ---------- Sidepanel ---------- */
+static dbg::Values sysVals;  // systemvariablene i variabellisten
 void App::sidePanel(float w, float h) {
   ImGui::BeginChild("side", ImVec2(w, h), ImGuiChildFlags_None);
+  if (O.tab != "var") sysVals.clear();
   const char* T[5][2] = {{"nav", tr("Navigator")}, {"var", tr("Makro")}, {"ref", tr("Oppslag")}, {"prob", tr("Kontroll")}, {"mach", tr("Maskiner")}};
   static std::string shown;
   if (ImGui::BeginTabBar("st", ImGuiTabBarFlags_FittingPolicyShrink)) {
@@ -438,6 +441,9 @@ void App::varTab() {
   }
   ImGui::NewLine();
   bool end = tpos >= (int)m.tl.size();
+  std::vector<const Doc*> snap;
+  for (auto& x : sim->snap) snap.push_back(x.get());
+  sysVals.use(sim->gen, sim->m, std::move(snap), sim->docId);
   ImGui::PushTextWrapPos(0);
   ImGui::TextDisabled("%s", end ? tr("Verdier når programmet er ferdig. Bruk avspillingen for å se verdiene underveis.") : (tr("Verdier etter linje ") + std::to_string(tpos ? m.tl[tpos - 1] + 1 : 0) + ".").c_str());
   ImGui::PopTextWrapPos();
@@ -493,6 +499,8 @@ void App::varTab() {
     ImGui::SameLine(W * 0.30f);
     double val;
     bool f = m.valueAtFound(v->key, tpos, val);
+    // programmet kjøres fram til blokken for å finne dem, så bare for linjer som vises, og ikke i svært lange programmer
+    if (!f && ImGui::IsItemVisible() && m.tl.size() <= 200000) f = sysVals.system(v->n, tpos, val);
     if (!f) ImGui::TextDisabled("%s", tr("ikke satt")); else if (isNil(val)) ImGui::TextDisabled("%s", tr("tom")); else ImGui::TextUnformatted(fmt(val).c_str());
     if (!v->n.str && v->prog.empty() && !(v->n.n >= 4001 && v->n.n < 5100)) {
       ImGui::SameLine(W * 0.58f);
@@ -532,8 +540,8 @@ void App::varTab() {
     };
     if (!wr.empty()) links(tr("Settes:"), wr); else ImGui::TextDisabled("%s", tr("Settes ikke i programmet"));
     if (!rd.empty()) links(tr("Leses:"), rd);
-    auto h = m.hist.find(v->key);
-    if (h != m.hist.end() && h->second.w > 1 && h->second.min < h->second.max) ImGui::TextDisabled(tr("Område %s til %s, endret %d ganger"), fmt(h->second.min).c_str(), fmt(h->second.max).c_str(), h->second.w);
+    const Hist* h = m.findHist(v->key);
+    if (h && h->w > 1 && h->min < h->max) ImGui::TextDisabled(tr("Område %s til %s, endret %d ganger"), fmt(h->min).c_str(), fmt(h->max).c_str(), h->w);
     ImGui::PopTextWrapPos();
     ImGui::Separator();
     ImGui::PopID();

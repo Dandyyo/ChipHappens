@@ -62,6 +62,9 @@ int main(int argc, char**) {
     kjenn("QuickTurn", "%\nO1\nG21 G40 G99\nT0101\nM200\nG97 S4000 M203\nG0 X60. Z-20. C0.\nG1 X28. F100\nM205\nM30\n%", o, "qt");
     kjenn("QuickTurn med stangmater: M6 åpner kjoksen", "G21 G40 G99\nT1212\nG0 X0. Z2.\nM6\nG4 U1.\nM7\nM202\nT0101\nG90 X40. Z-20. F0.2", o, "qt");
   }
+  // G68.1 (rotasjon) finnes på både NTX og Fanuc dreiebenk
+  kjenn("NTX med G68.1", "%\nO1\nG21 G90 G40\nT1 M6\nG0 B90.\nG68.1 X0 Z0 R30.\nG1 X20. F100\nG69.1\nM30\n%", "auto", "ntx");
+  kjenn("Fanuc dreiebenk med G68.1", "%\nO1\nG21 G40 G99\nT0101\nG97 S1000 M3\nG0 X60. Z2.\nG68.1 X0 Z0 R30.\nG1 X20. F0.1\nG69.1\nM30\n%", "auto", "fl");
   const std::string tvil = "G97 S500 M203\nG0 X100. Z5.";  // her avgjør innstillingen
   kjenn("for lite å gå etter", tvil, "maz", "maz"); kjenn("for lite å gå etter", tvil, "qt", "qt"); kjenn("for lite å gå etter", tvil, "auto", "qt");
 

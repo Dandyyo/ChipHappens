@@ -108,8 +108,6 @@ static void bevegelser() {
   u = go("maz", "M96 P9000\nG0 X20.\nM97\nG0 X30.\nM30\nO9000\nM99"); ok(!u->harFeil(), "M97 uten P"); sted(*u, u->steg(4), 15, 0, 200, "etter M97");
   // G4 U: ikke andre spindel
   u = go("maz", "T1 M6\nM202\nG97 S500 M203\nG0 X50. Z2.\nG4 U1.\nG0 X60.\nM30"); sted(*u, u->steg(6), 30, 0, 2, "etter G4 U1."); lik(u->steg(6).C, 0, "C etter G4 U1.");
-  // G53 går i ilgang på Mazak
-  u = go("maz", MAZ + "G0 X0. Y0. Z0.\nG1 Z-5. F100.\nG53 Z0.\nM30"); ok(u->steg(7).t == 0, "G53 etter G1");
   // G28 B0 gir B i referansestilling. Er B ukjent, er den fortsatt det
   u = go("maz", "T1 M6\nG0 B90.\nG0 X100. Z50.\nG91 G28 B0.\nG90 G0 X50.\nM30"); lik(u->steg(5).B, 0, "B etter G28 B0.");
   ok(isNil(go("maz", "G91 G28 B0.\nG90 G0 X50.\nM30")->steg(2).B), "G28 B0. før B er kjent");
@@ -199,6 +197,75 @@ static void variabler() {
   ok(!go("maz", "T001.01 M6\nG43 H1 Z50.\nT002.02 M6\nG43 H2 Z50.\nM30")->sier("brukes sammen med"), "H1 til T1.01"); ok(go("maz", "T001.01 M6\nG43 H2 Z50.\nM30")->sier("H2 brukes sammen med T1.01"), "H2 til T1.01");
   { std::string t; for (int i = 1; i < 5; i++) { auto q = std::to_string(i); t += "T" + q + ".01 M6\nG41 D" + std::to_string(50 + i) + " G1 X10. F100.\nG40 X0.\n"; } ok(!go("maz", t + "M30")->sier("brukes sammen med"), "D = T + 50 med ID-kode"); }
 }
+// Regler som virker samtidig
+static void samspill() {
+  const std::string R = MAZ + "G10.9 X0\nG0 X0. Y0. Z5.\n", T30 = "G68 X0 Y0 R30.\n";  // linje 1–6
+  const double c = 20 * std::cos(30 * D2R);
+  // koordinatrotasjonen regnes før speilingen (14-13), så den går motsatt vei når én akse er speilet (13-9)
+  auto u = go("maz", R + "M91\n" + T30 + "G0 X20.\nM30"); sted(*u, u->steg(9), -c, 10, 5, "G68 R30 i M91");
+  u = go("maz", R + "M92\n" + T30 + "G0 X20.\nM30"); sted(*u, u->steg(9), c, -10, 5, "G68 R30 i M92");
+  u = go("maz", R + T30 + "M91\nG0 X20.\nM90\nG0 X20. Y0.\nM30"); sted(*u, u->steg(9), -c, 10, 5, "M91 etter G68"); sted(*u, u->steg(11), c, 10, 5, "M90 etter G68");
+  u = go("maz", R + "G51.1 X0\n" + T30 + "G0 X20.\nG91 X5.\nM30"); sted(*u, u->steg(9), -c, 10, 5, "G68 i G51.1"); sted(*u, u->steg(10), -25 * std::cos(30 * D2R), 12.5, 5, "G91 i G68 og G51.1");
+  // i et vippet plan er speilingen en del av planet (28-3): X5 blir -5 langs planets X-akse, som peker mot -Z når planet er vippet 90 grader om Y
+  u = go("maz", R + "G68.2 P1 X10. Y0. Z0. I0. J90. K0.\nG51.1 X0\nG0 X5. Y0. Z5.\nG50.1 X0\nG0 X5. Y0. Z5.\nG69\nM30"); sted(*u, u->steg(9), 15, 0, 5, "G51.1 i G68.2"); sted(*u, u->steg(11), 15, 0, -5, "etter G50.1");
+  // G68.1 uten I, J og K er rotasjon i planet på Fanuc dreiebenk: fra Z10 X0 30 grader mot X
+  u = go("fl", "G98\nM13 S1000\nG18\nG0 X0. Z0.\nG68.1 X0 Z0 R30.\nG1 Z10. F100.\nG69.1\nG1 X0. Z20.\nM30"); sted(*u, u->steg(6), 5, 0, 10 * std::cos(30 * D2R), "G68.1 i G18"); sted(*u, u->steg(8), 0, 0, 20, "etter G69.1");
+  // figuren dreies også motsatt vei: andre gang er (20, 0) dreid 90 grader mot klokken til (0, 20), og så speilet om Y0
+  u = go("maz", R + "M92\nG0 X20. Y0.\nM98 P2 I-20. J0. L4\nM30\nO2\nG1 X0. Y20. F100.\nM99");
+  sted(*u, u->steg(12, 0), 0, -20, 5, "figurrotasjon i M92, første gang"); sted(*u, u->steg(12, 1), -20, 0, 5, "andre gang"); sted(*u, u->steg(12, 3), 20, 0, 5, "etter hele runden");
+  // I og J i M98 er senteret for figuren, også når G2 er modal
+  u = go("maz", R + "G0 X10. Y0.\nG2 X0. Y-10. R10. F100.\nM98 P2 I0. J10. L2\nM30\nO2\nG1 X0. Y-10.\nM99"); ok(u->antall(9) == 0, "M98 med I og J etter G2 lager ingen sirkel");
+  // H i M98 er blokknummeret, også når en borsyklus er aktiv
+  u = go("fl", "G98\nG97 S500 M3\nG0 X50. Z5.\nG83 X40. C0. Z-5. R-3. F100.\nM98 P2 H10\nG80\nM30\nO2\nN10 C90.\nM99"); ok(u->antall(5) == 0, "M98 H borer ikke"); lik(u->steg(9).C, 90, "hullet i underprogrammet");
+  // G50.1 med én akse lar speilingen av de andre stå, også når aksen er C
+  u = go("maz", R + "G51.1 X0\nG50.1 C0\nG0 X20.\nG50.1 X0\nG0 X20.\nM30"); ok(u->antall(8) == 0, "G50.1 C0 er ingen bevegelse"); sted(*u, u->steg(9), -20, 0, 5, "etter G50.1 C0"); sted(*u, u->steg(11), 20, 0, 5, "etter G50.1 X0");
+  // C i G52 og G51.1 er ikke en bevegelse
+  u = go("maz", R + "G0 X20. C90.\nG52 X0 Y0 Z0 C0\nG0 X30.\nM30"); ok(u->antall(8) == 0, "G52 C0 dreier ikke"); lik(u->steg(9).C, 90, "C etter G52 C0"); ok(!u->sier("G52"), "G52 C0 gir ingen melding");
+  ok(go("maz", R + "G52 C15.\nM30")->sier("G52: forskyvning av B og C"), "G52 C15. meldes"); ok(go("maz", R + "G51.1 C0\nM30")->sier("G51.1: speiling av B og C"), "G51.1 C0 meldes");
+  // G53 går alltid i ilgang (14-6, og slik er det på Fanuc). Matingen etterpå står
+  for (const char* m : {"fl", "ntx", "qt", "maz"}) { u = go(m, "G0 X50. Z2.\nG1 Z-5. F100.\nG53 Z0.\nG1 X60.\nM30"); ok(u->steg(3).t == 0 && u->steg(4).t == 1, std::string(m) + ": G53 etter G1"); }
+  // B er dreid ferdig i ilgang før G1, og mates ikke en gang til: 10 mm med F100 tar 6 s. B i samme blokk som G1 mates
+  u = go("maz", MAZ + "G10.9 X0\nG0 B0. X0. Y0. Z5.\nG0 B90.\nG1 X10. F100.\nG1 X10. Y10. B45. F90.\nM30"); lik(u->steg(8).dt * 60, 6, "G1 etter B90. alene", 0.01); lik(u->steg(9).dt * 60, std::hypot(10, 45) / 90 * 60, "G1 Y10. B45.", 0.05);
+  // tall uten desimalpunkt: H på dreiebenk er en vinkel i 0,001 grader, og ,R og ,C er lengder
+  u = go("fl", "G98\nM13 S1000\nG0 X100. Z5.\nH30000\nG43 H1\nG0 X40. Z0\nG1 X60000 ,R2000 F100.\nZ-20000\nX80000 ,C1000\nZ-30000\nM30", uten()); lik(u->steg(4).C, 30, "H30000 uten calc"); ok(!u->harFeil() && u->steg(7, 1).t >= 2, ",R2000 uten calc"); lik(u->steg(7, 1).len, PI, "runding på 2 mm", 0.01); lik(u->steg(9, 1).len, std::sqrt(2.0), "fas på 1 mm", 1e-3);
+}
+// Hullsyklusene G283–G289 på Integrex (13-3-1) følger G90/G91, og U er ikke et inkrementelt X-mål
+static void hull() {
+  const std::string R = MAZ + "G10.9 X1\nG0 X40. Y0. Z5. C30.\n";  // linje 1–6
+  auto u = go("maz", R + "G91 G283 C30. Z-10. R2. K2 F100.\nG90 G80\nM30");
+  lik(u->steg(7, 0).C, 60, "G91 C30. i G283"); lik(u->steg(7, -1).C, 90, "K2 gjentar C"); { double z = 1e9; for (auto& s : u->m->steps) if (s.line == 6) z = std::min(z, u->slutt(s)[2]); lik(z, -7, "dybden måles fra R-punktet: 5 - 2 - 10"); }
+  u = go("maz", R + "G90 G283 C60. Z-10. R2. F100.\nG80\nM30"); { double z = 1e9; for (auto& s : u->m->steps) if (s.line == 6) z = std::min(z, u->slutt(s)[2]); lik(z, -10, "G90: dybden er koordinaten"); } lik(u->steg(7, 0).C, 60, "G90 C60.");
+  u = go("maz", R + "G283 X40. U90. Z-10. R2. F100.\nG80\nM30"); lik(std::hypot(u->slutt(u->steg(7, -1))[0], u->slutt(u->steg(7, -1))[1]), 20, "U i G283 flytter ikke X");
+  // Q uten desimalpunkt er tusendeler (13-3-9: Q5000), og P.2 er sekunder. 20 mm med Q5. gir fire stikk
+  for (const char* q : {"Q5000", "Q5.", "Q5"}) { u = go("maz", R + "G283 X40. C30. Z-20. R5. " + q + " P.2 F200.\nG80\nM30"); int k = 0; for (auto& x : u->m->steps) k += x.line == 6 && x.t == 1; ok(k == 4, std::string("G283 ") + q + ": " + std::to_string(k) + " stikk"); lik(u->pause(), 0.2, std::string("P.2 i G283 ") + q); }
+  // K er antall hull også på QuickTurn, og svært små stikk gir likevel et helt hull
+  u = go("qt", "G98\nM200\nS2000 M203\nG0 X30. Z5. C0.\nG83 Z-15. H90. R-3. F150. K3\nG80\nM30"); lik(u->steg(5, -1).C, 270, "G83 H90. K3 på QuickTurn");
+  u = go("maz", MAZ + "G0 X0. Y0. Z5.\nG83 Z-150. R2. Q0.01 F200.\nG80\nM30"); { double z = 1e9; for (auto& x : u->m->steps) z = std::min(z, u->slutt(x)[2]); lik(z, -150, "G83 med Q0.01"); }
+  u = go("maz", MAZ + "G10.9 X1\nG0 X40000 Y0 Z5000\nM30", uten()); sted(*u, u->steg(6), 20, 0, 5, "G10.9 X1 når tall uten desimalpunkt er tusendeler");
+  // G16 i G12.1: C er vinkelen også i borsyklusene
+  u = go("maz", MAZ + "G0 X100. C0. Z5.\nG12.1\nG16\nG81 X50. C30. Z-5. R2. F100.\nC60.\nG80\nM30"); sted(*u, u->steg(8, 0), 50 * std::cos(30 * D2R), 25, 5, "G81 X50. C30. i G16 og G12.1"); sted(*u, u->steg(9, 0), 25, 50 * std::cos(30 * D2R), 5, "C60.");
+}
+// Koder som ikke er med i simuleringen: tallene i blokken skal ikke bli en bevegelse, og en matebevegelse skal ikke gå i ilgang
+static void ukjente() {
+  const std::string R = MAZ + "G10.9 X0\nG0 X50. Y0. Z5.\n";  // linje 1–6
+  auto u = go("maz", R + "G81 Z-5. R2. F200. L0\nG34.1 X0. Y0. I30. J0. K6\nG80\nM30"); ok(u->antall(8) == 0, "G34.1 borer ikke et hull i sentrum"); ok(u->sier("G34.1 har ingen effekt") && u->harFeil(), "G34.1 meldes");
+  for (const char* q : {"G35 X0. Y0. I10. J0. K5", "G148 X10. Y0.", "G8.5 P2 X0 I1.5 K1.", "G7 Y0", "G68.4 X5. Y0. Z0. I0. J0. K10."}) ok(go("maz", R + q + "\nM30")->steg(6).line >= 0 && go("maz", R + q + "\nM30")->antall(7) == 0, std::string(q) + " er ingen bevegelse");
+  u = go("maz", R + "G2.1 X0. Y20. I-50. J0. F100.\nG0 Z50.\nM30"); ok(u->steg(7).t == 1, "G2.1 er mating"); sted(*u, u->steg(7), 0, 20, 5, "G2.1");
+  u = go("maz", R + "G72.1 X10. Y20. Z-1. R2. Q8. F100.\nG80\nM30"); ok(u->antall(7) >= 4, "G72.1 går ned fra R-punktet"); sted(*u, u->steg(7, 0), 10, 20, 5, "G72.1, over hullet"); sted(*u, u->steg(7, 2), 10, 20, -1, "G72.1, bunnen"); ok(u->steg(7, 2).t == 1, "G72.1 mater ned");
+  for (const char* g : {"G74.5", "G84.5", "G284.5"}) {  // gjenging i ett drag: F er stigningen også i G94 (S500 og 1 mm gir 500 mm/min)
+    u = go("maz", R + g + " X0. Y0. Z-14. R2. F1. I-30.\nG80\nM30"); int n = 0;
+    for (auto& s : u->m->steps) if (s.line == 6 && s.t == 4) { n++; lik(s.rate, 500, std::string(g) + ", farten ned"); lik(u->slutt(s)[2], -14, std::string(g) + ", bunnen"); }
+    ok(n == 1, std::string(g) + " gjenger én gang"); ok(u->sier("vanlig boring eller gjenging"), std::string(g) + " meldes");
+  }
+  u = go("fl", "G98\nT0101\nG0 X50. Z5.\nG36 X40.\nM30"); ok(u->antall(4) == 1, "G36 på Fanuc dreiebenk går fortsatt til X40.");
+}
+// Argumentene i et makrokall er ikke verktøy, stopp og bevegelser
+static void makrokall() {
+  auto u = go("maz", MAZ + "G0 X0. Y0. Z5.\nG130 R2. Z-10. D10. T1.5 V5. F100. H5. I1. J2. K1. Q1. E0.5 M1\nX20. Y20.\nG67\nM30");
+  ok(u->antall(6) == 0, "G130 er ingen bevegelse"); sted(*u, u->steg(7), 10, 20, 5, "hullet etter G130"); ok(u->sier("G130: tornadogjenging"), "G130 meldes"); ok(u->m->tools.size() == 1, "T i G130 er ikke et verktøy");
+  auto A = analyze(u->d, {&u->d}); for (auto& x : A.items) ok(x.line != 5, "G130 gir ikke post i oversikten: " + x.k + " " + x.title);
+  u = go("fl", "T0101\nG0 X20. Z2.\nG65 P9000 T2. M1\nM30\nO9000\nM99"); A = analyze(u->d, {&u->d}); for (auto& x : A.items) ok(x.line != 2 || (x.k != "tool" && x.k != "stop"), "G65: " + x.k + " " + x.title);
+}
 // Siste bevegelse når t blokker er utført, hører til blokk t, når den laget bevegelser
 static void posisjon() {
   auto u = go("fl", "T0101\nG0 X90. Z2.\nG1 Z-20. F0.3\n#1=5\nX92.\nG70 P10 Q20\nG0 Z5.\nM30\nN10 G0 X50.\nN20 G1 Z-5.");
@@ -211,7 +278,7 @@ static void posisjon() {
   }
 }
 int main() {
-  gjenging(); tid(); bevegelser(); geometri(); figur(); sykluser(); variabler(); posisjon();
+  gjenging(); tid(); bevegelser(); geometri(); figur(); sykluser(); variabler(); samspill(); hull(); ukjente(); makrokall(); posisjon();
   std::printf("%d kontroller, %d feil\n", antall, feil);
   return feil ? 1 : 0;
 }

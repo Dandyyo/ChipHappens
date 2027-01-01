@@ -721,7 +721,8 @@ std::string App::describe(Document* d, Pos q) {
   for (auto& r : b.refs) if (q.col >= r.s && q.col < r.e) {
     bool f;
     double v = varVal(r.n, d, q.line, f);
-    out += (r.n.str ? r.n.name : "#" + std::to_string(r.n.n)) + " = " + (f ? fmt(v) : std::string(tr("ikke satt"))) + "\n" + varInfo(r.n, d->ctl);
+    const bool sys = !f && sim && sim->m->computed(r.n);  // verdien står i variabellisten, der programmet kjøres fram til blokken
+    out += (r.n.str ? r.n.name : "#" + std::to_string(r.n.n)) + (sys ? "" : " = " + (f ? fmt(v) : std::string(tr("ikke satt")))) + "\n" + varInfo(r.n, d->ctl);
     return out;
   }
   for (auto& w : b.st.words) if (q.col >= w.s && q.col < w.e) {

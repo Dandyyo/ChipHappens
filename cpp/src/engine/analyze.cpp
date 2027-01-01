@@ -89,17 +89,19 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs, bool legac
       return text.substr(v->s + 1, v->e - v->s - 1);
     };
     if (b.o.has) add("prog", i, progName(b.o, ix), joinCm(b));
+    const bool arg = !legacy && b.macroArgs();  // G65 … T2 M1: verdier til makroen, ikke verktøy og stopp
+    auto hasM = [&](double m) { return !arg && b.hasM(m); };
     bool tc = isG361(b);
     std::vector<const Word*> Tw;
     for (auto& x : b.st.words) if (x.L == 'T' && !x.comma) Tw.push_back(&x);
     bool g43n = false;
     for (int g : b.G) if (g >= 430 && g < 440) g43n = true;
-    const Word* T = tc || (md.g361 && g43n) ? nullptr : (Tw.empty() ? nullptr : Tw[0]);
-    if (hasNext && b.hasM(6)) { if (!T) lastT = nextT; hasNext = false; }
+    const Word* T = tc || (md.g361 && g43n) || arg ? nullptr : (Tw.empty() ? nullptr : Tw[0]);
+    if (hasNext && hasM(6)) { if (!T) lastT = nextT; hasNext = false; }
     if (T) { lastT = tx(T); tSince = true; }
     bool g6566 = b.hasG(650) || b.hasG(660);
     bool tTool = !atc && T && !(doc.lathe && T->hasStatic() && T->v >= 100 && std::fmod(T->v, 100) == 0) && !(T->hasStatic() && T->v == 0) && !g6566;
-    if (tc || b.hasM(6) || tTool) {
+    if (tc || hasM(6) || tTool) {
       const Word *S = nullptr, *F = nullptr;
       int end = pr ? pr->end : (int)ix.bl.size();
       for (int j = i; j < std::min(end, i + 60); j++) {
@@ -113,7 +115,7 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs, bool legac
         if (!F) F = q.word('F');
         if (S && F) break;
       }
-      if ((tc || b.hasM(6)) && Tw.size() > 1) { nextT = tx(Tw[1]); hasNext = true; }
+      if ((tc || hasM(6)) && Tw.size() > 1) { nextT = tx(Tw[1]); hasNext = true; }
       const Word *bw = w('B'), *dw = w('D');
       std::string ex = tc ? "B" + (bw ? tx(bw) : std::string("-90")) + (dw && dw->hasStatic() && dw->v ? N_(", dreieverktøy ") + jsNum(dw->v) : std::string(N_(", roterende"))) : "";
       std::string nm;
@@ -132,8 +134,8 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs, bool legac
       double lt = parseNum(lastT);
       it->tn = doc.lathe && lt >= 100 ? std::floor(lt / 100) : lt;
     }
-    for (double m : b.M) if (isWait(m, ctl)) add("wait", i, "M" + jsNum(m), tr("Ventekode"));
-    if (md.tail) for (double m : b.M) for (auto& t : doc.tail) if (t.first == m) add("tail", i, "M" + jsNum(m) + (t.second ? tr(" bakdokke frem") : tr(" bakdokke tilbake")), trim(text));
+    for (double m : b.M) if (!arg && isWait(m, ctl)) add("wait", i, "M" + jsNum(m), tr("Ventekode"));
+    if (md.tail && !arg) for (double m : b.M) for (auto& t : doc.tail) if (t.first == m) add("tail", i, "M" + jsNum(m) + (t.second ? tr(" bakdokke frem") : tr(" bakdokke tilbake")), trim(text));
     if (md.g109 && b.st.words.size() == 1 && b.st.words[0].L == 'P' && !b.st.words[0].comma && b.G.empty()) add("wait", i, "P" + tx(&b.st.words[0]), tr("Ventekode"));
     if (b.hasG(1090)) { auto l = w('L'); add("wait", i, "G109 L" + tx(l), l && l->hasStatic() && l->v == 2 ? tr("Nedre revolver") : tr("Øvre verktøyspindel")); }
     if (md.mt) {
@@ -145,12 +147,12 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs, bool legac
       if (tc) for (auto& x : b.st.words) if (x.L != 'G' && !x.comma && x.hasStatic() && x.v && !x.dec) prob(i, "advarsel", "G361: " + std::string(1, x.L) + jsNum(x.v) + tr(" mangler desimalpunkt"));
     }
     if (b.n >= 0) add("n", i, "N" + std::to_string(b.n), trim(text.substr(std::min<size_t>(b.nAt[1], text.size()))));
-    if (b.hasM(0) || b.hasM(1)) {
+    if (hasM(0) || hasM(1)) {
       std::string c;
       for (size_t k = 0; k < b.cm.size(); k++) { if (k) c += ' '; c += b.cm[k].t; }
-      add("stop", i, b.hasM(0) ? tr("M00 stopp") : tr("M01 valgfri stopp"), c);
+      add("stop", i, hasM(0) ? tr("M00 stopp") : tr("M01 valgfri stopp"), c);
     }
-    if (b.hasM(30) || b.hasM(2)) add("stop", i, std::string("M") + (b.hasM(30) ? "30" : "02") + tr(" programslutt"));
+    if (hasM(30) || hasM(2)) add("stop", i, std::string("M") + (hasM(30) ? "30" : "02") + tr(" programslutt"));
     const Word* pw = w('P');
     std::string call = b.hasG(650) ? "G65" : b.hasG(660) ? "G66" : b.hasM(98) ? "M98" : "";
     const ProgId& nm = b.st.call;  // M98 <NAVN>

@@ -158,12 +158,13 @@ bool findProg(const std::vector<IndexP>& all, const ProgId& o, const Index* firs
 }
 
 std::string detect(const std::vector<std::string>& lines, const std::string& other) {
-  int n = 0, z = 0, q = 0, m6t = 0, m6 = 0, rev = 0, mt = 0;
+  int n = 0, z = 0, q = 0, m6t = 0, m6 = 0, rev = 0, mt = 0, g681 = 0;
   for (auto& t : lines) {
     auto bp = parse(t);
     const Block& b = *bp;
     for (int g : b.G) {
-      if (g == 3610 || g == 3620 || g == 681 || g == 691 || g == 835 || g == 836) n += 3;
+      if (g == 3610 || g == 3620 || g == 835 || g == 836) n += 3;
+      if (g == 681 || g == 691) g681++;
       if ((g >= 2700 && g <= 2940) || g == 1090 || g == 109) z += 2;
       if (g == 535 || g == 525 || g == 1221 || g == 1231) z += 2;
     }
@@ -172,11 +173,11 @@ std::string detect(const std::vector<std::string>& lines, const std::string& oth
       if (m == 901 || m == 902 || (m >= 950 && m <= 997)) z += 2;
       if (m == 200 || m == 202 || m == 203 || m == 205) q++;
     }
-    const bool call = b.hasG(650) || b.hasG(660) || b.hasG(661), chg = b.hasM(6);
+    const bool call = b.macroArgs(), chg = b.hasM(6);
     int nt = 0; bool tdec = false, ax = false;
     for (auto& w : b.st.words) {
       if (w.comma) continue;
-      if (w.L == 'T') {
+      if (w.L == 'T' && !call) {
         nt++;
         if (w.hasStatic() && w.dec && std::fmod(w.v, 1) != 0) tdec = true;
         if (!chg && !w.dec && w.e - w.s > 4) rev++;  // T0101: plass og korreksjon i revolveren
@@ -190,7 +191,8 @@ std::string detect(const std::vector<std::string>& lines, const std::string& oth
     // G90 og G94 er dreiesykluser på QuickTurn og har da alltid X eller Z. G91 finnes ikke der
     if (b.hasG(910) || ((b.hasG(900) || b.hasG(940)) && !ax)) mt++;
   }
-  if (n) return "ntx";
+  // G68.1 finnes på både NTX og Fanuc dreiebenk. Dreiebenken har revolver (T0101) og ingen B-akse
+  if (n || (g681 && !rev && (mt || !detectLathe(lines)))) return "ntx";
   if (z > 1) return "maz";
   if (q) {  // M200–M205 finnes på både Integrex og QuickTurn. QuickTurn har revolver (T0101), ikke M6 med T, og ingen B-akse
     if (m6t || (!rev && (m6 || mt))) return "maz";
