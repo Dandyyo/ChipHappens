@@ -2,11 +2,10 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstring>
-#include <regex>
 
 #include "imgui_internal.h"
 #include "syntax.h"
+#include "textops.h"
 #include "theme.h"
 #include "../engine/i18n.h"
 
@@ -23,6 +22,11 @@ int byteOf(const std::string& s, int cell) {
   }
   return (int)s.size();
 }
+// Det samme som cellOf for stigende b, men teller videre fra forrige sted. Ellers vokser tiden med kvadratet av linjelengden
+struct Cells {
+  const std::string& s; int b = 0, c = 0;
+  int operator()(int to) { for (; b < to && b < (int)s.size(); b++) if (((unsigned char)s[(size_t)b] & 0xC0) != 0x80) c++; return c; }
+};
 static int nextChar(const std::string& s, int b) { if (b >= (int)s.size()) return b; b++; while (b < (int)s.size() && ((unsigned char)s[b] & 0xC0) == 0x80) b++; return b; }
 static int prevChar(const std::string& s, int b) { if (b <= 0) return 0; b--; while (b > 0 && ((unsigned char)s[b] & 0xC0) == 0x80) b--; return b; }
 static bool wordCh(char c) { return std::isalnum((unsigned char)c) || c == '_' || c == '.' || c == '#' || c == '-' || ((unsigned char)c & 0x80); }
@@ -55,6 +59,23 @@ int EditorView::lineOfRow(int row) const {
   int l = (int)(it - rows.begin()) - 1;
   return std::max(0, std::min(l, (int)doc->lines.size() - 1));
 }
+void EditorView::setDoc(TextDoc* d, int key) {
+  if (docKey >= 0) places[docKey] = {cur, anchor, topLine, scrollX};
+  doc = d; docKey = key;
+  const Place p = places[key];  // vist for første gang: begynnelsen
+  cur = d->clamp(p.cur); anchor = d->clamp(p.anchor);
+  leaveFold(); foldSeen = d->foldReq;
+  pads.clear(); padsVer++; chars.clear();
+  rowsVer = wVer = -1;  // to dokumenter kan ha samme ver
+  prefCell = -1; dragging = false;
+  wantScrollTo = true; scrollToLine = topLine = p.top; scrollFrac = 0; wantX = scrollX = p.x;
+}
+// Markøren kan ikke stå i noe som er brettet sammen: flytt den til overskriften
+void EditorView::leaveFold() {
+  int l = cur.line;
+  for (auto& f : doc->folds) if (l > f.a && l <= f.b && doc->folded.count(f.a)) l = f.a;  // den ytterste kommer først
+  if (l != cur.line) cur = anchor = {l, 0};
+}
 void EditorView::setCursor(Pos p, bool select) {
   cur = doc->clamp(p);
   if (!select) anchor = cur;
@@ -73,11 +94,36 @@ void EditorView::insert(const std::string& t, bool merge) {
   cur = anchor = e;
   prefCell = -1;
   wantScrollTo = true; scrollToLine = -1;
+  focused = true;  // også når det kom fra en knapp: Ctrl+Z og det som skrives etterpå, gjelder teksten
   if (onChange) onChange();
   if (onCursor) onCursor();
 }
-void EditorView::undo() { Pos p; if (doc->undo(p)) { cur = anchor = doc->clamp(p); wantScrollTo = true; scrollToLine = -1; if (onChange) onChange(); } }
-void EditorView::redo() { Pos p; if (doc->redo(p)) { cur = anchor = doc->clamp(p); wantScrollTo = true; scrollToLine = -1; if (onChange) onChange(); } }
+void EditorView::undo() { focused = true; Pos p; if (doc->undo(p)) { cur = anchor = doc->clamp(p); wantScrollTo = true; scrollToLine = -1; if (onChange) onChange(); } }
+void EditorView::redo() { focused = true; Pos p; if (doc->redo(p)) { cur = anchor = doc->clamp(p); wantScrollTo = true; scrollToLine = -1; if (onChange) onChange(); } }
+void EditorView::indent(bool back) {
+  if (readOnly) return;
+  const Pos sa = selA(), sb = selB();
+  const int a = sa.line, b = sb.col || sb.line == a ? sb.line : sb.line - 1;
+  std::string t;
+  int da = 0, db = 0;  // hvor mye den første og den siste linjen flyttes
+  for (int l = a; l <= b; l++) {
+    std::string s = doc->lines[(size_t)l];
+    const int n = (int)s.size();
+    if (back) s.erase(0, s[0] == '\t' ? 1 : std::min<size_t>(2, std::min(s.size(), s.find_first_not_of(' '))));
+    else if (!s.empty() && s[0] != '%') s = "  " + s;  // tomme linjer og % skal stå som de er
+    if (l == a) da = (int)s.size() - n;
+    if (l == b) db = (int)s.size() - n;
+    t += (l > a ? "\n" : "") + s;
+  }
+  const Pos end{b, (int)doc->lines[(size_t)b].size()};
+  if (t == doc->get({a, 0}, end)) return;
+  doc->replace({a, 0}, end, t, cur);
+  auto move = [&](Pos& p) { if (p.col) p.col = std::max(0, p.col + (p.line == a ? da : db)); };  // kolonne 0 blir stående, så hele linjen er merket
+  move(cur); move(anchor);
+  prefCell = -1; wantScrollTo = true; scrollToLine = -1;
+  if (onChange) onChange();
+  if (onCursor) onCursor();
+}
 
 void EditorView::moveV(int d, bool sel) {
   if (prefCell < 0) prefCell = cellOf(doc->lines[cur.line], cur.col);
@@ -104,25 +150,25 @@ Pos EditorView::hit(ImVec2 local) const {
   return {line, byteOf(s, cell)};
 }
 
-void EditorView::handleKeys() {
+void EditorView::commandKeys() {
   ImGuiIO& io = ImGui::GetIO();
   bool ctrl = io.KeyCtrl || io.KeySuper, shift = io.KeyShift, alt = io.KeyAlt;
   auto P = [](ImGuiKey k) { return ImGui::IsKeyPressed(k, true); };
   // appens egne snarveier først
   static const ImGuiKey watch[] = {ImGuiKey_F1, ImGuiKey_F2, ImGuiKey_F3, ImGuiKey_F4, ImGuiKey_F5, ImGuiKey_F6, ImGuiKey_F7, ImGuiKey_F8, ImGuiKey_F9, ImGuiKey_F10, ImGuiKey_F11, ImGuiKey_F12,
-                                   ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_LeftArrow, ImGuiKey_RightArrow, ImGuiKey_Space, ImGuiKey_Slash, ImGuiKey_D, ImGuiKey_F, ImGuiKey_G, ImGuiKey_H, ImGuiKey_O, ImGuiKey_S, ImGuiKey_N, ImGuiKey_Backslash, ImGuiKey_Escape, ImGuiKey_Enter, ImGuiKey_W, ImGuiKey_P, ImGuiKey_R, ImGuiKey_T, ImGuiKey_E, ImGuiKey_Q};
+                                   ImGuiKey_UpArrow, ImGuiKey_DownArrow, ImGuiKey_LeftArrow, ImGuiKey_RightArrow, ImGuiKey_Space, ImGuiKey_Slash, ImGuiKey_KeypadDivide, ImGuiKey_7, ImGuiKey_D, ImGuiKey_F, ImGuiKey_G, ImGuiKey_H, ImGuiKey_O, ImGuiKey_S, ImGuiKey_N, ImGuiKey_Backslash, ImGuiKey_Escape, ImGuiKey_Enter, ImGuiKey_W, ImGuiKey_P, ImGuiKey_R, ImGuiKey_T, ImGuiKey_E, ImGuiKey_Q};
   if (onKey) for (ImGuiKey k : watch) if (ImGui::IsKeyPressed(k, true) && onKey((int)k, ctrl, shift, alt)) return;
   const std::string& L = doc->lines[cur.line];
   bool moved = false;
   if (P(ImGuiKey_LeftArrow)) {
     if (hasSel() && !shift) cur = selA();
-    else if (ctrl) { int c = cur.col; while (c > 0 && !wordCh(L[c - 1])) c--; while (c > 0 && wordCh(L[c - 1])) c--; cur.col = c; if (cur.col == 0 && c == 0 && cur.line > 0 && L.empty()) { cur.line--; cur.col = (int)doc->lines[cur.line].size(); } }
+    else if (ctrl && cur.col > 0) { int c = cur.col; while (c > 0 && !wordCh(L[c - 1])) c--; while (c > 0 && wordCh(L[c - 1])) c--; cur.col = c; }
     else if (cur.col > 0) cur.col = prevChar(L, cur.col);
     else if (cur.line > 0) { cur.line--; cur.col = (int)doc->lines[cur.line].size(); }
     moved = true;
   } else if (P(ImGuiKey_RightArrow)) {
     if (hasSel() && !shift) cur = selB();
-    else if (ctrl) { int c = cur.col, n = (int)L.size(); while (c < n && !wordCh(L[c])) c++; while (c < n && wordCh(L[c])) c++; cur.col = c; }
+    else if (ctrl && cur.col < (int)L.size()) { int c = cur.col, n = (int)L.size(); while (c < n && !wordCh(L[c])) c++; while (c < n && wordCh(L[c])) c++; cur.col = c; }
     else if (cur.col < (int)L.size()) cur.col = nextChar(L, cur.col);
     else if (cur.line + 1 < (int)doc->lines.size()) { cur.line++; cur.col = 0; }
     moved = true;
@@ -149,7 +195,7 @@ void EditorView::handleKeys() {
   if ((ctrl && P(ImGuiKey_Y)) || (ctrl && shift && P(ImGuiKey_Z))) { redo(); return; }
   if (ctrl && P(ImGuiKey_D)) { std::string t = L; Pos c = cur; anchor = cur = {cur.line, 0}; insert(t + "\n"); cur = anchor = {c.line + 1, c.col}; return; }
   if (P(ImGuiKey_Enter) || P(ImGuiKey_KeypadEnter)) { doc->breakMerge(); insert("\n"); return; }
-  if (P(ImGuiKey_Tab)) { insert("  "); return; }
+  if (P(ImGuiKey_Tab)) { if (shift || selA().line != selB().line) indent(shift); else insert("  "); return; }
   if (P(ImGuiKey_Backspace)) {
     if (!hasSel()) {
       if (cur.col > 0) anchor = {cur.line, ctrl ? [&] { int c = cur.col; while (c > 0 && !wordCh(L[c - 1])) c--; while (c > 0 && wordCh(L[c - 1])) c--; return c; }() : prevChar(L, cur.col)};
@@ -168,24 +214,34 @@ void EditorView::handleKeys() {
     insert("");
     return;
   }
-  if (!ctrl || alt) {  // tegn (AltGr gir ctrl+alt på Windows)
-    std::string t;
-    for (ImWchar c : io.InputQueueCharacters) {
-      if (c < 32 || c == 127) continue;
-      unsigned cp = c;
-      if (cp < 0x80) t += char(cp);
-      else if (cp < 0x800) { t += char(0xC0 | (cp >> 6)); t += char(0x80 | (cp & 63)); }
-      else { t += char(0xE0 | (cp >> 12)); t += char(0x80 | ((cp >> 6) & 63)); t += char(0x80 | (cp & 63)); }
-    }
-    if (!t.empty()) insert(t, true);
+}
+
+void EditorView::handleKeys() {
+  commandKeys();
+  // Tegnene tas med også når en tast ble utført i samme bilde (Enter som holdes nede, gjentas mens neste tegn skrives)
+  ImGuiIO& io = ImGui::GetIO();
+  if (readOnly || ((io.KeyCtrl || io.KeySuper) && !io.KeyAlt)) return;  // AltGr gir ctrl+alt på Windows
+  std::string t;
+  for (ImWchar c : io.InputQueueCharacters) {
+    if (c < 32 || c == 127) continue;
+    unsigned cp = c;
+    if (cp < 0x80) t += char(cp);
+    else if (cp < 0x800) { t += char(0xC0 | (cp >> 6)); t += char(0x80 | (cp & 63)); }
+    else { t += char(0xE0 | (cp >> 12)); t += char(0x80 | ((cp >> 6) & 63)); t += char(0x80 | (cp & 63)); }
   }
+  if (!t.empty()) insert(t, true);
 }
 
 void EditorView::draw(const char* label, ImVec2 size) {
   ImGuiIO& io = ImGui::GetIO();
   float baseFs = fontSize;
   cur = doc->clamp(cur); anchor = doc->clamp(anchor);
-  doc->unfoldAt(cur.line);
+  if (foldSeen != doc->foldReq) {  // noe er brettet sammen: sto markøren i det, skal det ikke åpnes igjen
+    const Pos c = cur;
+    foldSeen = doc->foldReq; leaveFold();
+    if (c != cur) { wantScrollTo = true; scrollToLine = -1; if (onCursor) onCursor(); }
+  }
+  doc->unfoldAt(cur.line);  // markøren er flyttet inn i noe som er brettet
   if (font) ImGui::PushFont(font, fontSize);
   fontSize = ImGui::GetFontSize();
   charW = ImGui::GetFontBaked()->GetCharAdvance('0');
@@ -197,11 +253,11 @@ void EditorView::draw(const char* label, ImVec2 size) {
   const float gutW = charW * (digits + 1) + fontSize * 1.5f + foldW;
   // innholdsbredde
   if (wVer != doc->ver) {
-    int mc = 0;
-    for (auto& l : doc->lines) mc = std::max(mc, (int)l.size());
-    wCache = mc * charW; wVer = doc->ver;
+    wCells = 0;
+    for (auto& l : doc->lines) wCells = std::max(wCells, (int)l.size());
+    wVer = doc->ver;
   }
-  float maxW = wCache;
+  float maxW = wCells * charW;
   ImGui::PushStyleColor(ImGuiCol_ChildBg, TH.bg);
   ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
   ImGui::BeginChild(label, size, ImGuiChildFlags_None, ImGuiWindowFlags_HorizontalScrollbar | ImGuiWindowFlags_NoNav);
@@ -217,17 +273,22 @@ void EditorView::draw(const char* label, ImVec2 size) {
   visibleRows = std::max(1, (int)(ws.y / lh)); totRows = totalRows;
   // rulling til markøren
   if (scrollLock >= 0) { ImGui::SetScrollY(scrollLock * lh); scrollLock = -1; }
+  const float x0 = wantX >= 0 ? wantX : ImGui::GetScrollX();
+  if (wantX >= 0) { ImGui::SetScrollX(wantX); wantX = -1; }
   if (wantScrollTo) {
     wantScrollTo = false;
     float sy = ImGui::GetScrollY();
+    const bool side = scrollToLine < 0 || scrollToLine == cur.line;  // vis markøren også sidelengs
     if (scrollToLine >= 0) { ImGui::SetScrollY(std::max(0.f, rowOf(scrollToLine) * lh - ws.y * scrollFrac)); scrollToLine = -1; }
     else {
       float y = rowOf(cur.line) * lh;
       if (y < sy + lh) ImGui::SetScrollY(std::max(0.f, y - lh * 3));
       else if (y + lh > sy + ws.y - lh * 2) ImGui::SetScrollY(y + lh * 4 - ws.y);
-      float x = cellOf(doc->lines[cur.line], cur.col) * charW, sx = ImGui::GetScrollX();
-      if (x < sx) ImGui::SetScrollX(std::max(0.f, x - charW * 4));
-      else if (x > sx + textW - charW * 2) ImGui::SetScrollX(x - textW + charW * 8);
+    }
+    if (side) {
+      float x = cellOf(doc->lines[cur.line], cur.col) * charW;
+      if (x < x0) ImGui::SetScrollX(std::max(0.f, x - charW * 4));
+      else if (x > x0 + textW - charW * 2) ImGui::SetScrollX(x - textW + charW * 8);
     }
   }
   if (scrollY != 0) { ImGui::SetScrollY(ImGui::GetScrollY() + scrollY); scrollY = 0; }
@@ -282,11 +343,11 @@ void EditorView::draw(const char* label, ImVec2 size) {
     if (ImGui::IsMouseDown(0)) {
       Pos p = hit(ImVec2(mp.x - org.x, mp.y - org.y));
       if (p != cur) { cur = p; if (onCursor) onCursor(); }
-      if (mp.y < wp.y) ImGui::SetScrollY(sy - lh);
-      else if (mp.y > wp.y + ws.y) ImGui::SetScrollY(sy + lh);
+      const float v = lh * 60 * std::min(io.DeltaTime, 0.05f);  // 60 linjer i sekundet, uansett hvor fort det tegnes
+      if (mp.y < wp.y) ImGui::SetScrollY(sy - v);
+      else if (mp.y > wp.y + ws.y) ImGui::SetScrollY(sy + v);
     } else dragging = false;
   }
-  if (!hovered && ImGui::IsMouseClicked(0) && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) focused = false;
   // pekeren hviler
   if (inText && !ImGui::IsMouseDown(0)) {
     if (std::fabs(mp.x - hoverM.x) > 2 || std::fabs(mp.y - hoverM.y) > 2) { hoverM = mp; hoverT = ImGui::GetTime(); hoverSent = false; }
@@ -304,29 +365,26 @@ void EditorView::draw(const char* label, ImVec2 size) {
     if (hoverSent && onHover) {}  // appen viser verktøytips
     ImGui::SetMouseCursor(ImGuiMouseCursor_TextInput);
   } else hoverSent = false;
-  if (focused && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::IsAnyItemActive()) {
+  static int keyFrame = -1;  // et hopp til den andre ruten skal ikke gi den de samme tastene en gang til
+  if (focused && keyFrame != ImGui::GetFrameCount() && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::IsAnyItemActive()) {
+    keyFrame = ImGui::GetFrameCount();
     ImGui::SetNextFrameWantCaptureKeyboard(true);
-    io.WantTextInput = true;
+    // ImGui gir da tegn og taster som Enter og piler i hvert sitt bilde, i den rekkefølgen de ble trykket
+    ImGui::GetCurrentContext()->PlatformImeData.WantTextInput = true;
     handleKeys();
   }
   if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(0)) ImGui::SetWindowFocus();
-  // regex for søk
-  static std::string reKey; static std::regex reC; static bool reOk = false;
+  // taster og klikk kan ha endret teksten eller vist et annet dokument
+  cur = doc->clamp(cur); anchor = doc->clamp(anchor);
+  buildRows();
+  nLines = (int)doc->lines.size(); totRows = rows.back();
+  static Finder find; static std::string findKey; static bool findOk = false;
   std::string rk = findText + (findCase ? "1" : "0") + (findRe ? "1" : "0");
-  if (rk != reKey) {
-    reKey = rk; reOk = false;
-    if (!findText.empty()) {
-      try {
-        std::string pat = findText;
-        if (!findRe) { std::string q; for (char c : pat) { if (std::strchr(".^$|()[]{}*+?\\", c)) q += '\\'; q += c; } pat = q; }
-        reC = std::regex(pat, findCase ? std::regex::ECMAScript : std::regex::ECMAScript | std::regex::icase);
-        reOk = true;
-      } catch (...) {}
-    }
-  }
+  if (rk != findKey) { findKey = rk; findOk = find.set(findText, findCase, findRe); }
   // tegning
   int r0 = std::max(0, (int)(sy / lh)), r1 = (int)((sy + ws.y) / lh) + 1;
   int l0 = lineOfRow(r0), l1 = std::min(nLines - 1, lineOfRow(r1) + 1);
+  if (!wantScrollTo) topLine = lineOfRow((int)(sy / lh + 0.5f));  // ImGui runder rullingen ned til hele bildepunkter
   Pos sa = selA(), sb = selB();
   std::vector<Span> spans;
   dl->PushClipRect(textClip.Min, textClip.Max, true);
@@ -346,14 +404,14 @@ void EditorView::draw(const char* label, ImVec2 size) {
     if (d.curDiff) dl->AddRect(ImVec2(a.x + 1, a.y), ImVec2(b.x - 2, b.y), TH.acc, 0, 0, 1.5f);
     const std::string& s = doc->lines[l];
     // søketreff
-    if (reOk) try {
-      for (std::sregex_iterator it(s.begin(), s.end(), reC), e; it != e; ++it) {
-        if (it->length(0) == 0) break;
-        int c0 = cellOf(s, (int)it->position(0)), c1 = cellOf(s, (int)(it->position(0) + it->length(0)));
-        bool curHit = hasSel() && sa.line == l && sb.line == l && sa.col == (int)it->position(0) && sb.col == (int)(it->position(0) + it->length(0));
+    if (findOk) try {
+      Cells at{s};
+      find.each(s, [&](int col, int len) {
+        const int c0 = at(col), c1 = at(col + len);
+        const bool curHit = hasSel() && sa == Pos{l, col} && sb == Pos{l, col + len};
         dl->AddRectFilled(ImVec2(org.x + c0 * charW, y + 1), ImVec2(org.x + c1 * charW, y + lh - 1), curHit ? TH.findCur : TH.find, 2);
-      }
-    } catch (const std::regex_error&) { reOk = false; }
+      });
+    } catch (const std::regex_error&) { findOk = false; }
     for (auto& c : chars) if (c.line == l) {
       int c0 = cellOf(s, c.c0), c1 = cellOf(s, c.c1);
       dl->AddRectFilled(ImVec2(org.x + c0 * charW, y + 1), ImVec2(org.x + std::max(c1, c0 + 1) * charW, y + lh - 1), c.col, 2);
@@ -369,9 +427,10 @@ void EditorView::draw(const char* label, ImVec2 size) {
     tokenize(s, spans);
     float ty = y + (lh - fontSize) * 0.5f;
     int prev = 0;
+    Cells at{s};
     auto drawSeg = [&](int s0, int s1, ImU32 col) {
       if (s1 <= s0) return;
-      float x = org.x + cellOf(s, s0) * charW;
+      float x = org.x + at(s0) * charW;
       if (x > wp.x + ws.x) return;
       dl->AddText(ImVec2(x, ty), col, s.data() + s0, s.data() + s1);
     };
@@ -463,7 +522,7 @@ void EditorView::drawMap(const char* label, ImVec2 size) {
   const int rowsN = std::max(1, totRows), H = std::max(1, (int)size.y);
   const float px = std::min(3.f, (float)H / rowsN);  // høyde per rad
   const int n = std::max(1, (int)(std::min((float)H, rowsN * px) / 2));  // en strek per to bildepunkter
-  std::string key = std::to_string(doc->ver) + ":" + std::to_string(doc->foldVer) + ":" + std::to_string(padsVer) + ":" + std::to_string(n) + ":" + std::to_string(rowsN) + ":" + std::to_string(TH.bg) + ":" + std::to_string((size_t)doc);
+  std::string key = std::to_string(doc->ver) + ":" + std::to_string(doc->foldVer) + ":" + std::to_string(padsVer) + ":" + std::to_string(n) + ":" + std::to_string(rowsN) + ":" + std::to_string(TH.bg) + ":" + std::to_string(docKey);
   if (key != mapKey) {
     mapKey = key;
     mapRows.assign((size_t)n, MapRow());

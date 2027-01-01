@@ -153,7 +153,8 @@ def gui(skript, win=False):
             if win:  # rent miljø: Wine stopper ved start med enkelte variabler satt
                 x = ['env', '-i', 'PATH=/usr/bin:/bin', f'HOME={d}', f'WINEPREFIX={d}/wine', 'USER=test', 'LANG=C.UTF-8', 'WINEDEBUG=-all', 'WINEDLLOVERRIDES=mscoree,mshtml='] + x + [WINE, 'build-win/chiphappens.exe']
             else: x += ['build-san/chiphappens']
-            k, u = kjor(x + ['--test', f'{d}/{i}.txt'], f'{logg}-{i}', 1200, XDG_CONFIG_HOME=f'{d}/cfg', ASAN_OPTIONS='detect_leaks=0')
+            k, u = kjor(x + ['--test', f'{d}/{i}.txt'], f'{logg}-{i}', 1200, XDG_CONFIG_HOME=f'{d}/cfg', ASAN_OPTIONS='detect_leaks=0',
+                        PATH=os.path.abspath('tests/gui/falsk') + ':' + os.environ['PATH'])  # eget filvalgvindu som svarer selv
             feil = re.findall(r'^.*(?:ERROR: Addr|runtime error|^AVVIK|terminate called|finner ikke|Assertion).*$', u, re.M)
             if k or feil: return False, f'kode {k}, se {UT}/{logg}-{i}.log\n' + '\n'.join(feil[:12] or [u[-1500:]])
         return True, ''
@@ -161,7 +162,7 @@ def gui(skript, win=False):
 
 
 enkle = {  # navn: hva den viser. Regnet for hånd, uten filer
-    'nytt': (), 'skjaredata': (), 'maal': (), 'kjoks': (), 'skjaervinkel': (), 'holdere': (), 'g40': (), 'belastning': (), 'stikk': (), 'fortegn': (), 'innstillinger': (), 'maskiner': (), 'engelsk': (),
+    'nytt': (), 'skjaredata': (), 'maal': (), 'kjoks': (), 'skjaervinkel': (), 'holdere': (), 'g40': (), 'belastning': (), 'stikk': (), 'fortegn': (), 'innstillinger': (), 'maskiner': (), 'engelsk': (), 'textops': (),
 }
 
 

@@ -845,7 +845,7 @@ bool App::handleKey(int key, bool c, bool s, bool a) {
   if (a && k == ImGuiKey_LeftArrow) { back(); return true; }
   if (c && k == ImGuiKey_Space) { openDlg("hint"); return true; }
   if (k == ImGuiKey_F2) { openDlg("assist", {{"line", ed().cur.line}}); return true; }
-  if (c && k == ImGuiKey_Slash) { toggleSkip(); return true; }
+  if (c && !a && (k == ImGuiKey_Slash || k == ImGuiKey_KeypadDivide || (s && k == ImGuiKey_7))) { toggleSkip(); return true; }  // norsk tastatur: / er Shift+7
   if (k == ImGuiKey_F12) { goDef(ed().cur, false); return true; }
   return false;
 }

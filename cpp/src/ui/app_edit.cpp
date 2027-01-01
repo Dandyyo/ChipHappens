@@ -33,14 +33,17 @@ void App::searchAll() {
   allHits.clear(); allInfo.clear();
   if (allQ.empty()) return;
   int files = 0;
+  std::string note;
   for (auto& d : docs) {
     std::vector<std::array<int, 3>> h;
     std::string err;
     if (!findAll(d->text.lines, allQ, allCase, allRe, h, err)) { allInfo = err; return; }
+    if (!err.empty()) note = ". " + err;
     if (!h.empty()) files++;
     for (auto& x : h) if (allHits.size() < 5000) allHits.push_back({d->id, x[0], x[1], x[2]});
   }
   allInfo = allHits.empty() ? tr("Ingen treff") : std::to_string(allHits.size()) + (allHits.size() >= 5000 ? tr(" treff (viser de første)") : tr(" treff")) + tr(" i ") + std::to_string(files) + (files == 1 ? tr(" program") : tr(" programmer"));
+  allInfo += note;
 }
 void App::searchWindow() {
   if (!allFind) return;

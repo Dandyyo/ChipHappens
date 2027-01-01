@@ -84,7 +84,7 @@ struct App {
 
   // sammenligning
   std::vector<uint8_t> dk[2];   // differanse per linje: 1 endret, 2 slettet, 3 lagt til
-  struct Cmp { std::vector<nc::DiffBlock> b; int i = -1; bool on = false, n = false, ws = false, cm = false, plotWas = true; } cmp;
+  struct Cmp { std::vector<nc::DiffBlock> b; long long ver[2] = {0, 0}; int i = -1; bool on = false, n = false, ws = false, cm = false, plotWas = true; } cmp;
   // søk
   bool findOn = false; std::string findQ, findR; bool findCase = false, findRe = false; std::string findInfo; bool findFocus = false;
   // meldinger
@@ -116,6 +116,7 @@ struct App {
   void removeDoc(Document* d);
   void openFiles(const std::vector<std::string>& paths);
   void openDialog();
+  bool reload(Document* d);
   bool save(Document* d, bool as = false);
   void newDoc();
   void setCtl(Document* d, const std::string& c);

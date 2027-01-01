@@ -22,6 +22,7 @@ class TextDoc {
   std::set<int> folded;       // overskriftslinjer som er brettet sammen
   std::set<int> marks, stops;  // bokmerker og stoppunkter. Følger linjene når teksten endres
   long long foldVer = 0;
+  long long foldReq = 0;      // øker når noe brettes sammen med vilje: da flyttes markøren ut av det som skjules
   void setFolds(std::vector<Fold> f);
   bool toggleFold(int line);  // false hvis linjen ikke er en overskrift
   void foldAll(bool on);

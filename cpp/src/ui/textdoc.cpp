@@ -100,11 +100,11 @@ void TextDoc::setFolds(std::vector<Fold> f) {
 const TextDoc::Fold* TextDoc::foldAt(int line) const { for (auto& f : folds) if (f.a == line) return &f; return nullptr; }
 bool TextDoc::toggleFold(int line) {
   if (!foldAt(line)) return false;
-  if (!folded.erase(line)) folded.insert(line);
+  if (!folded.erase(line)) { folded.insert(line); foldReq++; }
   foldVer++;
   return true;
 }
-void TextDoc::foldAll(bool on) { folded.clear(); if (on) for (auto& f : folds) folded.insert(f.a); foldVer++; }
+void TextDoc::foldAll(bool on) { folded.clear(); if (on) { for (auto& f : folds) folded.insert(f.a); foldReq++; } foldVer++; }
 void TextDoc::unfoldAt(int line) {
   bool ch = false;
   for (auto& f : folds) if (line > f.a && line <= f.b && folded.erase(f.a)) ch = true;

@@ -2509,5 +2509,7 @@
 "M-koder": "M codes",
 "Roterende verktøy": "Rotating tools",
 "»": "”",
-"«": "“"
+"«": "“",
+" var endret på disken og er lest inn på nytt": " had changed on disk and has been reloaded",
+"Linjer på over 500 tegn er ikke med": "Lines longer than 500 characters are not included"
 }

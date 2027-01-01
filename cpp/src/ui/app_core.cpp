@@ -10,6 +10,7 @@
 #include "app.h"
 #include "files.h"
 #include "lang.h"
+#include "textops.h"
 #include "theme.h"
 #include "../engine/i18n.h"
 
@@ -150,10 +151,8 @@ void App::show(int i, Document* d) {
   Pane& p = panes[i];
   if (p.d != d) {
     p.d = d;
-    p.ed.doc = &d->text;
-    p.ed.cur = p.ed.anchor = Pos{};
-    p.ed.wantScrollTo = true; p.ed.scrollToLine = 0;
-    p.ed.pads.clear(); p.ed.padsVer++; p.ed.chars.clear();
+    p.ed.setDoc(&d->text, d->id);
+    cmp.b.clear(); cmp.i = -1;  // forskjellene gjaldt den forrige filen
   }
 }
 void App::pick(int i, Document* d) {
@@ -198,13 +197,17 @@ void App::addRecent(const std::string& p) {
   saveSettings();
 }
 void App::openFiles(const std::vector<std::string>& paths) {
-  Document* last = nullptr;
+  Document *last = nullptr, *fresh = nullptr, *asked = nullptr;  // fresh: åpen fra før og lest på nytt. asked: endret både her og på disken
   std::string mod;
   int n = 0;
   for (auto& p : paths) {
     Document* ex = nullptr;
     for (auto& d : docs) if (!d->path.empty() && d->path == p) ex = d.get();
-    if (ex) { last = ex; continue; }
+    if (ex) {
+      last = ex;
+      if (ex->mtime >= 0 && files::exists(p) && files::mtime(p) != ex->mtime) { if (ex->text.dirty()) asked = ex; else if (reload(ex)) fresh = ex; }
+      continue;
+    }
     std::string raw;
     if (!files::read(p, raw)) { msg(tr("Kan ikke åpne ") + files::baseName(p)); continue; }
     // en CAD-modell er ikke et program: legg den i sammenligningen
@@ -229,14 +232,37 @@ void App::openFiles(const std::vector<std::string>& paths) {
     if (n == 2 && O.split) {
       Document* other = docs[docs.size() - 2].get();
       show(1 - act, other);
+      if (cmp.on) doDiff();
     }
     if (n == 1) msg(tr("Åpnet ") + last->name);
+    if (fresh) msg(fresh->name + tr(" var endret på disken og er lest inn på nytt"), 8);
+    if (asked) openDlg("conflict", {{"doc", asked->id}});
   }
   if (!mod.empty() && cur()) {
     modelWin = true;
     openModel(mod);
     msg(files::baseName(mod) + tr(" er lagt inn som modell for ") + cur()->name + (O.matSim ? "" : tr(". Slå på «Solid emne» for å se avviket.")), 8);
   }
+}
+// Les en åpen fil fra disken igjen. Kan angres. true: teksten ble en annen
+bool App::reload(Document* d) {
+  std::string raw;
+  const int64_t t = files::mtime(d->path);
+  if (!files::read(d->path, raw)) return false;
+  TextDoc n;
+  raw = decodeText(raw, d->enc);
+  n.setText(raw);
+  const bool other = n.lines != d->text.lines;
+  if (other) {
+    Pos c;
+    for (auto& p : panes) if (p.d == d) c = p.ed.cur;
+    d->text.replaceAll(n.lines, c);
+    changed(d);
+  }
+  d->eol = raw.find("\r\n") != std::string::npos ? "crlf" : "lf";
+  d->mtime = t;
+  d->text.markClean();
+  return other;
 }
 void App::openDialog() {
   auto r = pfd::open_file(tr("Åpne NC-program"), "", {tr("NC-programmer"), "*.nc *.NC *.eia *.EIA *.txt *.TXT *.tap *.TAP *.cnc *.min *.mpf *.MPF *.gcode *.ngc *.ptp *.pim", tr("Alle filer"), "*"}, pfd::opt::multiselect).result();
@@ -250,7 +276,7 @@ bool App::save(Document* d, bool as) {
     static const std::regex ext("\\.(nc|txt|tap|cnc|min|eia|mpf|gcode|ngc|ptp|pim)$", std::regex::icase);
     if (!std::regex_search(def, ext)) def += ".nc";
     if (!d->path.empty()) def = files::dirName(d->path) + "/" + def;
-    path = pfd::save_file(tr("Lagre som"), def, {tr("NC-programmer"), "*.nc *.eia *.txt *.tap *.min *.mpf", tr("Alle filer"), "*"}, pfd::opt::force_overwrite).result();
+    path = pfd::save_file(tr("Lagre som"), def, {tr("NC-programmer"), "*.nc *.eia *.txt *.tap *.min *.mpf", tr("Alle filer"), "*"}, pfd::opt::none).result();  // spør før en annen fil erstattes
     if (path.empty()) return false;
   } else if (d->mtime >= 0 && files::exists(path) && files::mtime(path) != d->mtime) {
     json st = {{"doc", d->id}};
@@ -479,13 +505,14 @@ const std::vector<nc::Prob>& App::allProbs() {
 
 /* ---------- Navigasjon ---------- */
 void App::gotoLine(int line, Document* d, int col, bool noHist) {
+  if (!noHist) { hist.push_back({cur(), ed().cur.line}); if (hist.size() > 100) hist.erase(hist.begin()); }
   if (d && d != cur()) {
     int o = -1;
     for (int p = 0; p < (O.split ? 2 : 1); p++) if (panes[p].d == d) o = p;
-    if (o >= 0) act = o; else show(act, d);
-    if (!cmp.on) refresh();
+    if (o >= 0) act = o;
+    else { show(act, d); if (cmp.on) doDiff(); }
+    refresh();
   }
-  if (!noHist) { hist.push_back({cur(), ed().cur.line}); if (hist.size() > 100) hist.erase(hist.begin()); }
   line = std::max(0, std::min(line, (int)cur()->text.lines.size() - 1));
   ed().setCursor({line, col});
   ed().center(line);
@@ -612,20 +639,16 @@ void App::findOpen() {
   if (!s.empty() && s.find('\n') == std::string::npos) findQ = s;
 }
 void App::findClose() { findOn = false; findQ.clear(); for (auto& p : panes) p.ed.findText.clear(); ed().focused = true; }
+// err ved true: merknad om linjer som ikke er søkt i
 bool findAll(const std::vector<std::string>& L, const std::string& q, bool cs, bool re, std::vector<std::array<int, 3>>& out, std::string& err) {
-  out.clear();
+  out.clear(); err.clear();
   if (q.empty()) return true;
-  std::regex r;
+  Finder f;
+  if (!f.set(q, cs, re)) { err = tr("Ugyldig uttrykk"); return false; }
   try {
-    std::string pat = q;
-    if (!re) { std::string x; for (char c : pat) { if (std::strchr(".^$|()[]{}*+?\\", c)) x += '\\'; x += c; } pat = x; }
-    r = std::regex(pat, cs ? std::regex::ECMAScript : std::regex::ECMAScript | std::regex::icase);
-  } catch (...) { err = tr("Ugyldig uttrykk"); return false; }
-  try {
-  for (int l = 0; l < (int)L.size(); l++)
-    for (std::sregex_iterator it(L[l].begin(), L[l].end(), r), e; it != e; ++it) {
-      if (!it->length(0)) break;
-      out.push_back({l, (int)it->position(0), (int)it->length(0)});
+    for (int l = 0; l < (int)L.size(); l++) {
+      if (f.skips(L[(size_t)l])) err = tr("Linjer på over 500 tegn er ikke med");
+      f.each(L[(size_t)l], [&](int c, int n) { out.push_back({l, c, n}); });
     }
   } catch (const std::regex_error&) { err = tr("Uttrykket er for tungt å søke med"); out.clear(); return false; }
   return true;
@@ -634,7 +657,8 @@ void App::findGo(int k) {
   std::vector<std::array<int, 3>> fm;
   std::string err;
   if (!findAll(cur()->text.lines, findQ, findCase, findRe, fm, err)) { findInfo = err; return; }
-  if (fm.empty()) { findInfo = findQ.empty() ? "" : tr("Ingen treff"); return; }
+  if (!err.empty()) err = ". " + err;
+  if (fm.empty()) { findInfo = findQ.empty() ? "" : tr("Ingen treff") + err; return; }
   Pos c = k > 0 ? ed().selB() : ed().selA();
   int i = -1;
   if (k > 0) { for (size_t j = 0; j < fm.size(); j++) if (fm[j][0] > c.line || (fm[j][0] == c.line && fm[j][1] >= c.col)) { i = (int)j; break; } if (i < 0) i = 0; }
@@ -642,24 +666,29 @@ void App::findGo(int k) {
   auto& m = fm[i];
   ed().selectRange({m[0], m[1]}, {m[0], m[1] + m[2]});
   ed().center(m[0]);
-  findInfo = std::to_string(i + 1) + tr(" av ") + std::to_string(fm.size());
+  findInfo = std::to_string(i + 1) + tr(" av ") + std::to_string(fm.size()) + err;
 }
 void App::findReplace(bool all) {
-  std::vector<std::array<int, 3>> fm;
-  std::string err;
-  if (!findAll(cur()->text.lines, findQ, findCase, findRe, fm, err) || fm.empty()) return;
-  auto rep = [&](const std::string& s) {
-    if (!findRe) return findR;
-    try { return std::regex_replace(s, std::regex(findQ, findCase ? std::regex::ECMAScript : std::regex::ECMAScript | std::regex::icase), findR, std::regex_constants::format_first_only); } catch (...) { return findR; }
-  };
-  if (all) {
-    auto L = cur()->text.lines;
-    for (auto it = fm.rbegin(); it != fm.rend(); ++it) { auto& m = *it; std::string s = L[m[0]].substr(m[1], m[2]); L[m[0]] = L[m[0]].substr(0, m[1]) + rep(s) + L[m[0]].substr(m[1] + m[2]); }
-    applyLines(L, std::to_string(fm.size()) + tr(" erstattet"));
-    return;
-  }
-  std::string s = ed().selText();
-  for (auto& m : fm) if (ed().hasSel() && ed().selA() == Pos{m[0], m[1]} && ed().selB() == Pos{m[0], m[1] + m[2]}) { ed().insert(rep(s)); break; }
+  Finder f;
+  if (!f.set(findQ, findCase, findRe)) return;
+  try {
+    if (all) {
+      auto L = cur()->text.lines;
+      int n = 0; bool skip = false;
+      for (auto& l : L) { n += f.replace(l, findR); skip = skip || f.skips(l); }
+      if (n) applyLines(L, std::to_string(n) + tr(" erstattet") + (skip ? std::string(". ") + tr("Linjer på over 500 tegn er ikke med") : ""));
+      else findInfo = tr("Ingen treff");
+      return;
+    }
+    const Pos a = ed().selA(), b = ed().selB();
+    if (a != b && a.line == b.line) {  // er det merkede et treff, byttes det
+      std::string l = cur()->text.lines[(size_t)a.line];
+      const size_t n = l.size(), tail = n - (size_t)b.col;
+      bool hit = false;
+      f.each(l, [&](int c, int len) { hit = hit || (c == a.col && len == b.col - a.col); });
+      if (hit && f.replace(l, findR, a.col)) ed().insert(l.substr((size_t)a.col, l.size() - tail - (size_t)a.col));
+    }
+  } catch (const std::regex_error&) { findInfo = tr("Uttrykket er for tungt å søke med"); return; }
   findGo(1);
 }
 
@@ -688,8 +717,13 @@ void App::doDiff() {
   std::vector<std::string> A, B;
   for (auto& t : panes[0].d->text.lines) A.push_back(normLine(t, o));
   for (auto& t : panes[1].d->text.lines) B.push_back(normLine(t, o));
+  // teksten kan være endret siden sist: den valgte forskjellen finnes igjen på linjene i filen som er uendret, ikke på nummeret
+  const auto old = cmp.b; const int was = cmp.i;
+  const int k = panes[0].d->text.ver == cmp.ver[0] ? 0 : panes[1].d->text.ver == cmp.ver[1] ? 2 : -1;
+  for (int p = 0; p < 2; p++) cmp.ver[p] = panes[p].d->text.ver;
   cmp.b = diff(A, B);
-  if (cmp.i >= (int)cmp.b.size()) cmp.i = (int)cmp.b.size() - 1;
+  cmp.i = -1;
+  if (k >= 0 && was >= 0 && was < (int)old.size()) for (size_t n = 0; n < cmp.b.size(); n++) if (cmp.b[n][k] == old[was][k] && cmp.b[n][k + 1] == old[was][k + 1]) { cmp.i = (int)n; break; }
   auto& La = panes[0].d->text.lines; auto& Lb = panes[1].d->text.lines;
   auto& pa = panes[0].ed.pads; auto& pb = panes[1].ed.pads;
   for (size_t n = 0; n < cmp.b.size(); n++) {
@@ -733,6 +767,7 @@ void App::goDiff(int i) {
   if (!cmp.on || cmp.b.empty()) return;
   int n = (int)cmp.b.size();
   cmp.i = ((i % n) + n) % n;
+  for (auto& p : panes) p.ed.buildRows();  // utfyllingen kan være ny siden siste bilde
   auto [a0, a1, b0, b1] = cmp.b[cmp.i];
   panes[0].ed.setCursor({std::min(a0, (int)panes[0].d->text.lines.size() - 1), 0});
   panes[1].ed.setCursor({std::min(b0, (int)panes[1].d->text.lines.size() - 1), 0});
@@ -741,6 +776,9 @@ void App::goDiff(int i) {
 }
 void App::copyDiff(int to) {
   if (!cmp.on || cmp.b.empty()) return;
+  const bool chosen = cmp.i >= 0;
+  doDiff();  // det som ble skrevet rett før, er ikke sammenlignet ennå
+  if (cmp.b.empty() || (chosen && cmp.i < 0)) return;
   if (cmp.i < 0) cmp.i = 0;
   auto [a0, a1, b0, b1] = cmp.b[cmp.i];
   Pane& dst = panes[to];
@@ -755,11 +793,13 @@ void App::copyDiff(int to) {
   cmp.i = -1;
   doDiff();
   changed(dst.d);
+  if (to == act) dst.ed.focused = true;  // Ctrl+Z angrer med en gang
   if (!cmp.b.empty()) goDiff(std::min(i, (int)cmp.b.size() - 1));
 }
 
 /* ---------- Tekstoperasjoner ---------- */
 void App::applyLines(const std::vector<std::string>& ls, const std::string& m) {
+  ed().focused = true;  // knappen tok tastene fra teksten, men Ctrl+Z skal virke med en gang
   if (ls == cur()->text.lines) { msg(tr("Ingen endringer")); return; }
   Pos c = ed().cur;
   cur()->text.replaceAll(ls, c);
@@ -774,20 +814,29 @@ std::pair<int, int> App::selRange(bool& has) {
   int e = b.col ? b.line : std::max(a.line, b.line - 1);
   return {a.line, e};
 }
+// Merk linjene a–b igjen etter at de er endret, så det neste som trykkes, gjelder de samme. up: markøren sto øverst
+static void markLines(EditorView& e, int a, int b, bool up) {
+  const Pos p{a, 0}, q = e.doc->clamp({b, 1 << 30});
+  if (up) e.selectRange(q, p); else e.selectRange(p, q);
+}
 void App::partOp(const std::function<std::vector<std::string>(const std::vector<std::string>&)>& f) {
   bool has;
   auto [a, b] = selRange(has);
   auto& L = cur()->text.lines;
   if (!has) { applyLines(f(L), ""); return; }
+  const bool up = ed().cur < ed().anchor;
   std::vector<std::string> mid(L.begin() + a, L.begin() + b + 1), out(L.begin(), L.begin() + a);
   auto r = f(mid);
   out.insert(out.end(), r.begin(), r.end());
   out.insert(out.end(), L.begin() + b + 1, L.end());
+  if (out.empty()) out.push_back("");
   applyLines(out, "");
+  if (!r.empty()) markLines(ed(), a, a + (int)r.size() - 1, up);
 }
 void App::toggleSkip() {
   bool has;
   auto [a, b] = selRange(has);
+  const bool up = ed().cur < ed().anchor;
   auto L = cur()->text.lines;
   bool all = true;
   for (int l = a; l <= b; l++) { std::string t = trim(L[l]); if (!t.empty() && t[0] != '/') all = false; }
@@ -799,27 +848,21 @@ void App::toggleSkip() {
     else if (!trim(t).empty() && t[k] != '/' && t[k] != '%') t = "/" + t;
   }
   applyLines(L, "");
+  if (has) markLines(ed(), a, b, up);
 }
 void App::toggleComment() {
   bool has;
   auto [a, b] = selRange(has);
+  const bool up = ed().cur < ed().anchor;
   auto L = cur()->text.lines;
   for (int l = a; l <= b; l++) {
     std::string& t = L[l];
     std::string tt = trim(t);
     if (tt.empty() || tt[0] == '%') continue;
-    std::string te = trimEnd(t);
-    if (!te.empty() && te[0] == '(' && te.back() == ')' && te.substr(1, te.size() - 2).find_first_of("()") == std::string::npos) {
-      std::string in = te.substr(1, te.size() - 2);
-      for (auto& c : in) { if (c == '<') c = '('; else if (c == '>') c = ')'; }
-      t = in;
-    } else {
-      std::string in = t;
-      for (auto& c : in) { if (c == '(') c = '<'; else if (c == ')') c = '>'; }
-      t = "(" + in + ")";
-    }
+    if (!commentOff(t)) t = commentOn(t);
   }
   applyLines(L, "");
+  if (has) markLines(ed(), a, b, up);
 }
 void App::waitCheck() {
   Document* a = panes[0].d;
@@ -850,7 +893,12 @@ void App::setSplit(bool on) {
   O.split = on;
   if (on && !panes[1].d) show(1, docs[0].get());
   if (on && panes[1].d == panes[0].d) for (auto& d : docs) if (d.get() != panes[0].d) { show(1, d.get()); break; }
-  if (!on) { if (cmp.on) endCmp(); act = 0; }
+  if (!on) {  // venstre rute blir igjen: simuleringen skal være av programmet som vises
+    const bool was = act != 0;
+    if (was) panes[0].ed.focused = panes[1].ed.focused;
+    act = 0;
+    if (cmp.on) endCmp(); else if (was) refresh();
+  }
   saveSettings();
 }
 
