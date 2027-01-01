@@ -239,6 +239,7 @@ static const ImGuiWindow* topWin() {
   return t;
 }
 void App::runTest() {
+  auto devLine = [&] { const int k = plot.dev.stepLess; return sim && sim->m && solidFresh() && k >= 0 && k < (int)sim->m->steps.size() ? sim->m->steps[(size_t)k].line + 1 : 0; };  // der avviket er dypest
   // skript: én handling per linje, utført med noen bilders mellomrom
   static std::vector<std::string> steps;
   static int si = 0, wait = 0, calm = 0; static double t0 = 0;
@@ -391,6 +392,26 @@ void App::runTest() {
       if (arg == "husk") g0 = g;
       else std::fprintf(stderr, "%s emnet er %s\n", g > 0 && (g == g0) == (arg == "likt") ? "OK" : "AVVIK", g < 0 ? "ikke regnet" : g == g0 ? "likt" : "nytt");
     }
+    else if (cmd == "emnefasit") {  // alt som vises av emnet, mot det samme regnet helt på nytt: et beholdt emne må gi akkurat det samme
+      static int k = 0; static std::vector<std::string> v0;
+      if (k && !idle()) { si--; wait = 1; std::this_thread::sleep_for(std::chrono::milliseconds(20)); return; }
+      auto raw = [](const auto& v) { return std::string((const char*)v.data(), v.size() * sizeof(v[0])); };
+      std::vector<std::string> v(5);  // emnet, treff, avvirkning, belastning og meldinger
+      if (const SolidRun* r = solidRun && solidFresh() ? solidRun.get() : nullptr) {
+        v[0] = raw(r->vol) + raw(r->cut) + raw(r->axv) + raw(r->mark) + fmt(solidAt(*r, *sim->m, (int)sim->m->steps.size()).volume(), 6);
+        for (auto* h : {&matHits, &bodyHits}) for (int i : *h) v[1] += std::to_string(sim->m->steps.at((size_t)i).line) + " ";
+        for (auto& [n, l] : loads) v[2] += n + json{l.vol, l.feed, l.air, l.peak, l.peakStep}.dump(-1, ' ', false, json::error_handler_t::replace);
+        for (auto& q : cutL) v[3] += json{q.ap, q.ae, q.hex, q.q, q.a, q.fz, q.in}.dump();
+        for (auto& q : loadPk) v[3] += json{q.step, q.end, q.ti, q.val, q.usual}.dump();
+      }
+      for (auto& q : allProbs()) v[4] += std::to_string(q.doc) + ":" + std::to_string(q.line + 1) + " " + q.sev + " " + q.msg + "\n";
+      if (!k) { k = 1; v0 = v; solidRun.reset(); plot.setSolid(nullptr); refresh(true); si--; wait = 1; return; }
+      k = 0;
+      const char* N[5] = {"emnet", "treff", "avvirkning", "belastning", "meldinger"};
+      std::string ulikt; for (int i = 0; i < 5; i++) if (v[(size_t)i] != v0[(size_t)i]) ulikt += std::string(" ") + N[i];
+      std::fprintf(stderr, "%s emnet mot fasit:%s\n", ulikt.empty() ? "OK" : "AVVIK", ulikt.empty() ? v[0].empty() ? " uten emne" : " likt" : ulikt.c_str());
+      if (v[4] != v0[4]) std::fprintf(stderr, "før:\n%snå:\n%s", v0[4].c_str(), v[4].c_str());
+    }
     else if (cmd == "simis") { std::string n; for (auto& d : docs) if (sim && d->id == sim->docId) n = d->name; std::fprintf(stderr, "%s simulert: %s\n", n == arg ? "OK" : "AVVIK", n.c_str()); }
     else if (cmd == "lines") std::fprintf(stderr, "%s antall linjer: %zu\n", (int)cur()->text.lines.size() == std::atoi(arg.c_str()) ? "OK" : "AVVIK", cur()->text.lines.size());
     else if (cmd == "foldis") std::fprintf(stderr, "%s brettet: %zu\n", (int)cur()->text.folded.size() == std::atoi(arg.c_str()) ? "OK" : "AVVIK", cur()->text.folded.size());
@@ -477,7 +498,7 @@ void App::runTest() {
       for (; k < 1200 && plot.solidPos == from; k++) { setT(k % 2 ? b : a, true); plot.pollMesh(); std::this_thread::sleep_for(std::chrono::milliseconds(16)); }
       std::fprintf(stderr, "%s emnet under avspilling: fra %d til %d etter %d stillinger\n", plot.solidPos != from ? "OK" : "AVVIK", from, plot.solidPos, k);
     }
-    else if (cmd == "devwait") { static int k = 0; if (plot.devBusy() && k++ < 4000) { si--; wait = 1; std::this_thread::sleep_for(std::chrono::milliseconds(20)); return; } if (k > 4000) std::fprintf(stderr, "AVVIK avviket ble aldri ferdig målt\n"); k = 0; auto& s = plot.dev; std::fprintf(stderr, "avvik: ok %d innen %.2f mer %.2f mindre %.2f maks %.3f %.3f linje %d\n", s.ok, 100 * s.in / std::max(1e-9, s.area), 100 * s.more / std::max(1e-9, s.area), 100 * s.less / std::max(1e-9, s.area), s.maxMore, s.maxLess, s.lineLess + 1); }
+    else if (cmd == "devwait") { static int k = 0; if (plot.devBusy() && k++ < 4000) { si--; wait = 1; std::this_thread::sleep_for(std::chrono::milliseconds(20)); return; } if (k > 4000) std::fprintf(stderr, "AVVIK avviket ble aldri ferdig målt\n"); k = 0; auto& s = plot.dev; std::fprintf(stderr, "avvik: ok %d innen %.2f mer %.2f mindre %.2f maks %.3f %.3f linje %d\n", s.ok, 100 * s.in / std::max(1e-9, s.area), 100 * s.more / std::max(1e-9, s.area), 100 * s.less / std::max(1e-9, s.area), s.maxMore, s.maxLess, devLine()); if (!arg.empty() && std::atoi(arg.c_str()) != devLine()) std::fprintf(stderr, "AVVIK linjen som skar dypest: %d, skal være %s\n", devLine(), arg.c_str()); }  // tallet: linjen som skal ha skåret dypest
     else if (cmd == "zoom") plot.zoomTool((float)std::atof(arg.c_str()));
     else if (cmd == "fit3") plot.fit();
     else if (cmd == "hold") plot.holdMode = std::atoi(arg.c_str());
@@ -522,6 +543,7 @@ void App::runTest() {
     else if (cmd == "mark") { ed().setCursor({std::atoi(arg.c_str()) - 1, 0}); toggleMark(); }
     else if (cmd == "hopmark") { hopMark(std::atoi(arg.c_str())); std::fprintf(stderr, "bokmerke: linje %d av %zu\n", ed().cur.line + 1, cur()->text.marks.size()); }
     else if (cmd == "searchall") { allFind = true; allQ = arg; searchAll(); std::fprintf(stderr, "søk i alle: %zu treff\n", allHits.size()); }
+    else if (cmd == "simro") { if (changedAt >= 0 || simPending() || !fresh()) { si--; wait = 1; return; } }  // simuleringen er av teksten som vises, men emnet kan være under arbeid
     else if (cmd == "fixlineis") { const int l = fixProbs.empty() ? 0 : fixProbs[0].line + 1; std::fprintf(stderr, "%s første treff i kjoksen: linje %d\n", l == std::atoi(arg.c_str()) ? "OK" : "AVVIK", l); }
     else if (cmd == "posmarks") { posMarksUpdate(); int e = 0; for (auto& q : posMarks) e += q.sev == 0; std::fprintf(stderr, "feilmerker: %zu, %d feil\n", posMarks.size(), e); }
     else if (cmd == "probhas") { bool f = false; for (auto& p : allProbs()) f = f || p.msg.find(arg) != std::string::npos; std::fprintf(stderr, "%s kontroll: %s\n", f ? "OK" : "AVVIK", arg.c_str()); }
