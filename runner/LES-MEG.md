@@ -40,7 +40,7 @@ Daniel bestemte 31.12.2026 at utgivelsene går gjennom prosjektet «ChipHappens 
 - Testene og byggingen går i en Docker-beholder (`runner/Dockerfile`), så maskinen trenger bare git, gh, Docker og Python. Beholderen lages første gang og når `Dockerfile` eller `oppsett.sh` endres.
 - Koden hentes til `~/.cache/chiphappens-runner/arbeid`, som slettes når kjøringen er ferdig. Loggene blir liggende i `~/.cache/chiphappens-runner/logg`.
 - Ingenting flettes før alle testene er bestått, også de med det private testprogrammet, og pakkene er bygget. Utgivelsen lastes opp som utkast, lastes ned igjen og publiseres bare hvis SHA-256 stemmer.
-- Skriptet stopper hvis private filer er på vei inn i git, hvis grenen mangler noe fra `main`, eller hvis den lokale mappen har ulagrede endringer.
+- Skriptet stopper hvis private filer er på vei inn i git (også når de er tatt bort igjen i en senere commit på grenen, for hele historikken til grenen blir offentlig), hvis grenen mangler noe fra `main`, eller hvis den lokale mappen har ulagrede endringer.
 - Revisjonsdokumentet ligger i `/home/daniel/nc-editor/dokumentasjon/`, som git ignorerer. Den forrige utgaven beholdes som `….forrige.docx`.
 - `JOBB=4 runner/gi-ut.sh …` kjører færre tester samtidig (vanligvis 6).
 - `runner/prov-skriptet.sh` prøver skriptet med etterlikninger av GitHub og Docker. Kjør den etter endringer i denne mappen.
