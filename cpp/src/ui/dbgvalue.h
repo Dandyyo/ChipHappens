@@ -28,6 +28,11 @@ class Values {
     At c(*this, t);
     try { out = b.eval(b.ifE, c); return true; } catch (...) { return false; }
   }
+  // Systemvariabler simulatoren regner selv. false for andre
+  bool system(const nc::VK& k, int t, double& out) {
+    if (!m || !m->computed(k)) return false;
+    try { out = replay(t).get(k); return true; } catch (...) { return false; }
+  }
 
  private:
   struct At : nc::Ctx {
