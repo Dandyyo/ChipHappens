@@ -143,7 +143,7 @@ int main(int argc, char** argv) {
     const Doc* md = nullptr;
     for (auto d : dp) if (d->id == c["main"].get<int>()) md = d;
     if (!md) md = dp[0];
-    Analysis A = analyze(*md, dp);
+    Analysis A = analyze(*md, dp, true);
     json it = json::array();
     for (auto& i : A.items) it.push_back({i.k, i.line, i.title, i.sub, num(i.S), num(i.F)});
     out["items"] = it;
