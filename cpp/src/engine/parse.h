@@ -49,7 +49,7 @@ struct ProgId {
   bool has = false, str = false; long long n = 0; std::string s;
   bool operator==(const ProgId& o) const { return has == o.has && str == o.str && (str ? s == o.s : n == o.n); }
 };
-struct Stmts { std::vector<Asg> asg; Goto go; std::vector<Word> words; ProgId call; };  // call: navnet i M98 <NAVN> og G65 <NAVN>
+struct Stmts { std::vector<Asg> asg; Goto go; std::vector<Word> words; ProgId call; int callAt[2] = {0, 0}; };  // call: navnet i M98 <NAVN> og G65 <NAVN>, og callAt stedet på linjen
 
 struct Block {
   std::vector<Comment> cm;

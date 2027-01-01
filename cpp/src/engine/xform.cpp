@@ -26,6 +26,8 @@ struct Track {  // modal tilstand og programmert posisjon, uten å kjøre progra
   bool la = false;                 // G-kodesystem A (U/V/W er inkrementelle)
   bool abs = true, dia = true, inch = false, polar = false, g12 = false;
   bool cyl = false;                // G7.1: C er en lengde langs omkretsen
+  bool tcp = false;                // G43.4 og G43.5: B, C og I/J/K er verktøyretningen
+  int plane0 = 18;                 // planet foran G12.1, som alltid går i G17 med C som den andre aksen
   int plane = 18, mot = 0, cyc = 0, comp = 40;  // mot 290, 292 og 294: enkel dreiesyklus
   bool retR = false;               // G99: tilbake til R-planet
   std::array<double, 6> p;         // X Y Z A B C som skrevet, NaN = ukjent
@@ -41,7 +43,12 @@ struct Track {  // modal tilstand og programmert posisjon, uten å kjøre progra
 };
 
 const char* const AXES = "XYZABC";
-bool drillG(int g) { return (g >= 730 && g <= 890 && g != 800 && g != 750 && g != 770 && g != 780 && g != 790) || (g >= 2830 && g <= 2890) || g == 835 || g == 836; }
+bool drillG(int g) { return (g >= 730 && g <= 890 && g != 800 && g != 750 && g != 770 && g != 780 && g != 790) || (g >= 2830 && g <= 2890) || g == 711 || g == 721; }  // G71.1 og G72.1: fasing
+// Hullmønstre (G34.1–G37.1), sirkelfresing (G12/G13), spiral og evolvent (G2.1–G3.2), G130, G140 og G148: I, J, K og R er
+// radius, vinkel, avstand eller antall, og ikke et punkt eller et buesenter
+bool ownG(int g) { return g == 120 || g == 130 || g == 341 || g == 350 || g == 360 || g == 371 || g == 21 || g == 31 || g == 22 || g == 32 || g == 1300 || g == 1400 || g == 1480; }
+// Vinkelen i en linje med A skal ligge mellom -360 og 360
+double turnA(double v) { return v > 360 ? v - 360 : v < -360 ? v + 360 : v; }
 // Senteret for en bue med R, sett fra startpunktet. (dx, dy) er veien til sluttpunktet. Usann når den er lengre enn 2R
 bool centre(double dx, double dy, double r, bool cw, double& u, double& v) {
   const double D = std::hypot(dx, dy), q = r * r - D * D / 4, h = std::sqrt(std::max(0.0, q)) * (((r < 0) != cw) ? -1 : 1);
@@ -84,7 +91,12 @@ struct Job {
   std::map<int, std::array<double, 6>> start;  // første linje i en kontur: der syklusene som leser den, starter
   std::map<int, Track> back;                   // siste linje i en kontur: tilstanden etter syklusen
   std::vector<std::pair<int, int>> cont;       // konturene
-  std::map<int, Track> call;                   // første linje i et program: tilstanden der det kalles
+  std::map<int, Track> call;                   // første linje i et program, eller blokken M98 H går til: tilstanden der det kalles
+  std::map<int, Track> heads;                  // tilstanden til revolveren som ikke er valgt med G109
+  int rev = 1;
+  bool ended = false;      // linjen over var M99 eller M30: hit kommer bare hopp og kall
+  const Word* An = nullptr;  // vinkelen i en linje med A eller ,A
+  double gap = 0;          // veien i aksen som vinkelen gir (i radius)
 
   Job(const Xform& q, IndexP i, int a, int b) : x(q), ix(std::move(i)), md(machineDef(q.ctl)), from(a), to(b) { t.la = md.sysA; }
   double val(const Word& w) const {
@@ -127,10 +139,11 @@ void Job::step(const Block& b, int i, bool edit) {
   if (i && pi < ix->progs.size() && i == ix->progs[pi].start) {  // underprogram: tilstanden er den kallet hadde
     if (auto c = call.find(i); c != call.end()) t = c->second; else { t.abs = true; t.mot = t.cyc = 0; t.comp = 40; }
     t.lost();
-  }
+  } else if (auto c = call.find(i); ended && c != call.end()) { t = c->second; t.lost(); }
   if (jump.count(i)) t.lost();
   if (auto s = start.find(i); s != start.end()) { t.lost(); t.p = s->second; }
   block(b, edit);
+  if (!b.empty) ended = b.hasM(99) || b.hasM(30) || b.hasM(2);
   if (auto k = back.find(i); k != back.end()) t = k->second;
 }
 // G70–G73 leser konturen P–Q selv. Etterpå står verktøyet i startpunktet igjen, ikke i enden av konturen.
@@ -175,7 +188,7 @@ bool Job::touches(const Block& b) const {
 }
 
 void Job::block(const Block& b, bool edit) {
-  why.clear(); ed.clear(); moved = arc = false;
+  why.clear(); ed.clear(); moved = arc = false; An = nullptr;
   if (b.empty) return;
   if (b.bad) { if (edit) why = tr("linjen kan ikke tolkes"); t.lost(); return; }
   const bool words = x.kind == Xform::SWAP || x.kind == Xform::REMOVE;
@@ -185,14 +198,22 @@ void Job::block(const Block& b, bool edit) {
   }
   // hopp og løkker: posisjonen kan ikke følges
   const bool flow = b.ifb || b.isElse || b.elseIn || b.endif || b.whileE >= 0 || b.endN >= 0 || b.st.go.has || b.ifE >= 0 || b.o.has;
-  if (edit && words) {
+  // Dveling, G10, G10.9, G7.1 og kall: tallene er tid, valg, argumenter og nummer, og ikke mål eller koder for en akse
+  bool args = b.hasG(40) || b.hasG(100) || b.hasG(109) || b.hasG(71) || b.hasG(1070) || b.hasM(97) || b.hasM(98) || b.hasM(99) || b.hasM(198);
+  args = b.hasG(650) || b.hasG(660) || b.hasG(661) || (args && x.from != 'M');
+  if (edit && words) for (auto& q : ops::nRefs(b)) if (q.L == x.from) args = true;  // P og Q til konturen i G70–G73
+  if (edit && words && args) {
+    if (has(b, std::string(1, x.from).c_str())) why = tr("dveling, G10, kall eller kontur: adressen er noe annet her og er ikke endret");
+  } else if (edit && words) {
     for (const Stmts* s : {&b.st, (const Stmts*)b.alt.get()}) if (s) for (auto& w : s->words) {
       if (w.comma || w.L != x.from) continue;
-      if (x.kind == Xform::SWAP) { put(w, std::string(1, x.to) + line.substr(w.s + 1, w.e - w.s - 1)); R.n++; }
+      if (x.kind == Xform::SWAP && w.L != x.to && !std::strchr("GM", x.to) && std::any_of(s->words.begin(), s->words.end(), [&](const Word& o) { return !o.comma && o.L == x.to; })) why = tr("adressen det byttes til, står i blokken fra før");
+      else if (x.kind == Xform::SWAP) { put(w, std::string(1, x.to) + line.substr(w.s + 1, w.e - w.s - 1)); R.n++; }
       else if (isNil(x.val) || (w.hasStatic() && std::fabs(w.v - x.val) < 1e-9)) { cut(w); R.n++; }
     }
   }
-  bool ref = false, probe = false, dwell = false, macro = false, reset = false;
+  if (md.g109 && b.hasG(1120)) return;  // G112 på Integrex: M, S, T og B i blokken går til den andre kanalen
+  bool ref = false, probe = false, dwell = false, macro = false, reset = false, own = false, other = false;
   int cycle = 0;  // 70–76: dreiesyklus
   for (int g : b.G) switch (g) {
     case 2900: case 2920: case 2940: t.mot = g / 10; t.cyc = 0; preArc = preCyc = false; break;
@@ -202,6 +223,7 @@ void Job::block(const Block& b, bool edit) {
     case 200: t.inch = true; break;
     case 210: t.inch = false; break;
     case 400: case 410: case 420: t.comp = g / 10; preComp = false; break;
+    case 412: case 415: case 422: case 425: t.comp = g < 420 ? 41 : 42; preComp = false; break;
     case 900: case 910:
       if (!t.la) t.abs = g == 900;
       else if (g == 900) { t.mot = 290; t.cyc = 0; preArc = false; }
@@ -217,25 +239,44 @@ void Job::block(const Block& b, bool edit) {
     }
     case 1221: t.dia = false; t.lost(); break;
     case 1231: t.dia = true; t.lost(); break;
-    case 121: case 1120: t.g12 = true; t.lost(); break;
-    case 131: case 1130: t.g12 = false; t.lost(); break;
+    case 121: case 1120: if (!t.g12) t.plane0 = t.plane; t.g12 = true; t.plane = 17; t.lost(); break;
+    case 131: case 1130:
+      if (g == 1130 && md.g109) break;  // G113 på Integrex slår av hobbing
+      if (t.g12) t.plane = t.plane0;
+      t.g12 = t.polar = false; t.lost(); break;
+    case 430: case 431: case 440: case 490: t.tcp = false; break;
+    case 434: case 435: t.tcp = true; break;
     case 150: t.polar = false; break;
     case 160: t.polar = true; t.lost(); break;
     case 280: case 300: case 530: ref = true; break;
-    case 310: probe = true; break;
-    case 650: case 660: case 661: macro = true; break;
+    case 310: case 311: case 312: case 313: case 370: probe = true; break;  // G37 måler verktøylengden
+    case 650: case 660: case 661: case 1360: case 1370: macro = true; break;
+    case 220: dwell = true; break;  // G22: grensene for et forbudt område, i maskinkoordinater
+    case 1100: if (md.g109) dwell = true; break;  // G110: tallet etter aksen er kanalen
+    case 1090: if (md.g109) {  // hver revolver har sin egen posisjon og sine egne modale koder
+      auto w = find(b, 'L');
+      const int h = w && w->hasStatic() ? (int)w->v : 0;
+      dwell = true;
+      if (h == rev) break;
+      heads[rev] = t;
+      if (auto o = heads.find(h); h && o != heads.end()) t = o->second; else t.lost();
+      rev = h; other = true;
+      break;
+    }
+    break;
     case 40: dwell = true; break;
     case 71: case 1070: { auto w = find(b, 'C'); if (!w) w = find(b, 'U'); t.cyl = w && !(w->hasStatic() && w->v == 0); reset = true; dwell = true; break; }
-    case 100: case 520: case 510: case 511: case 501: case 680: case 681: case 682: case 683: case 690: case 691: case 531: reset = true; dwell = true; break;
+    case 925: case 921: case 100: case 520: case 510: case 511: case 501: case 680: case 681: case 682: case 683: case 690: case 691: case 531: reset = true; dwell = true; break;
     case 920:
       if (t.la) { t.mot = 292; t.cyc = 0; preArc = false; }  // gjengesyklus
       else { if (find(b, 'X') || find(b, 'Y') || find(b, 'Z')) reset = true; dwell = true; }
       break;
-    case 500: if (find(b, 'S')) dwell = true; if (!dwell || find(b, 'X') || find(b, 'Z')) reset = true; break;
-    case 540: case 550: case 560: case 570: case 580: case 590: case 541: reset = true; break;
+    case 500: dwell = true; if (!find(b, 'S') || has(b, "XZUW")) reset = true; break;  // turtallsgrense, nullpunkt eller skalering av
+    case 540: case 550: case 560: case 570: case 580: case 590: case 541: case 525: case 535: case 542: case 544: reset = true; break;
     default:
       if ((g >= 2700 && g <= 2760) || (t.la && g >= 700 && g <= 760)) cycle = g % 2000 / 10;
       else if (drillG(g) || (md.g75bore && g >= 750 && g <= 790)) t.cyc = g;
+      else if (!t.la && ownG(g)) own = true;
   }
   if (b.hasM(98) || b.hasM(198) || b.hasM(97) || b.hasM(99)) macro = true;
   // verktøyskifte: posisjonen gjelder verktøyet som sto i
@@ -254,7 +295,9 @@ void Job::block(const Block& b, bool edit) {
   if (macro) {
     for (const Stmts* s : {&b.st, (const Stmts*)b.alt.get()}) if (s) {
       ProgId o = s->call;
-      if (!o.has) for (auto& w : s->words) if (w.L == 'P' && w.hasStatic()) o = pidNum(dll(w.v));
+      bool P = false;
+      for (auto& w : s->words) if (w.L == 'P') { P = true; if (!o.has && w.hasStatic()) o = pidNum(dll(w.v)); }
+      if (!o.has && !P && b.hasM(98) && pi < ix->progs.size()) for (auto& w : s->words) if ((w.L == 'H' || w.L == 'Q') && w.hasStatic()) if (const int l = findLabel(ix->progs[pi], dll(w.v), 0); l >= 0) call.emplace(l, t);
       if (o.has) for (auto& p : ix->progs) if (p.o == o) call.emplace(p.start, t);
     }
     const bool xyzuvw = has(b, "XYZUVW");
@@ -271,7 +314,14 @@ void Job::block(const Block& b, bool edit) {
     if (cycle <= 73) contour(b, cycle == 70);
     return;
   }
-  if (dwell) { if (edit && ((reset && xyz && (x.kind < Xform::SWAP || swaps())) || (swaps() && b.hasG(100)))) why = tr("nullpunkt eller koordinatsystem er ikke endret"); return; }
+  if (other) { if (edit && swaps()) why = tr("G109: hver revolver har sin egen G90/G91"); return; }
+  const bool shift = reset && (xyz || (x.kind != Xform::MOVE && has(b, "UVW")));  // U, V og W i G10 og G50 er et tillegg
+  // Vinkelen i G68 snur ved speiling, også når senteret mangler. I et vippet plan (G68.2, G68.3, og G68 med I, J og K) peker
+  // aksene en annen vei, og da må også flytting og rotasjon føres inn i linjen
+  const bool turn = (b.hasG(680) || b.hasG(681) || b.hasG(925)) && has(b, "R"), tilt = b.hasG(682) || b.hasG(683) || (turn && has(b, "IJK"));
+  const bool even = x.kind == Xform::SCALE && x.k[0] == x.k[1] && x.k[1] == x.k[2];
+  const bool twist = x.kind < Xform::SWAP && !even && (tilt || (turn && x.kind != Xform::MOVE && x.kind != Xform::ROTATE));
+  if (dwell) { if (edit && (twist || (shift && (x.kind < Xform::SWAP || swaps())) || (swaps() && b.hasG(100)))) why = tr("nullpunkt eller koordinatsystem er ikke endret"); return; }
   if (ref) {
     if (edit && swaps() && has(b, "XYZABC")) why = tr("G28, G30 og G53 betyr noe annet i G91");
     else if (edit && !b.hasG(530) && touches(b)) why = tr("mellompunktet i G28/G30 er ikke endret");
@@ -280,6 +330,13 @@ void Job::block(const Block& b, bool edit) {
     if (find(b, 'C')) t.p[5] = NIL;
     return;
   }
+  if (own) {
+    if (edit && !words && (x.kind == Xform::MOVE && !b.hasG(1300) && !b.hasG(1400) ? false : x.kind <= Xform::SCALE || swaps()) && has(b, "XYZIJKR")) why = tr("hullmønster, sirkelfresing, gravering eller G130: I, J, K, R og vinkler må endres for hånd");
+    else if (edit && x.kind == Xform::MOVE) { const int c = t.cyc; t.cyc = 0; geometry(b, 0, t.abs, t.p, t.p); t.cyc = c; }
+    t.lost(); return;  // verktøyet står ved det siste hullet
+  }
+  const bool mirror = md.matrix && (b.hasM(90) || b.hasM(91) || b.hasM(92) || b.hasM(93));  // speiling om nullpunktet på Integrex
+  if (mirror) t.lost();
   // ny posisjon
   std::array<double, 6> p0 = t.p, p1 = t.p;
   for (int i = 0; i < 6; i++) {
@@ -290,14 +347,39 @@ void Job::block(const Block& b, bool edit) {
       p1[(size_t)i] = t.abs || t.la ? v : p0[(size_t)i] + v;
     } else if (t.la && i < 3) if (auto q = find(b, "UVW"[i])) { moved = true; p1[(size_t)i] = p0[(size_t)i] + val(*q); }
   }
+  // Linje med vinkel (A): den gir aksen som mangler i planet, slik som Machine::angle
+  gap = NIL;
+  if (!t.cyc && !probe && t.mot == 1) { An = find(b, 'A', true); if (!An) An = find(b, 'A'); }
+  if (An) {
+    const auto q = t.ax(t.plane);
+    auto word = [&](int i) { auto w = find(b, AXES[i]); return w || !t.la ? w : find(b, "UVW"[i]); };
+    const Word *u = word(q[0]), *w = word(q[1]);
+    moved = true;
+    if (!u && !w) p1[(size_t)q[0]] = p1[(size_t)q[1]] = NIL;  // krysningspunktet med neste linje
+    else if (!u || !w) {
+      const size_t k = (size_t)q[u ? 0 : 1], m = (size_t)q[u ? 1 : 0];
+      const double s = std::sin(val(*An) * D2R), c = std::cos(val(*An) * D2R), d = (find(b, AXES[k]) && (t.abs || t.la) ? p1[k] - p0[k] : val(*(u ? u : w))) / t.xs((int)k);
+      gap = std::fabs(d) < 1e-9 ? 0 : t.polar || t.g12 || t.cyl || std::fabs(u ? c : s) < 1e-6 ? NIL : u ? d * s / c : d * c / s;
+      p1[m] = p0[m] + gap * t.xs((int)m);
+    }
+  }
+  if (t.la && find(b, 'H')) p1[5] = NIL;  // C-aksen inkrementelt
   const bool round = !t.cyc && !probe && (t.mot == 2 || t.mot == 3);
   if (round && (find(b, 'I') || find(b, 'J') || find(b, 'K'))) moved = true;
   arc = moved && round;
-  if (edit && !words && (moved || find(b, 'R'))) {
+  const bool side = x.kind == Xform::MOVE ? x.d[0] != 0 || x.d[1] != 0 : x.kind == Xform::MIRROR ? x.axis < 2 : x.kind <= Xform::SCALE;  // i X eller Y
+  if (edit && mirror && side && !b.hasM(90)) why = tr("nullpunkt eller koordinatsystem er ikke endret");
+  else if (edit && !words && (moved || find(b, 'R'))) {
     bool inCont = false;
     for (auto& c : cont) if (at >= c.first && at <= c.second) inCont = true;
-    if (t.polar) why = tr("polare koordinater (G16)");
-    else if (t.g12 && x.kind <= Xform::SCALE) why = tr("polar interpolasjon (G12.1)");
+    // radius og vinkel (G16), og X og C i G12.1, kan ikke regnes om. Langs den tredje aksen er koordinatene som ellers
+    const auto q = t.ax(t.plane);
+    const bool along = x.kind == Xform::MOVE ? x.d[(size_t)q[0]] == 0 && x.d[(size_t)q[1]] == 0 : x.kind == Xform::MIRROR && x.axis == q[2];
+    auto set = [&](const char* L) { for (const char* c = L; *c; c++) if (auto w = find(b, *c); w && !(w->hasStatic() && w->v == 0)) return true; return false; };
+    if (t.polar && !along) why = tr("polare koordinater (G16)");
+    else if (t.g12 && x.kind <= Xform::SCALE && !along) why = tr("polar interpolasjon (G12.1)");
+    else if (t.cyl && ((round && (x.kind == Xform::TO_IJK || x.kind == Xform::TO_R)) || ((round || An) && !along && x.kind >= Xform::MIRROR && x.kind <= Xform::SCALE && !(x.kind == Xform::MIRROR && x.axis == 2)))) why = tr("sylinderinterpolasjon (G7.1): C er en lengde i buen");
+    else if (t.tcp && (x.kind == Xform::MIRROR || x.kind == Xform::ROTATE || (x.kind == Xform::SCALE && (x.k[0] != x.k[1] || x.k[1] != x.k[2]))) && (set("BC") || (!round && set("IJK")))) why = tr("verktøyretningen i G43.4 og G43.5 (B, C og I/J/K) kan ikke regnes om");
     else if (swaps() && inCont) why = tr("dreiesyklus: målene regnes ikke om");
     else if (swaps() && has(b, "UVW")) why = tr("U, V og W regnes ikke om");
     else if (swaps() && preCyc && t.single()) why = tr("syklusen går utenfor utvalget");
@@ -307,7 +389,8 @@ void Job::block(const Block& b, bool edit) {
   if (t.cyc) {  // verktøyet står over hullet igjen: i startpunktet (G98) eller i R-planet (G99)
     const int d = t.drillAxis();
     p1[(size_t)d] = p0[(size_t)d];
-    if (t.retR) if (auto r = find(b, 'R')) p1[(size_t)d] = t.abs && !t.rInc() ? val(*r) * t.xs(d) : NIL;
+    const bool home = t.cyc == 770 || t.cyc == 870;  // G77 og G87 går til startpunktet også i G99
+    if (t.retR && (t.rInc() || !home)) if (auto r = find(b, 'R')) p1[(size_t)d] = t.abs && !t.rInc() ? val(*r) * t.xs(d) : NIL;
   } else if (t.single()) for (size_t i = 0; i < 3; i++) p1[i] = p0[i];  // og i startpunktet etter G90, G92 og G94
   // G31 stopper der proben treffer, og en linje med / kan bli hoppet over
   if (probe || b.skip) for (size_t i = 0; i < 6; i++) if (p1[i] != p0[i]) p1[i] = NIL;
@@ -333,16 +416,27 @@ void Job::geometry(const Block& b, int mot, bool abs, const std::array<double, 6
   if (W[0] && A) unit |= t.dia ? 2 : 1;
   auto n_ = [&](double v) { return num(v, dp()); };
   const bool absR = t.cyc && !t.rInc() && abs;      // R i borsyklus er en høyde
+  // Buen i planet. I G12.1 er C den andre aksen. Står både R og senteret i blokken, gjelder R. Bare en hel sirkel bruker senteret
+  const size_t pa = (size_t)ax[0], pc = (size_t)ax[1], pv = t.g12 && ax[1] == 1 ? 5 : pc;
+  auto way = [&](size_t i) {  // veien til sluttpunktet. Inkrementelle mål gir den også når startpunktet er ukjent, som i et underprogram
+    const Word* w = find(b, AXES[i]);
+    if (w ? A : i == 5 && t.la) return p1[i] - p0[i];
+    if (!w && i < 3) w = U[i];
+    return w ? val(*w) : 0;
+  };
+  const double adx = way(pa) / t.xs(ax[0]), ady = way(pv) / t.xs(ax[1]);
+  const bool byR = arc && Rw && !(std::hypot(adx, ady) < 1e-9);
+  auto cutIJK = [&] { for (size_t i : {pa, pc}) if (I[i]) cut(*I[i]); };
   // Nær en halvsirkel med R flytter avrundingen av punktene senteret mye, eller gjør R for liten. Senteret skrives da i stedet,
   // dreid med (cs, sn) og ganget med k. Usann når buen ikke er slik
   auto half = [&](double cs, double sn, double k) {
-    const size_t a = (size_t)ax[0], c = (size_t)ax[1];
-    if (!arc || !Rw || !Rw->hasStatic() || I[a] || I[c]) return false;
-    const double r = val(*Rw), dx = (p1[a] - p0[a]) / t.xs(ax[0]), dy = (p1[c] - p0[c]) / t.xs(ax[1]);
-    if (!(std::hypot(dx, dy) > 2 * std::fabs(r) * 0.99)) return false;
+    if (!byR || !Rw->hasStatic()) return false;
+    const double r = val(*Rw);
+    if (!(std::hypot(adx, ady) > 2 * std::fabs(r) * 0.99)) return false;
     double u, v;
-    centre(dx, dy, r, mot == 2, u, v);
-    put(*Rw, std::string(1, "IJK"[a]) + num((u * cs - v * sn) * k, dp()) + (spaced() ? " " : "") + "IJK"[c] + num((u * sn + v * cs) * k, dp()));
+    centre(adx, ady, r, mot == 2, u, v);
+    put(*Rw, std::string(1, "IJK"[pa]) + num((u * cs - v * sn) * k, dp()) + (spaced() ? " " : "") + "IJK"[pc] + num((u * sn + v * cs) * k, dp()));
+    cutIJK();
     return true;
   };
   switch (x.kind) {
@@ -359,38 +453,43 @@ void Job::geometry(const Block& b, int mot, bool abs, const std::array<double, 6
       if (U[i]) coord(*U[i], [&](double v) { return -v; }, [&](const std::string& r) { return "0-[" + r + "]"; });
       if (I[i]) coord(*I[i], [&](double v) { return -v; }, [&](const std::string& r) { return "0-[" + r + "]"; });
       if (taper && i == ta) coord(*taper, [&](double v) { return -v; }, [&](const std::string& r) { return "0-[" + r + "]"; });
+      if (An && (i == ax[0] || i == ax[1])) { const double q = i == ax[0] ? 180 : 0; coord(*An, [&](double v) { return turnA(q - v); }, [&](const std::string& r) { return n_(q) + "-[" + r + "]"; }); }
       return;
     }
     case Xform::SCALE: {
       const double ka = x.k[(size_t)ax[0]], kb = x.k[(size_t)ax[1]];
       const Word* cC = find(b, 'C', true); const Word* cR = find(b, 'R', true);
       if ((arc || cC || cR) && std::fabs(ka - kb) > 1e-9) { why = tr("bue eller hjørne med ulik faktor på aksene i planet"); return; }
+      if (An && std::fabs(ka - kb) > 1e-9) { why = tr("linje med vinkel (A) og ulik faktor på aksene i planet"); return; }
+      const bool asI = arc && ka != 1 && half(1, 0, ka);  // R er skrevet om til senteret
+      if (asI) R.n++;
       for (int i = 0; i < 3; i++) {
         const double k = x.k[(size_t)i], c = x.c[(size_t)i];
         if (k == 1) continue;
         if (W[i]) coord(*W[i], [&](double v) { return A ? c + (v - c) * k : carry((size_t)i, v * k); }, [&](const std::string& r) { return A && c != 0 ? "[" + r + "-" + (c < 0 ? "[" + n_(c) + "]" : n_(c)) + "]*" + num(k, 6) + (c < 0 ? "-" : "+") + n_(std::fabs(c)) : "[" + r + "]*" + num(k, 6); });
         if (U[i]) coord(*U[i], [&](double v) { return carry((size_t)i, v * k); }, [&](const std::string& r) { return "[" + r + "]*" + num(k, 6); });
-        if (I[i]) coord(*I[i], [&](double v) { return v * k; }, [&](const std::string& r) { return "[" + r + "]*" + num(k, 6); });
+        if (I[i] && !(asI && (i == ax[0] || i == ax[1]))) coord(*I[i], [&](double v) { return v * k; }, [&](const std::string& r) { return "[" + r + "]*" + num(k, 6); });
       }
       auto mul = [&](const Word* w, double k) { if (w && k != 1) coord(*w, [&](double v) { return v * k; }, [&](const std::string& r) { return "[" + r + "]*" + num(k, 6); }); };
-      if (arc && Rw && ka != 1) { if (half(1, 0, ka)) R.n++; else mul(Rw, ka); }
+      if (arc && !asI) mul(Rw, std::fabs(ka));
       if (taper) mul(taper, x.k[(size_t)ta]);
       if (t.cyc) {
         if (find(b, 'Q')) peck = true;
         const double k = x.k[(size_t)da], c = x.c[(size_t)da] / t.xs(da);
         if (Rw && k != 1) { if (absR) coord(*Rw, [&](double v) { return c + (v - c) * k; }, [&](const std::string& r) { return "[" + r + "]*" + num(k, 6) + (c * (1 - k) < 0 ? "-" : "+") + n_(std::fabs(c * (1 - k))); }); else mul(Rw, k); }
       }
-      mul(cC, ka); mul(cR, ka);
+      mul(cC, std::fabs(ka)); mul(cR, std::fabs(ka));
       return;
     }
     case Xform::ROTATE: {
       const int pl = x.plane ? x.plane : t.plane;
       const auto q = t.ax(pl); const size_t a = (size_t)q[0], c = (size_t)q[1];
-      if (!W[a] && !W[c] && !U[a] && !U[c] && !I[a] && !I[c]) return;
+      if (!W[a] && !W[c] && !U[a] && !U[c] && !I[a] && !I[c] && !An) return;
       if (t.single()) { why = tr("dreiesyklus: kan ikke roteres"); return; }
       if (t.cyc && (q[0] == da || q[1] == da)) { why = tr("borsyklus: boreaksen ligger i planet som roteres"); return; }
       if (arc && pl != t.plane) { why = tr("buen ligger i et annet plan"); return; }
-      for (const Word* w : {W[a], W[c], U[a], U[c], I[a], I[c]}) if (w && !w->hasStatic()) { why = tr("koordinat med variabel eller uttrykk"); return; }
+      if (An && pl != t.plane) { why = tr("linje med vinkel (A) i et annet plan"); return; }
+      for (const Word* w : {W[a], W[c], U[a], U[c], I[a], I[c], An}) if (w && !w->hasStatic()) { why = tr("koordinat med variabel eller uttrykk"); return; }
       const double cs = std::cos(x.ang * D2R), sn = std::sin(x.ang * D2R), sa = t.xs(q[0]), sb = t.xs(q[1]);
       auto two = [&](const Word* wa, const Word* wb, char La, char Lb, double va, double vb) {
         if (wa) { put(*wa, va); }
@@ -404,7 +503,9 @@ void Job::geometry(const Block& b, int mot, bool abs, const std::array<double, 6
         if (inc && (W[a] || W[c]) && t.la) { why = tr("blander absolutte og inkrementelle koordinater"); return; }
         if (inc) {
           const Word *wa = A ? U[a] : W[a], *wb = A ? U[c] : W[c];
-          double da_ = wa ? val(*wa) / sa : 0, db = wb ? val(*wb) / sb : 0;
+          const double g = An ? gap : 0;  // aksen som mangler, følger av vinkelen
+          double da_ = wa ? val(*wa) / sa : g, db = wb ? val(*wb) / sb : g;
+          if (isNil(da_) || isNil(db)) { why = tr("linje med vinkel (A): endepunktet er ikke kjent her"); return; }
           two(wa, wb, A ? "UVW"[a] : AXES[a], A ? "UVW"[c] : AXES[c], carry(a, (da_ * cs - db * sn) * sa), carry(c, (da_ * sn + db * cs) * sb));
         } else {
           if (isNil(p1[a]) || isNil(p1[c])) { why = std::string(tr("posisjonen i ")) + AXES[isNil(p1[a]) ? a : c] + tr(" er ikke kjent her. Ta med begge aksene i blokken."); return; }
@@ -412,8 +513,8 @@ void Job::geometry(const Block& b, int mot, bool abs, const std::array<double, 6
           two(W[a], W[c], AXES[a], AXES[c], x.c[a] + (u * cs - v * sn) * sa, x.c[c] + (u * sn + v * cs) * sb);
         }
       }
-      half(cs, sn, 1);
-      if (I[a] || I[c]) {
+      if (An && isNil(gap)) { put(*An, turnA(val(*An) + x.ang)); R.n++; } else if (An) cut(*An);  // endepunktet har nå begge aksene
+      if (!half(cs, sn, 1) && (I[a] || I[c])) {
         double u = I[a] ? val(*I[a]) : 0, v = I[c] ? val(*I[c]) : 0;
         two(I[a], I[c], "IJK"[a], "IJK"[c], u * cs - v * sn, u * sn + v * cs);
       }
@@ -421,13 +522,14 @@ void Job::geometry(const Block& b, int mot, bool abs, const std::array<double, 6
     }
     case Xform::TO_R: case Xform::TO_IJK: {
       if (!arc) return;
-      const size_t a = (size_t)ax[0], c = (size_t)ax[1];
+      const size_t a = pa, c = pc;
       const bool ijk = I[a] || I[c];
-      if (x.kind == Xform::TO_R ? !ijk : (ijk || !Rw)) return;
+      if (x.kind == Xform::TO_R ? !ijk : !Rw || (ijk && !byR)) return;
       for (const Word* w : {I[a], I[c], Rw}) if (w && !w->hasStatic()) { why = tr("bue med variabel eller uttrykk"); return; }
-      const double sa = t.xs((int)a), sb = t.xs((int)c), dx = (p1[a] - p0[a]) / sa, dy = (p1[c] - p0[c]) / sb, D = std::hypot(dx, dy);
+      const double dx = adx, dy = ady, D = std::hypot(dx, dy);
       if (isNil(D)) { why = tr("startpunktet for buen er ikke kjent"); return; }
       if (D < 1e-6) { why = tr("hel sirkel kan ikke skrives med R"); return; }
+      if (x.kind == Xform::TO_R && Rw) { cutIJK(); R.n++; return; }  // R gjelder alt
       if (x.kind == Xform::TO_R) {
         const double ci = I[a] ? val(*I[a]) : 0, cj = I[c] ? val(*I[c]) : 0, r = std::hypot(ci, cj);
         double w = std::atan2(dy - cj, dx - ci) - std::atan2(-cj, -ci);
@@ -450,6 +552,7 @@ void Job::geometry(const Block& b, int mot, bool abs, const std::array<double, 6
         double u, v;
         centre(dx, dy, r, mot == 2, u, v);
         put(*Rw, std::string(1, "IJK"[a]) + num(u, dp()) + (spaced() ? " " : "") + "IJK"[c] + num(v, dp()));
+        cutIJK();
         R.n++;
       }
       return;
@@ -457,6 +560,7 @@ void Job::geometry(const Block& b, int mot, bool abs, const std::array<double, 6
     case Xform::TO_INC: case Xform::TO_ABS: {
       const bool inc = x.kind == Xform::TO_INC;
       for (int i = 0; i < 6; i++) {
+        if (i == 3 && An) continue;  // A er vinkelen til linjen, ikke en akse
         const Word* w = i < 3 ? (t.la && !inc ? U[i] : W[i]) : t.la ? nullptr : find(b, AXES[i]);
         if (!w || (!t.la && abs != inc)) continue;
         if (t.cyc) { why = tr("borsyklus: R og dybde regnes annerledes i G91"); return; }
@@ -488,6 +592,7 @@ XformRes xform(const std::vector<std::string>& ls, int from, int to, const Xform
   if (x.kind == Xform::MOVE) for (double d : x.d) J.dec = std::max(J.dec, decimals(fmt(d, 6)));
   if (x.kind == Xform::MIRROR) J.dec = std::max(J.dec, decimals(fmt(2 * x.c[(size_t)x.axis], 6)));
   bool scout = ix->progs.size() > 1;  // kall og konturer må finnes først
+  for (auto& b : ix->bl) if (b->hasM(98)) scout = true;
   for (auto& b : ix->bl) for (int g : b->G) if ((g >= 700 && g <= 730) || (g >= 2700 && g <= 2730)) scout = true;
   if (x.kind != Xform::SWAP && x.kind != Xform::REMOVE) J.jump = ops::jumpTargets(*ix);
   if (x.kind != Xform::SWAP && x.kind != Xform::REMOVE && scout) {
@@ -512,6 +617,7 @@ XformRes xform(const std::vector<std::string>& ls, int from, int to, const Xform
       if (x.axis == ax[0] || x.axis == ax[1]) {
         for (auto& w : b.st.words) if (w.L == 'G' && !w.comma && w.hasStatic()) {
           int g = g10(w.v), n = g == 20 ? 3 : g == 30 ? 2 : g == 410 ? 42 : g == 420 ? 41 : 0;
+          if ((g > 410 && g < 416) || (g > 420 && g < 426)) { J.put(w, "G" + fmt((g < 420 ? g + 10 : g - 10) / 10.0)); J.R.n++; }  // G41.2: fem akser, G41.1: normalstyring
           if (n) { J.put(w, "G" + std::string(J.line.substr((size_t)w.s, (size_t)(w.e - w.s)).find("G0") == 0 || J.line.substr((size_t)w.s, 2) == "g0" ? "0" : "") + std::to_string(n)); J.R.n++; }
         }
         if (J.preArc && J.arc) {
@@ -535,8 +641,9 @@ XformRes xform(const std::vector<std::string>& ls, int from, int to, const Xform
     if (J.ed.empty()) continue;
     std::stable_sort(J.ed.begin(), J.ed.end(), [](const Edit& a, const Edit& c) { return a.s != c.s ? a.s < c.s : a.e < c.e; });
     std::string o; int k = 0;
-    for (auto& e : J.ed) { if (e.s < k) continue; o += J.line.substr((size_t)k, (size_t)(e.s - k)) + e.t; k = std::max(e.e, e.s); }
-    o += J.line.substr((size_t)k);
+    for (auto& e : J.ed) { if (e.s < k) { if (e.t.empty()) k = std::max(k, e.e); continue; } o += J.line.substr((size_t)k, (size_t)(e.s - k)) + e.t; k = std::max(e.e, e.s); }
+    o += J.line.substr(std::min(J.line.size(), (size_t)k));
+    if (J.line.back() != ' ') o = trimEnd(o);
     J.R.lines[(size_t)i] = o;
   }
   // Gjelder bevegelsen i utvalget også neste linje etter det?

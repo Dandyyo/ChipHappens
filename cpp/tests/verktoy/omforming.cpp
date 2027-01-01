@@ -1,6 +1,7 @@
 // Omforming og omnummerering av kode. Tilfeldige, men riktige programmer for alle maskinene kjøres før og etter i
 // simulatoren: banen skal være lik (omregning) eller flyttet akkurat som bedt om (flytt, speil, roter og skaler).
 // Det som ikke kan endres riktig, skal nektes eller meldes. «omforming 50000» prøver flere programmer, «omforming 1 77» bare frø 77
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -61,6 +62,56 @@ struct Gen {
   std::string some() { if (la || R(4)) return ""; inc = !inc; return inc ? "G91 " : "G90 "; }
   void all() { mode(false); full = true; std::string s = "G0" + to(0, U(10, 60)); if (mill) s += to(1, U(-30, 30)); add(s + to(2, U(1, 10))); full = false; }
 
+  // Linje med vinkel: én akse og A eller ,A, målt fra den første aksen i planet
+  void angle() {
+    const int a = mill ? 0 : 2, b = mill ? 1 : 0;
+    const double kb = mill ? 1 : 2, w = U(-170, 170), t = std::tan(w * D2R);
+    const bool first = std::fabs(t) < 1;
+    const std::string s = some() + "G1", A = (R(2) ? " ,A" : " A") + num(w);
+    if (first) { const double v = U(mill ? 5 : -30, mill ? 40 : 5), m = (v - p[a]) * t * kb; add(s + to(a, v) + A + " F100"); p[b] += m; }
+    else { const double v = U(8, 60), m = (v - p[b]) / kb / t; add(s + to(b, v) + A + " F100"); p[a] += m; }
+    p[a] = r3(p[a]); p[b] = r3(p[b]);
+  }
+  // X og C i G12.1: C er en lengde, og X er diameter på dreiebenk
+  void polar() {
+    if (geo) return angle();
+    const double kx = mill ? 1 : 2, r = U(3, 12);
+    mode(false); add("G0 X" + num(20 * kx) + " C0."); add("G12.1");
+    add("G1 X" + num(20 * kx) + " C" + num(r) + " F100");
+    auto q = [&](const char* g, double x, double c, double i, double j, bool ir) { add(std::string(g) + " X" + num(x * kx) + " C" + num(c) + (ir ? " R" + num(r) : " I" + num(i) + " J" + num(j))); };
+    q("G3", 20 - r, 2 * r, -r, 0, R(2)); q("G2", 20 - 2 * r, 3 * r, 0, r, R(2));
+    add("G1 C-5."); add("X" + num(U(5, 15) * kx)); add("G13.1"); add("G0 C0."); all();
+  }
+  // Koder der bokstavene ikke er mål i programmet, og koder som endrer hva målene betyr
+  void odd() {
+    const bool maz = ctl == "maz";
+    const double q[3] = {p[0], p[1], p[2]};
+    switch (R(9)) {
+      case 0: add(la ? "G4 U0.1" : "G4 X0.1"); line(); return;
+      case 1: add(la ? "G50 S2000" : maz ? "G92 S2000" : "G4 P10"); line(); return;
+      case 2: if (!maz) break; add("G22 X-900. Z-900. I-800. K-800."); line(); add("G23"); return;
+      case 3: if (!maz) break; add("G110 X1 Z2"); line(); return;
+      case 4: if (!maz) break; add("G112 M5 S100"); line(); add("G113"); line(); return;
+      case 5: {  // den andre revolveren har sin egen posisjon og sin egen G90/G91
+        if (!maz || mill) break;
+        const bool i = inc;
+        add("G109 L2"); inc = false; add("G90 G18 G95 G97 S500 M203"); add("G53 G0 X100. Z150."); all(); line(); line(); add("G109 L1"); inc = i; for (int k = 0; k < 3; k++) p[k] = q[k]; line(); return;
+      }
+      case 6: if (!maz || !mill) break; mode(false); add(R(2) ? "M91" : "M92"); if (R(2)) all(); line(); arc(); mode(false); add("M90"); all(); return;
+      case 7: {  // G77 og G87 går til startpunktet også i G99
+        if (!maz || !mill) break;
+        mode(false); add("G0" + to(2, 5)); add(std::string(R(2) ? "G99" : "G98") + (R(2) ? " G87" : " G77") + to(0, U(5, 50)) + to(1, U(-30, 30)) + " Z-12. R2. F100"); add("G80"); add("G1" + to(2, U(-5, 3)) + " F100"); line(); return;
+      }
+      case 8: if (!maz || geo) break; mode(R(2)); add("M98 H900"); mode(R(2)); all(); return;
+    }
+    if (mill && !geo && !la) {  // målene er radius og vinkel, eller i et rotert system
+      mode(false);
+      if (R(2)) { add("G16"); add("G1 X" + num(U(5, 30)) + " Y" + num(U(0, 90)) + " F100"); add("Y" + num(U(100, 180))); add("G15"); }
+      else { add("G68 X0. Y0. R30."); all(); line(); arc(); mode(false); add("G69"); }
+      all();
+    } else angle();
+  }
+
   void line() {
     std::string s = some() + (R(3) ? "G1" : "G0"), q;
     for (int i = 0; i < 3; i++) if (R(2) && (i != 1 || mill)) q += to(i, i == 0 ? U(5, 70) : U(-40, 5));
@@ -75,7 +126,8 @@ struct Gen {
     const double ca = p[a] - r * std::cos(w0), cb = p[b] / kb - r * std::sin(w0), w1 = w0 + (cw ? -w : w), pa = p[a], pb = p[b];
     std::string s = some() + (cw ? "G2" : "G3");
     s += to(a, ca + r * std::cos(w1)); s += to(b, (cb + r * std::sin(w1)) * kb);
-    add(s + (w < 3 && R(2) ? " R" + num(r) : std::string(mill ? " I" : " K") + num(ca - pa) + (mill ? " J" : " I") + num(cb - pb / kb)));
+    if (w < 3 && R(6) == 0) add(s + " R" + num(r) + (mill ? " I3. J-4." : " K3. I-4."));  // R gjelder når begge er gitt
+    else add(s + (w < 3 && R(2) ? " R" + num(r) : std::string(mill ? " I" : " K") + num(ca - pa) + (mill ? " J" : " I") + num(cb - pb / kb)));
   }
   void drill() {
     mode(false);
@@ -148,7 +200,7 @@ struct Gen {
     if (!la) { add(mill ? "G10.9 X0" : "G10.9 X1"); add(mill ? "G97 S1000 M3" : "G97 S500 M203"); }
     add("#1=" + std::to_string(R(2)));
     from = (int)L.size(); all();
-    for (int k = 3 + R(8); k > 0; k--) switch (R(8)) {
+    for (int k = 3 + R(8); k > 0; k--) switch (R(11)) {
       case 0: case 1: line(); break;
       case 2: arc(); break;
       case 3: drill(); break;
@@ -156,8 +208,11 @@ struct Gen {
       case 5: if (geo && R(2)) line(); else contour(); break;
       case 6: jump(); break;
       case 7: other(); break;
+      case 8: angle(); break;
+      case 9: odd(); break;
+      case 10: if (R(3)) angle(); else polar(); break;
     }
-    for (const char* s : {"M30", "O100", "G0 X3. Z3.", "M99", "%"}) add(s);
+    for (const char* s : {"M30", "N900 G0 X31. Z4.", "G1 Z-3. F100", "M99", "O100", "G0 X3. Z3.", "M99", "%"}) add(s);
   }
 };
 
@@ -232,6 +287,25 @@ static void paths(unsigned first, unsigned count) {
     }
   }
   for (int k = 0; k < 10; k++) if (*NAME[k] && count >= 1000) ok(done[k] > (int)count / 50, std::string(NAME[k]) + " ble nesten alltid nektet: " + std::to_string(done[k]) + " av " + std::to_string(count / 2));
+}
+
+// Omnummerering, mellomrom og store bokstaver skal ikke endre banen i det hele tatt
+static void texts(unsigned first, unsigned count) {
+  static const char* CTL[] = {"maz", "ntx", "fl", "qt"};
+  int shown = 0;
+  for (unsigned s = first; s < first + count; s++) {
+    Gen G(s, CTL[s / 2 % 4], s % 2);
+    G.make();
+    const auto r = ops::renumber(G.L, 1 + G.R(900), 1 + G.R(20), s % 3 == 0 ? "alle" : s % 3 == 1 ? "fins" : "verktoy");
+    const std::pair<const char*, Lines> T[] = {{"omnummerert", r.lines}, {"uten mellomrom", ops::nospaces(G.L)}, {"med mellomrom", ops::spaces(ops::nospaces(G.L))}, {"uten N", ops::usesN(G.L) ? G.L : ops::unnumber(G.L)},
+      {"ganget med 1", ops::values(G.L, "XYZWIJKRFS"[G.R(10)], '*', 1, true, 0, 1 << 30, G.ctl).lines}};
+    for (auto& [name, L] : T) {
+      const std::string e = compare(G.L, L, G.ctl, [](V3 p) { return p; }, 0, 1e-9, true);
+      if (e == "?") break;
+      ok(e.empty(), "frø " + std::to_string(s) + ", " + G.ctl + ", " + name + ": " + e);
+      if (!e.empty() && shown++ < 3) std::printf("--- før\n%s--- etter\n%s", join(G.L).c_str(), join(L).c_str());
+    }
+  }
 }
 
 // ---------- bestemte tilfeller ----------
@@ -316,6 +390,64 @@ static void cases() {
   { Xform x; x.kind = Xform::SWAP; x.from = 'X'; x.to = 'Y'; want("ELSE-delen byttes også", change("IF [#1 EQ 1] THEN X5. ELSE X6.", x), "IF [#1 EQ 1] THEN Y5. ELSE Y6."); }
 }
 
+// Regler motoren har fått, og som omformingen må følge. Ventet kode er regnet for hånd
+static void rules() {
+  Xform inc, toR, ijk, mv, mx, rot, sc, mir;
+  inc.kind = Xform::TO_INC; toR.kind = Xform::TO_R; ijk.kind = Xform::TO_IJK; mv.d = {0, 0, 5}; mx.d = {5, 0, 0}; rot.kind = Xform::ROTATE; rot.ang = 90;
+  sc.kind = Xform::SCALE; sc.k = {2, 1, 1}; mir.kind = Xform::MIRROR; mir.axis = 2;
+  // linje med vinkel: aksen som mangler, følger av vinkelen
+  const std::string A = "G0 X20. Z0.\nG1 X40. ,A135. F0.2\nG1 Z-30.\nG0 X80. Z5.";
+  want("vinkel til U og W", change(A, inc, "fl", 1), "G0 X20. Z0.|G1 U20. ,A135. F0.2|G1 W-20.|G0 U40. W35.");
+  want("vinkel speilet", change(A, mir, "fl"), "G0 X20. Z0.|G1 X40. ,A45. F0.2|G1 Z30.|G0 X80. Z-5.");
+  want("vinkel rotert: begge aksene skrives", change("G0 X20. Z0.\nG1 X40. ,A135. F0.2", rot, "fl"), "G0 X0. Z-10.|G1 X-20. Z-20. F0.2");
+  want("vinkel med ulik faktor nektes", change("G0 X20. Z0.\nG1 X40. ,A135. F0.2", sc, "fl"), "-G0 X40. Z0.|G1 X40. ,A135. F0.2");
+  want("vinkel alene", change("G0 X20. Z0.\nG1 A170. F0.2\nX40. Z-30. A120.", mir, "fl"), "G0 X20. Z0.|G1 A10. F0.2|X40. Z30. A60.");
+  // R gjelder foran I, J og K
+  want("R og I/J til R", change("G0 X10. Y0.\nG2 X20. Y-10. R10. I3. J-4. F100", toR), "G0 X10. Y0.|G2 X20. Y-10. R10. F100");
+  want("R og I/J til I/J", change("G0 X10. Y0.\nG2 X20. Y-10. R10. I3. J-4. F100", ijk), "G0 X10. Y0.|G2 X20. Y-10. I0. J-10. F100");
+  want("bue i G91 der posisjonen er ukjent", change("M98 P2\nM30\nO2\nG91\nG2 X10. Y-10. R10. F100\nG90\nM99", ijk), "M98 P2|M30|O2|G91|G2 X10. Y-10. I0. J-10. F100|G90|M99");
+  want("bue med U og W der posisjonen er ukjent", change("M98 P2\nM30\nO2\nG3 U10. W-5. R5. F0.1\nM99", ijk, "fl"), "M98 P2|M30|O2|G3 U10. W-5. K-5. I0. F0.1|M99");
+  want("bue der startpunktet trengs", change("M98 P2\nM30\nO2\nG2 X10. Y-10. R10. F100\nM99", ijk), "-M98 P2|M30|O2|G2 X10. Y-10. R10. F100|M99");
+  // G12.1: C er den andre aksen, og Z er som ellers
+  want("bue i G12.1", change("G0 X20. C0.\nG12.1\nG1 X20. C0. F100\nG3 X0. C20. R20.\nG13.1", ijk), "G0 X20. C0.|G12.1|G1 X20. C0. F100|G3 X0. C20. I-20. J0.|G13.1");
+  want("dybden i G12.1 flyttes", change("G12.1\nG1 Z-2. F100\nX20. C3.\nG13.1", mv), "G12.1|G1 Z3. F100|X20. C3.|G13.1");
+  want("X i G12.1 meldes", change("G12.1\nG1 X20. C3. F100\nG13.1", mx), "-G12.1|G1 X20. C3. F100|G13.1");
+  want("bue i G7.1", change("G7.1 C25.\nG1 Z0. C0. F100\nG2 Z-10. C30. R12.\nG7.1 C0", ijk), "-G7.1 C25.|G1 Z0. C0. F100|G2 Z-10. C30. R12.|G7.1 C0");
+  // koder der bokstavene er noe annet enn mål
+  want("G112 på Integrex", change("G0 X10. Y10.\nG112 M5 S100 B90.\nG1 X20. Y0. F100\nG113\nG0 X0. Y0.", inc, "maz", 1), "G0 X10. Y10.|G112 M5 S100 B90.|G91 G1 X10. Y-10. F100|G113|G0 X-20. Y0.|G90");
+  want("G22 og G110", change("G0 X10. Y10.\nG22 X-100. Z-50. I50. K50.\nG1 X20. F100\nG110 X1 Z2\nX30.", mx), "G0 X15. Y10.|G22 X-100. Z-50. I50. K50.|G1 X25. F100|G110 X1 Z2|X35.");
+  want("G4 U", change("G0 X20.\nG4 U2.\nX30.", inc, "fl", 1), "G0 X20.|G4 U2.|U10.");
+  want("G99 G87 står i startpunktet igjen", change("G0 X0. Y0. Z5.\nG99 G87 Z-20. R2. F100\nG80\nG1 Z-5. F100", inc, "maz", 3), "G0 X0. Y0. Z5.|G99 G87 Z-20. R2. F100|G80|G91 G1 Z-10. F100|G90");
+  want("M91 meldes når X flyttes", change("G0 X10.\nM91\nG1 X20. F100", mx), "-G0 X15.|M91|G1 X25. F100");
+  want("M91 og flytting i Z", change("G0 Z5.\nM91\nG1 Z0. F100", mv), "G0 Z10.|M91|G1 Z5. F100");
+  want("posisjonen etter M91", change("G0 X10. Y0.\nM91\nX20. Y0.", inc, "maz", 1), "!G0 X10. Y0.|M91|X20. Y0.");
+  want("G50 X Z meldes", change("G0 X100. Z50.\nG50 X80. Z40.\nG0 X70. Z30.", mv, "fl"), "-G0 X100. Z55.|G50 X80. Z40.|G0 X70. Z35.");
+  want("G50 S er turtallsgrensen", change("G50 S2000\nG0 X70. Z30.", mv, "fl"), "G50 S2000|G0 X70. Z35.");
+  // revolverne har hver sin posisjon
+  want("G109", change("G109 L1\nG0 X10. Z5.\nG109 L2\nG0 X20. Z8.\nG109 L1\nX14.", inc, "maz", 5), "G109 L1|G0 X10. Z5.|G109 L2|G0 X20. Z8.|G109 L1|G91X4.|G90");
+  want("G109 i utvalget", change("G0 X10. Z5.\nX12.\nG109 L2\nG0 X20. Z8.", inc, "maz", 1), "!G0 X10. Z5.|X12.|G109 L2|G0 X20. Z8.");
+  want("M98 H i G91", change("G0 Z5.\nG91\nM98 H100\nG90\nM30\nN100 G1 Z-2. F100\nM99", mv), "-G0 Z10.|G91|M98 H100|G90|M30|N100 G1 Z-2. F100|M99");
+  // det som ikke kan regnes om, meldes
+  want("verktøyretningen i G43.4", change("G43.4 H1\nG0 X10. Y0. B30.\nG49", rot), "-G43.4 H1|G0 X10. Y0. B30.|G49");
+  want("G12 rotert", change("G0 X10. Y0.\nG12 I10. D1 F100", rot), "-G0 X0. Y10.|G12 I10. D1 F100");
+  want("G12 flyttet", change("G0 X10. Y0.\nG12 I10. D1 F100", mx), "G0 X15. Y0.|G12 I10. D1 F100");
+  // koordinatsystem som er dreid: vinkelen i G68 snur, og i et vippet plan peker aksene en annen vei
+  Xform mY = mir, big = sc; mY.axis = 1; big.k = {2, 2, 2};
+  want("G68 uten senter speilet", change("G0 X10. Y5.\nG68 R30.\nG1 X20. F100\nG69", mY), "-G0 X10. Y-5.|G68 R30.|G1 X20. F100|G69");
+  want("G68 uten senter skalert", change("G68 R30.\nG1 X20. F100\nG69", big), "G68 R30.|G1 X40. F100|G69");
+  want("G68 uten senter flyttet", change("G68 R30.\nG1 X20. F100\nG69", mx), "G68 R30.|G1 X25. F100|G69");
+  for (const Xform& q : {mx, mY, rot}) ok(change("G68.2 I30. J20. K0\nG0 Z5.\nG69", q).rfind("-", 0) == 0, "G68.2 uten nullpunkt meldes");
+  want("G41.2 speilet", change("G41.2 X5. Y5. D1\nG2 X20. Y5. R9. F100\nG40", mY), "G42.2 X5. Y-5. D1|G3 X20. Y-5. R9. F100|G40");
+  want("G71.1 er en borsyklus", change("G0 X0. Y0. Z5.\nG71.1 X5. Y5. Z-5. Q1. R2. F100", mv), "G0 X0. Y0. Z10.|G71.1 X5. Y5. Z0. Q1. R7. F100");
+  want("G31.1 stopper der proben treffer", change("G0 X0. Z5.\nG31.1 Z-5. F100\nG1 Z-9.", inc, "maz", 1), "!G0 X0. Z5.|G31.1 Z-5. F100|G1 Z-9.");
+  want("G53.5 bytter koordinatsystem", change("G0 X0. Z5.\nG53.5\nG1 Z-9. F100", inc, "maz", 1), "!G0 X0. Z5.|G53.5|G1 Z-9. F100");
+  Xform sw, rem;
+  sw.kind = Xform::SWAP; sw.from = 'X'; sw.to = 'Y'; rem.kind = Xform::REMOVE; rem.from = 'P';
+  want("X til Y", change("G4 X2.\nG0 X10.\nG10.9 X1\nG65 P5 X1.", sw), "-G4 X2.|G0 Y10.|G10.9 X1|G65 P5 X1.");
+  want("adressen står fra før", change("G0 X10. Y3.\nX5.\nIF [#1 EQ 1] THEN X5. ELSE Y6.", sw), "-G0 X10. Y3.|Y5.|IF [#1 EQ 1] THEN Y5. ELSE Y6.");
+  want("fjern P", change("M98 P5\nG83 Z-5. R2. P500 F100\nG71 P10 Q20 U1.", rem, "fl"), "-M98 P5|G83 Z-5. R2. F100|G71 P10 Q20 U1.");
+}
+
 // ---------- omnummerering, verdier og varsler ----------
 static std::string renum(const std::string& t, const char* mode = "alle") { return join(ops::renumber(splitLines(t), 10, 10, mode).lines); }
 static void numbers() {
@@ -340,6 +472,46 @@ static void numbers() {
   want("S i hele tall", val("G97 S1234 M3", 'S', '*', 0.85, "maz"), "G97 S1049 M3\n1/0");
   want("stigning", val("G1 X1. F100\nG84 Z-9. R2. F1.5\nX5. F1.5\nG80\nG1 X1. F100", 'F', '*', 0.9, "maz"), "G1 X1. F90\nG84 Z-9. R2. F1.5\nX5. F1.5\nG80\nG1 X1. F90\n2/2");
   want("ELSE", val("IF [#1 EQ 1] THEN Z5. ELSE Z6.", 'Z', '+', 1, "maz"), "IF [#1 EQ 1] THEN Z6. ELSE Z7.\n2/0");
+  // tall som ikke er mål, og turtallsgrensen
+  want("Z i G52 og G22", val("G52 Z5.\nG22 X-100. Z-50.\nG0 X10. Z5.", 'Z', '+', 1, "maz"), "G52 Z5.\nG22 X-100. Z-50.\nG0 X10. Z6.\n1/2");
+  want("X i G10.9 og G5.1", val("G10.9 X1\nG5.1 Q1 X0 Y0 Z0\nG0 X10.", 'X', '+', 0.5, "maz"), "G10.9 X1\nG5.1 Q1 X0 Y0 Z0\nG0 X10.5\n1/2");
+  want("første kutt i G92", val("G92 X19.5 Z-20. F1.5\nX19.", 'X', '+', 0.5, "fl"), "G92 X20. Z-20. F1.5\nX19.5\n2/0");
+  want("G92 er nullpunkt på Integrex", val("G92 X19.5\nX19.", 'X', '+', 0.5, "maz"), "G92 X19.5\nX19.5\n1/1");
+  want("P i kall og nullpunkt", val("M98 P5\nG54.1 P2\nG4 P100", 'P', '*', 2, "maz"), "M98 P5\nG54.1 P2\nG4 P200\n1/2");
+  want("turtallsgrensen", val("G50 S2000\nG96 S200", 'S', '*', 1.1, "fl") + val("G92 S2000 R1\nG97 S500", 'S', '*', 1.1, "maz"), "G50 S2000\nG96 S220\n1/1G92 S2000 R1\nG97 S550\n1/1");
+  // stigningen er F delt på S når matingen er i mm/min
+  auto tap = [](const std::string& s, char L, const char* ctl) { return ops::values(splitLines(s), L, '*', 2, true, 0, 1 << 30, ctl).tap; };
+  ok(tap("G98 G97 S500 M3\nG1 X1. F100\nG84 Z-10. R2. F750.", 'S', "fl") == 2, "S og gjengetapping i mm/min");
+  ok(tap("G94\nG97 S500\nG284 Z-10. R2. F500.", 'S', "maz") == 2 && tap("G94\nG97 S500\nG84 Z-10. R2. H0 F500.", 'S', "maz") == 2, "S og gjengetapping i mm/min på Integrex");
+  ok(tap("G99 G97 S500 M3\nG84 Z-10. R2. F1.5", 'S', "fl") < 0 && tap("G94\nG97 S500\nG84 Z-10. R2. F1.5", 'S', "maz") < 0, "F er stigningen: S kan endres");
+  ok(tap("G98\nG97 S500\nG1 Z2. F750.\nG84 Z-10. R2.", 'F', "fl") == 3 && tap("G1 Z2. F100\nG84 Z-10. R2. F1.5", 'F', "fl") < 0, "F foran gjengetappingen");
+
+  // sammenligning uten N: parameternummeret i G10 L50 er ikke et linjenummer
+  NormOpt o; o.n = true;
+  want("ignorer N", join(normLines({"N1 G0 X1.", "N2 G10 L50", "N5130 P1 R10", "N6 G11", "/2 N7 X2."}, o)), " G0 X1.\n G10 L50\nN5130 P1 R10\n G11\n/2  X2.\n");
+}
+// F12. «^» i teksten er markøren. Svaret er linjen den går til, med filen foran når det er en annen, eller meldingen
+static std::string def(std::string t, const std::string& ctl = "maz", const std::string& other = "O900\nN5 G0 X1.\nM98 P1\nM99") {
+  const size_t c = t.find('^');
+  const int line = (int)std::count(t.begin(), t.begin() + (long)c, '\n'), col = (int)(c - (t.rfind('\n', c) + 1));
+  t.erase(c, 1);
+  static long long ver = 1;
+  Doc a, b; a.id = 3; b.id = 4; a.ver = b.ver = ver++; a.ctl = b.ctl = ctl; a.lines = splitLines(t); b.lines = splitLines(other);
+  const auto r = ops::findDef({index(a), index(b)}, line, col);
+  return !r.has ? "ingenting" : r.line < 0 ? r.miss : (r.ix ? "fil " + std::to_string(r.ix) + " " : "") + std::to_string(r.line + 1);
+}
+static void defs() {
+  const std::string K = "\nN10 G0 X1.\nN20 X2.\nM30";
+  for (const char* g : {"G271", "G71", "G270", "G273"}) { want(std::string(g) + " P", def(std::string("O1\n") + g + " P1^0 Q20 U0.4" + K), "3"); want(std::string(g) + " Q", def(std::string("O1\n") + g + " P10 Q20^ U0.4" + K), "4"); }
+  want("Q i G73 er stikkdybden", def("O1\nG73 X1. Y1. Z-9. R2. Q1^0" + K), "ingenting");
+  want("GOTO", def("O1\nGOTO 2^0" + K), "4"); want("GOTO leter fremover først", def("N10\nGOTO 1^0\nN10"), "3"); want("GOTO i ELSE", def("O1\nIF [#1 EQ 1] THEN #2=1 ELSE GOTO 2^0" + K), "4");
+  want("GOTO til noe som mangler", def("O1\nGOTO 9^9" + K), "N99 finnes ikke");
+  want("M98 med navn", def("O1\nM98 <D^EL> L2\nM30\nO<DEL>\nM99"), "4"); want("G65 med navn", def("O1\nG65 <DEL^> A1.\nM30\nO<DEL>\nM99"), "4");
+  want("L i M98", def("O1\nM98 <DEL> L^2\nM30\nO<DEL>\nM99"), "ingenting"); want("M98 med navn som mangler", def("O1\nM98 <DE^L>\nM30"), "<DEL> er ikke åpnet");
+  want("M98 i ELSE", def("O1\nIF [#1 EQ 1] THEN #2=1 ELSE M98 P9^00\nM30"), "fil 1 1"); want("M98 P H", def("O1\nM98 P900 H^5\nN5 G0 X1.\nM30"), "fil 1 2");
+  want("M98 H", def("O1\nM98 H^10" + K), "3"); want("M97 P", def("O1\nM97 P1^0" + K), "3");
+  want("P30900 på Fanuc", def("O1\nM98 P30^900\nM30", "fl"), "fil 1 1"); want("P30900 på Mazak", def("O1\nM98 P30^900\nM30"), "O30900 er ikke åpnet");
+  want("M99 P", def("O1\nM98 P2\nN7 G0 X1.\nM30\nO2\nN7 X3.\nM99 P^7"), "3"); want("M99 P til en annen fil", def("O1\nN5 X1.\nM99 P^5"), "fil 1 2"); want("M99 P uten kall", def("O2\nN5 X1.\nM99 P^5"), "2");
 }
 static std::string warns(const std::string& t, const std::string& ctl) {
   Doc d; static long long ver = 1; d.id = 2; d.ver = ver++; d.lines = splitLines(t); d.ctl = ctl;
@@ -354,6 +526,16 @@ static void checks() {
   has("O1\nIF [#1 EQ 1] THEN #2=1 ELSE GOTO 5\nM30", "maz", "N5 finnes ikke");
   has("O1\nM98 P30010\nM30", "fl", "O0010 er ikke åpnet"); has("O1\nM98 P30010\nM30", "fl", "O30010", false);
   has("O1\nM98 <DEL>\nM30", "maz", "<DEL> er ikke åpnet"); has("O1\nM98 <DEL>\nM30", "maz", "mangler P", false);
+  // kall i ELSE-delen står i listen, og et program som mangler, meldes
+  {
+    Doc d; d.id = 5; d.ver = 1; d.ctl = "maz"; d.lines = splitLines("O1\nIF [#1 EQ 1] THEN M98 P2 ELSE M98 P3\nIF [#1 EQ 1] THEN #2=1 ELSE G65 <DEL> A1.\nIF [#1 EQ 1] THEN #2=1 ELSE M98 H7\nIF [#1 EQ 1] THEN #2=1 ELSE GOTO 7\nN7\nM30\nO2\nM99");
+    std::string l, w;
+    const auto r = analyze(d, {&d});
+    for (auto& i : r.items) if (i.k == "call" || i.k == "jump") l += std::to_string(i.line + 1) + " " + i.title + "; ";
+    for (auto& p : r.probs) if (p.msg.find("ikke") != std::string::npos) w += std::to_string(p.line + 1) + " " + p.msg + "; ";
+    want("kall i ELSE", l, "2 M98 → O0002; 2 M98 → O0003; 3 G65 → <DEL>; 4 M98 → N7; 5 GOTO 7; ");
+    ok(w.find("O0003 er ikke åpnet") != std::string::npos && w.find("<DEL> er ikke åpnet") != std::string::npos && w.find("N7") == std::string::npos, "program som mangler i ELSE: " + w);
+  }
   // kall med navn kjøres
   auto r = run(splitLines("O1\nG21 G90 G54 G0 X0. Z5.\nM98 <DEL>\nM98 <O2> L2\nG65 <DEL>\nG0 X5.\nM30\nO2\nG0 X20.\nM99\nO<DEL>\nG0 X10.\nM99"), "maz");
   std::string s;
@@ -366,7 +548,8 @@ static void checks() {
 int main(int argc, char** argv) {
   const unsigned count = argc > 1 ? (unsigned)std::atoi(argv[1]) : 3000;
   paths(argc > 2 ? (unsigned)std::atoi(argv[2]) : 1, count);
-  cases(); numbers(); checks();
+  texts(argc > 2 ? (unsigned)std::atoi(argv[2]) : 1, count / 4 + 1);
+  cases(); rules(); numbers(); defs(); checks();
   std::printf("%d av %d like\n", n - bad, n);
   return bad ? 1 : 0;
 }

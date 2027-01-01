@@ -18,7 +18,7 @@
 namespace cyc {
 using json = nlohmann::json;
 using Vals = std::map<std::string, std::string>;
-struct Built { std::string code; std::vector<std::string> err; };
+struct Built { std::string code; std::vector<std::string> err, bad; };  // felt som mangler, og felt som må være hele tall
 
 inline std::string key(int li, const json& f) { return std::to_string(li) + f["id"].get<std::string>(); }
 inline std::string get(const Vals& v, const std::string& k) { auto i = v.find(k); return i == v.end() ? "" : nc::trim(i->second); }
@@ -48,6 +48,15 @@ inline std::string two(const std::string& raw) {
   while (s.size() < 2) s = "0" + s;
   return s;
 }
+// Et antall, et nummer eller en tid i ms må være et helt tall: P0.5 ble til P1, altså 1 ms i stedet for et halvt sekund.
+// Feltene som deler P, har to sifre hver
+inline void checkWhole(Built& r, const json& f, const std::string& raw) {
+  const json& o = f["o"];
+  if (!(o.value("i", 0) || o.value("k", 0)) || o.value("t", 0) || nc::trim(raw).empty()) return;
+  const double d = nc::parseNum(raw);
+  const bool two = o.value("k", 0);
+  if (nc::isNil(d) ? two : std::floor(d) != d || (two && (d < 0 || d > 99))) r.bad.push_back(std::string(tr(f["name"].get<std::string>())) + (two ? " (0–99)" : ""));
+}
 inline std::string inBrackets(const std::string& raw) {
   std::string u = nc::upper(raw);
   u.erase(std::remove_if(u.begin(), u.end(), [](char ch) { return ch == '[' || ch == ']' || ch == '(' || ch == ')'; }), u.end());
@@ -73,6 +82,7 @@ inline Built buildCycle(const json& c, const Vals& v) {
       std::string raw = o.value("fix", 0) ? f["def"].get<std::string>() : (v.count(id) ? v.at(id) : "");
       if (o.value("r", 0) && nc::trim(raw).empty()) r.err.push_back(tr(f["name"].get<std::string>()));
       if (nc::trim(raw).empty()) continue;
+      checkWhole(r, f, raw);
       if (o.value("k", 0)) {
         if (pkIdx < 0) { pkA = f["a"]; parts.push_back(""); pkIdx = (int)parts.size() - 1; }
         pkS += two(raw);
@@ -219,6 +229,7 @@ inline Built updateCycle(const json& c, std::vector<std::string> lines, const Va
       const auto q = was.at.find(id);
       const bool has = q != was.at.end(), same = a == b;
       if (o.value("r", 0) && b.empty() && !a.empty()) r.err.push_back(tr(f["name"].get<std::string>()));
+      if (!same) checkWhole(r, f, b);
       const int next = has && !b.empty() ? q->second.back().e : at;
       if (o.value("k", 0)) { pack = pack || !same; pkS += two(b); if (has) at = next; continue; }
       if (o.contains("glue")) {  // aksen står i feltet foran
