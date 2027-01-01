@@ -9,7 +9,7 @@ namespace i18n {
 extern std::atomic<bool> en;                                     // engelsk er valgt
 void add(std::string_view norsk, std::string_view engelsk);      // fyll tabellen før noen tråd er startet
 const char* find(std::string_view norsk) noexcept;               // nullptr når teksten ikke er oversatt
-std::string comments(const std::string& code);                   // oversetter hele (kommentarer) i eksempler og snutter
+std::string comments(const std::string& code, bool always = false);  // oversetter hele (kommentarer) i eksempler og snutter når engelsk er valgt
 }
 // Bare merke: teksten i en tabell som lages før språket er valgt. Bruk tr() der den vises
 #define N_(s) s

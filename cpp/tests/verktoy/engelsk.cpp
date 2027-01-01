@@ -56,6 +56,17 @@ int main() {
   setLanguage(s, "en"); ok("engelsk er valgt", i18n::en && s.lang == "en" && s.snippets.size() == k && s.tail != tail, s.tail);
   s.snippets.push_back({{"name", "min egen"}, {"ctl", "maz"}, {"text", "(MIN)"}});
   auto egne = s.snippets; setLanguage(s, "nb"); ok("egne snutter beholdes", s.snippets == egne && !i18n::en && s.tail == tail);
+  {  // én snutt er slettet, så listen følger ikke språket. «Gjenopprett standard» skal ikke legge de engelske ved siden av de norske
+    const json egen = {{"name", "min egen"}, {"ctl", "maz"}, {"text", "(MIN)"}};
+    json L = defaultSnippets(); L.erase(2); L.push_back(egen);
+    for (bool en : {true, false, true}) {
+      i18n::en = en; restoreSnippets(L);
+      json std_ = defaultSnippets(); size_t har = 0;
+      for (auto& x : std_) har += std::count(L.begin(), L.end(), x) == 1;
+      ok(std::string("gjenopprett på ") + (en ? "engelsk" : "norsk"), L.size() == std_.size() + 1 && har == std_.size() && std::count(L.begin(), L.end(), egen) == 1, L.dump());
+    }
+    i18n::en = false;
+  }
   Settings q; readSettings(writeSettings(s), q); ok("språket lagres", q.lang == "nb"); s.lang = "en"; readSettings(writeSettings(s), q); ok("språket lagres (en)", q.lang == "en");
   auto j = writeSettings(s); j["lang"] = "xx"; readSettings(j, q); ok("ukjent språk brukes ikke", q.lang == "nb" || q.lang == "en", q.lang);
   std::printf("engelsk: %d av %d ok\n", n - bad, n);

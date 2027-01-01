@@ -13,11 +13,11 @@ git init -q --bare "$T/gh.git"; git init -q --bare "$WIKI"
 git clone -q "$WIKI" "$T/x" 2>/dev/null; (cd "$T/x"; echo a > Home.md; git add .; git commit -qm a; git push -q origin HEAD:main); rm -rf "$T/x"
 git clone -q "$T/gh.git" "$T/dev" 2>/dev/null; cd "$T/dev"
 mkdir -p cpp/tests docs/wiki docs/revisjon testdata/privat; cp -r "$ROT/runner" .; cp "$ROT/oppsett.sh" .; cp "$ROT/docs/wiki/publiser.sh" docs/wiki/
-printf 'ut/\ndokumentasjon/\ntestdata/privat/*\n!testdata/privat/LES-MEG.md\n' > .gitignore
+printf 'ut/\ndokumentasjon/\ntestdata/privat/*\n!testdata/privat/LES-MEG.md\n' > .gitignore; cp "$ROT/.gitattributes" .
 echo x > testdata/privat/LES-MEG.md; echo '# Hjem' > docs/wiki/Home.md; echo 1.0.0 > cpp/VERSJON; echo kode > cpp/a.cpp; echo '## Nytt i 1.0.0' > cpp/README.md
 mkdir cpp/z; for i in $(seq 900); do echo $i > "cpp/z/så-mange-filer-at-listen-ikke-får-plass-i-et-rør-$i"; done  # som i det ekte repoet
 git add -A; git commit -qm start; git push -q origin HEAD:main
-git clone -q "$T/gh.git" "$T/lokal"; L=$T/lokal; mkdir -p "$L/dokumentasjon"; echo hemmelig > "$L/testdata/privat/integrex-test.eia"
+git clone -q "$T/gh.git" "$T/lokal"; L=$T/lokal; mkdir -p "$L/dokumentasjon"; echo hemmelig > "$L/testdata/privat/integrex-test.eia"; printf 'G0 X1\r\nM30\r\n' > "$L/testdata/privat/fra-maskinen.eia"
 python3 - "$L/dokumentasjon/ChipHappens - revisjonshistorikk.docx" <<'P'
 import sys, zipfile
 t = lambda s: f'<w:tc><w:p><w:r><w:t>{s}</w:t></w:r></w:p></w:tc>'
@@ -32,7 +32,8 @@ cat > "$T/bin/docker" <<'P'
 #!/bin/bash
 echo "$*" >> $FALSK/docker.logg
 case "$1 $*" in
-  *kjor.sh*) n=${HOPP:-0}; echo "67 bestått, ${TESTFEIL:-0} feilet, $n hoppet over på 9 s."; [ "${TESTFEIL:-0}" = 0 ] || { echo "FEIL: gui-okt"; exit 1; };;
+  *kjor.sh*) [ -z "${NYMAIN:-}" ] || (rm -rf $FALSK/n; git clone -q $FALSK/gh.git $FALSK/n; cd $FALSK/n; echo n > cpp/n.cpp; git add .; git commit -qm "flettet imens"; git push -q origin HEAD:main)
+    n=${HOPP:-0}; echo "67 bestått, ${TESTFEIL:-0} feilet, $n hoppet over på 9 s."; [ "${TESTFEIL:-0}" = 0 ] || { echo "FEIL: gui-okt"; exit 1; };;
   *build-release.sh*) for a in "$@"; do case $a in */kode:*) k=${a%%:*};; esac; done; V=$(cat $k/cpp/VERSJON); mkdir -p $k/ut; cd $k/ut
     for s in alle-filer.zip Windows.exe Linux.AppImage Linux.tar.gz; do echo $s > ChipHappens-$V-$s; done
     git -C $k archive --format=zip -o $k/ut/ChipHappens-$V-kildekode.zip HEAD
@@ -80,6 +81,8 @@ git rm -qf cpp/hei.txt; echo modell > del.STEP; lagre modell; kjor ny 1.1.0 v110
 git rm -qf del.STEP; lagre bort; kjor ny 1.1.0 v110; stopper "modell i en tidligere commit" "tidligere commit på grenen har en fil som ikke skal være offentlig: del.STEP"
 gren v110; cp "$L/testdata/privat/integrex-test.eia" cpp/hei.txt; lagre privat; git rm -qf cpp/hei.txt; versjon 1.1.0; echo ny > cpp/a.cpp; lagre bort
 kjor ny 1.1.0 v110; stopper "privat fil i en tidligere commit" "private filene ligger i en tidligere commit"
+gren v110; cp "$L/testdata/privat/fra-maskinen.eia" cpp/hei.txt; lagre linjeskift; kjor ny 1.1.0 v110; stopper "privat fil der git har byttet linjeskiftene" "annet navn"
+gren v110; versjon 1.1.0; sed -i 's/Ingress/Besto {tester}/; s/^- {tester}.*/- Testet/' docs/revisjon/1.1.0.md; lagre tester; kjor ny 1.1.0 v110; stopper "{tester} bare i ingressen, der den ikke byttes" "har feil form"
 mkdir -p testdata/Ø; echo aksel > "testdata/Ø/Ø50 aksel.STEP"; lagre modell; kjor ny 1.1.0 v110; stopper "modell med æøå og mellomrom i navnet" "Ø50 aksel.STEP"
 gren v110; versjon 1.1.0; echo ny > cpp/a.cpp; lagre v110
 sjekk "ingenting er lagt ut etter stoppene" '[ "$START" = "$(ute)" ]'
@@ -99,6 +102,17 @@ sjekk "den forrige utgaven av revisjonsdokumentet er fremdeles den uten versjone
 
 gren tekst; echo mer >> docs/wiki/Home.md; lagre tekst; : > "$T/docker.logg"
 kjor endring tekst; sjekk "endring av bare tekst: flettet uten tester og utgivelse" '[ $KODE = 0 ] && ! grep -q kjor.sh "$T/docker.logg" && [ "$(ls "$T/utg")" = v1.1.0 ] && grep -q mer "$L/docs/wiki/Home.md"' "$UTSKRIFT"
+gren tekst3; echo mer > docs/wiki/Måling.md; lagre tekst3; : > "$T/docker.logg"
+kjor endring tekst3; sjekk "endring av en wikiside med æøå i navnet: uten tester" '[ $KODE = 0 ] && ! grep -q kjor.sh "$T/docker.logg"' "$UTSKRIFT"
+gren flyttet; mkdir -p cpp/b; seq 50 > cpp/b/b.cpp; lagre b; git push -q origin HEAD:main; gren flyttet; git mv cpp/b/b.cpp docs/b.txt; lagre flyttet
+TESTFEIL=5 kjor endring flyttet; stopper "kode som er flyttet til docs, blir testet" "testene feilet"
+gren samtidig; echo s > cpp/a.cpp; lagre samtidig; FOR=$(git --git-dir="$T/gh.git" rev-list --count main)
+NYMAIN=1 kjor endring samtidig; stopper "noe annet er flettet inn mens testene gikk" "main er endret"
+sjekk "og grenen er ikke flettet" '[ $(git --git-dir="$T/gh.git" rev-list --count main) = $((FOR + 1)) ]'
+# maskinen er startet på nytt midt i en kjøring, og nummeret til prosessen er tatt i bruk av et annet program
+sleep 60 & echo $! > "$RUNNER_MAPPE/pid"; echo KJØRER > "$RUNNER_MAPPE/status"; VENT=3 kjor vent; stopper "kjøringen er borte, men nummeret er i bruk" "avbrutt"; kill %1
+git -C "$L" checkout -q -b annen HEAD~1; FOR=$(git -C "$L" rev-parse HEAD); kjor endring gammel; stopper "den lokale mappen står på en annen gren" "står ikke på main"
+sjekk "og grenen der er ikke flyttet" '[ "$(git -C "$L" rev-parse HEAD)" = "$FOR" ]'; git -C "$L" checkout -q main
 gren gammel; echo z > cpp/b.cpp; lagre gammel; gren kode; echo y > cpp/a.cpp; lagre kode
 kjor endring kode; sjekk "endring av kode: testene kjøres" '[ $KODE = 0 ] && grep -q kjor.sh "$T/docker.logg"' "$UTSKRIFT"
 # etter flettingen er main lik grenen: det skal ikke se ut som om ingenting er endret

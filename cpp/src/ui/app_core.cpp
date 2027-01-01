@@ -472,21 +472,21 @@ void App::refresh(bool force) {
   if (!d) return;
   findStart(*d);
   nc::Opt o = simOpt(*d);
-  json k = {o.calc, o.skip, o.home, o.links, o.tail, o.tcpT, o.prog, O.start, d->ctl, timeJson(o.tm), o.arcTol, o.spinCheck, o.ck.css, o.ck.comp, o.ck.smax[0], o.ck.smax[1], o.ck.smax[2]};
+  json k = {d->id, o.calc, o.skip, o.home, o.links, o.tail, o.tcpT, o.prog, O.start, d->ctl, timeJson(o.tm), o.arcTol, o.spinCheck, o.ck.css, o.ck.comp, o.ck.smax[0], o.ck.smax[1], o.ck.smax[2]};
   if (o.lim) { auto& l = *o.lim; k.push_back({l.x0, l.x1, l.y0, l.y1, l.m, l.x, l.y, l.z, l.z0, l.z1, l.b, l.b0, l.b1, l.c, l.c0, l.c1}); }
   for (auto& x : docs) k.push_back(std::to_string(x->id) + ":" + std::to_string(x->text.ver) + ":" + x->ctl);
   std::string key = dumpSafe(k);
+  simKey = key;
   if (!force) {
     auto it = simCache.find(std::to_string(d->id));
     if (it != simCache.end() && it->second->key == key) {
-      if (sim != it->second) { sim = it->second; ready(); }
+      if (sim != it->second) { sim = it->second; ready(); } else simText();
       return;
     }
     std::lock_guard<std::mutex> l(mu);
-    if (pending && pending->key == key) return;
+    if (pending && pending->gen == gen.load() && pending->key == key) return;  // ferdig, og hentes i neste bilde
   }
   long long g = ++gen;
-  wantGen = g;
   if (worker.joinable()) worker.join();
   pending.reset();  // en som ble ferdig, men ikke hentet, er foreldet nå. Ble den liggende, stoppet nøkkelen over en ny beregning av samme tekst
   auto r = std::make_shared<SimResult>();
@@ -533,14 +533,15 @@ void App::pollSim() {
   }
   if (!r) return;
   if (worker.joinable()) worker.join();
-  if (!r->m) { simStatus = tr("Feil: ") + r->error; return; }
+  const bool mine = cur() && cur()->id == r->docId;
+  if (mine && r->key != simKey) return;  // en innstilling ble endret og satt tilbake mens den regnet: sim gjelder fortsatt
+  if (!r->m) { if (mine) simStatus = tr("Feil: ") + r->error; return; }
   std::string k = std::to_string(r->docId);
   simCache[k] = r;
   simOrder.erase(std::remove(simOrder.begin(), simOrder.end(), k), simOrder.end());
   simOrder.push_back(k);
   while (simOrder.size() > 3) { simCache.erase(simOrder.front()); simOrder.erase(simOrder.begin()); }
-  Document* d = cur();
-  if (!d || d->id != r->docId) return;
+  if (!mine) return;
   sim = r;
   ready();
 }
@@ -561,8 +562,25 @@ void App::ready() {
   if (newD) plot.fit();
   plot.setPos((int)m->steps.size());
   if (selSim) applySel();
-  simStatus = thousands(m->count) + tr(" blokker, ") + thousands((long long)m->steps.size()) + tr(" bevegelser, ca. ") + dur(m->time);
+  simText();
   cursorMoved();
+}
+void App::simText() {
+  const auto& m = *sim->m;
+  simStatus = thousands(m.count) + tr(" blokker, ") + thousands((long long)m.steps.size()) + tr(" bevegelser, ca. ") + dur(m.time);
+}
+bool App::suggestStock(Stock& k) {
+  if (!fresh()) return false;
+  const auto g = guessStock(*sim->m, &tdefs);
+  if (g.d <= 0) return false;
+  k.cyl = true; k.id = 0; k.d = g.d; k.l = g.l; k.z = g.z; k.sub = g.hasSub; k.subL = g.subL;
+  return true;
+}
+std::string App::startTitle() {
+  if (!fresh() || !sim->ana->ix || sim->ana->ix->progs.empty()) return "";
+  const auto& P = sim->ana->ix->progs;
+  for (auto& p : P) if (p.start == cur()->prog) return p.title;
+  return P[0].title;
 }
 void App::plotExtra() {
   Document* d = cur();
@@ -619,12 +637,13 @@ const std::vector<nc::Prob>& App::allProbs() {
   r.clear();
   if (!sim) return r;
   probFrame = frame; probGen = sim->gen;
-  std::set<std::pair<int, int>> k;
-  for (auto& p : sim->ana->probs) { r.push_back(p); k.insert({p.doc, p.line}); }
+  std::set<std::pair<int, int>> k, kg;  // linjer analysen har meldt noe om, og der den selv melder om GOTO
+  for (auto& p : sim->ana->probs) { r.push_back(p); k.insert({p.doc, p.line}); if (startsWith(p.msg, "GOTO")) kg.insert({p.doc, p.line}); }
   for (auto p : sim->m->probs) {
     bool twice = false;  // meldinger analysen også gir
     for (const char* t : {tr("Linjen kan ikke"), "GOTO", tr("Finner ikke program"), "M98"}) twice = twice || startsWith(p.msg, t);
-    if (twice && k.count({p.doc, p.line})) continue;
+    // et hopp som regnes ut (GOTO#5), kjenner ikke analysen. Stopper det kjøringen, må det stå her selv om linjen har en annen merknad
+    if (twice && (startsWith(p.msg, "GOTO") ? kg : k).count({p.doc, p.line})) continue;
     p.run = true;
     r.push_back(p);
   }

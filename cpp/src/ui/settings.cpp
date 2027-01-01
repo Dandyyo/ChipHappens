@@ -13,19 +13,37 @@ std::map<std::string, std::array<double, 3>> smaxDefaults() {
   for (auto& m : machines()) if (m.smax[0] > 0 || m.smax[1] > 0) r[m.id] = {m.smax[0], m.smax[1], m.smax[2]};
   return r;
 }
+// Standardsnuttene på norsk og engelsk
+static std::vector<std::pair<json, json>> bothSnippets() {
+  std::vector<std::pair<json, json>> r;
+  auto add = [&](const std::string& name, const std::string& ctl, const std::string& text) {
+    const char* e = i18n::find(name);
+    r.push_back({{{"name", name}, {"ctl", ctl}, {"text", text}}, {{"name", e ? e : name}, {"ctl", ctl}, {"text", i18n::comments(text, true)}}});
+  };
+  for (auto& m : machines()) for (auto& [n, t] : m.snippets) add(n, m.id, t);
+  add(N_("Operasjonskommentar"), "", std::string("( ------------------------------ )\n") + N_("( OPERASJON: )") + "\n( ------------------------------ )");
+  add(N_("Valgfri stopp"), "", "M1");
+  return r;
+}
 json defaultSnippets() {
   json r = json::array();
-  for (auto& m : machines()) for (auto& [n, t] : m.snippets) r.push_back({{"name", tr(n)}, {"ctl", m.id}, {"text", i18n::comments(t)}});
-  r.push_back({{"name", tr("Operasjonskommentar")}, {"ctl", ""}, {"text", std::string("( ------------------------------ )\n") + tr("( OPERASJON: )") + "\n( ------------------------------ )"}});
-  r.push_back({{"name", tr("Valgfri stopp")}, {"ctl", ""}, {"text", "M1"}});
+  for (auto& [nb, en] : bothSnippets()) r.push_back(i18n::en ? en : nb);
   return r;
 }
 
 void restoreSnippets(json& s) {
-  for (auto& d : defaultSnippets()) {
+  // en urørt standardsnutt på det andre språket er den samme snutten, og blir byttet ut der den står
+  for (auto& [nb, en] : bothSnippets()) {
+    const json& d = i18n::en ? en : nb;
+    json r = json::array();
     bool has = false;
-    for (auto& x : s) has |= d["ctl"] == x["ctl"] && d["name"] == tr(x["name"].get<std::string>()) && d["text"] == i18n::comments(x["text"].get<std::string>());
-    if (!has) s.push_back(d);
+    for (auto& x : s) {
+      auto is = [&, &nb = nb, &en = en](const char* k) { const auto v = x.value(k, ""); return v == nb[k] || v == en[k]; };
+      if (!is("ctl") || !is("name") || !is("text")) r.push_back(x);
+      else if (!has) { r.push_back(d); has = true; }
+    }
+    if (!has) r.push_back(d);
+    s = r;
   }
 }
 

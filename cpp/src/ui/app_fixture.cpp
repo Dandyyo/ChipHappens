@@ -31,7 +31,7 @@ void App::chuckToggle() {
   if (any) { s.ch[0].on = s.ch[1].on = false; }
   else {
     bool has2 = false;
-    if (sim && sim->m) for (auto& q : sim->m->steps) if (q.sp == 2) { has2 = true; break; }
+    if (fresh()) for (auto& q : sim->m->steps) if (q.sp == 2) { has2 = true; break; }
     for (int k = 0; k < (has2 && s.sub ? 2 : 1); k++) { if (!s.chSet) s.ch[k] = chuckFor(d->ctl, k); s.ch[k].on = true; }
     s.chSet = true; chuckWin = true;
   }

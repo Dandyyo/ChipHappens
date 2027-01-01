@@ -1,0 +1,102 @@
+; Simuleringsrapporten: linje 26 har to feil (Z og C utenfor grensene), og begge skal med. Da er linje 27 på sjette rad
+open tests/gui/kontroller.nc
+ro
+stock 100 40 0
+matsim 1
+lim - - - - -100 - -30 120 0 180
+ro
+goto 1
+dlg report
+wait 5
+wtap 70 90
+winshot @UT@/rapport.png
+wtap 60 263
+dlgis report
+curis 27
+close
+; et langt program med mer enn 5000 funn: grensebruddet til slutt skal også med
+mkprog 5000 @UT@/langt.nc
+open @UT@/langt.nc
+ro
+lim - 300 - - - - - - - -
+ro
+goto 1
+dlg report
+wait 5
+wtap 220 132
+winshot @UT@/langt.png
+wtap 60 200
+curis 5008
+close
+; et beregnet hopp uten verdi stopper kjøringen. Feilen skal stå selv om linjen også har en advarsel (N10 to ganger)
+putfile @UT@/hopp.nc %\nO7210\nG21 G90 G94 G17 G54\nN10 G0 X10.\nN10 GOTO#505\nG0 X20.\nM30\n%\n
+open @UT@/hopp.nc
+ro
+probhas N10 finnes flere steder
+probhas GOTO med tom verdi
+close
+; underprogrammet ligger i en annen fil: ilgang gjennom emnet stopper avspillingen også der, med emnet til hovedprogrammet
+matsim 0
+putfile @UT@/under.nc %\nO7201\nG0 X150. Y0. Z5.\nG0 X0.\nG0 Z-20.\nG0 Z5.\nM99\n%\n
+putfile @UT@/hoved.nc %\nO7200\nG21 G90 G94 G17 G54\nT1 M6 (FRES D10)\nG97 S1000 M3\nM98 P7201\nM30\n%\n
+open @UT@/under.nc
+open @UT@/hoved.nc
+ro
+stock 100 60 0
+ro
+goto 1
+keys f5
+wait 200
+msgis råemnet på linje 5
+; rapporten har den samme linjen, og et klikk går til den andre filen
+dlg report
+wait 5
+winshot @UT@/under.png
+wtap 60 158
+curis 5
+docis under.nc
+close
+; boring midt i emnet: tilbake ut av hullet og ned igjen er ikke ilgang i materialet, men linje 12 går 5 mm dypere enn det er boret
+putfile @UT@/bor.nc %\nO7203\nG21 G90 G94 G17 G54\nT2 M6 (BOR D10)\nG97 S1000 M3\nG0 X0. Y0. Z5.\nG1 Z-20. F300.\nG0 Z5.\nG0 Z-19.\nG1 Z-40.\nG0 Z5.\nG0 Z-45.\nM30\n%\n
+open @UT@/bor.nc
+ro
+stock 100 60 0
+ro
+goto 1
+keys f5
+wait 200
+msgis råemnet på linje 12
+; tidslinjen: verktøyet hentes i et underprogram i en annen fil, og et klikk på blokken går dit
+putfile @UT@/under2.eia %\nO7301\nT001.01 M6 (CNMG)\nG55\nG97 S1000 M203\nG0 X80. Z5.\nG1 Z-55. F0.1\nG0 X100. Z50.\nM99\n%\n
+putfile @UT@/hoved2.eia %\nO7300\nG21 G90 G95 G18 G54\nG109 L1\nM98 P7301\nM950\nG109 L2\nT002.01 M6 (BOR D10)\nG97 S1000 M203\nG0 X0. Z5.\nG1 Z-15. F0.1\nG0 X100. Z50.\nM950\nM30\n%\n
+open @UT@/under2.eia
+open @UT@/hoved2.eia
+ro
+dlg timeline
+wait 5
+winshot @UT@/tidslinje.png
+wtap 500 103
+dlgis
+docis under2.eia
+curis 3
+; oppsettarket og verktøylisten har også verktøyet og nullpunktet i den andre filen
+pick hoved2.eia
+ro
+csv @UT@/to-filer.csv
+filehas @UT@/to-filer.csv T001.01;CNMG;1000;0.1;-55;
+filehas @UT@/to-filer.csv ;3 (under2.eia)
+filehas @UT@/to-filer.csv T002.01;BOR D10;1000;0.1;-15;
+sheet @UT@/to-filer.html
+wait 4
+filehas @UT@/to-filer.html 3 (under2.eia)
+filehas @UT@/to-filer.html G55
+; oppsettarket har tittelen til programmet som er valgt som startprogram
+open tests/gui/vinduer.nc
+ro
+dlg prog
+wtap 60 64
+ro
+sheet @UT@/ark.html
+wait 4
+filehas @UT@/ark.html <div class=sub>DEL B</div>
+quit

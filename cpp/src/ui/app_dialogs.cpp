@@ -19,6 +19,28 @@ std::string ctlName(const std::string& c);
 
 void App::openDlg(const std::string& name, json st) { dlg = name; dlgState = std::move(st); dlgState["_open"] = true; dlgState["_o"] = true; }
 
+// En dialog som vokser etter at den ble åpnet, flyttes opp så knappene nederst ikke havner utenfor vinduet
+static void keepInside() {
+  if (ImGui::IsWindowAppearing()) return;  // plassen midt i vinduet er ikke satt før høyden er kjent
+  const ImVec2 p = ImGui::GetWindowPos(), s = ImGui::GetWindowSize();
+  float* h = ImGui::GetStateStorage()->GetFloatRef(ImGui::GetID("##hoyde"));
+  if (*h == s.y) return;
+  *h = s.y;
+  if (const float y = std::max(0.f, std::min(p.y, ImGui::GetIO().DisplaySize.y - s.y)); y != p.y) ImGui::SetWindowPos(ImVec2(p.x, y));
+}
+bool beginModal(const char* title, bool open, float w, float h) {
+  if (open) ImGui::OpenPopup(title);
+  const ImVec2 D = ImGui::GetIO().DisplaySize;
+  const float W = std::min(w, D.x * 0.98f);
+  ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+  if (h > 0) ImGui::SetNextWindowSize(ImVec2(w, h), ImGuiCond_Appearing);
+  // h = 0: høyden følger innholdet også etter at dialogen er åpnet, så knappene ikke havner under kanten når en linje kommer til
+  ImGui::SetNextWindowSizeConstraints(ImVec2(h > 0 ? 0 : W, 0), ImVec2(h > 0 ? D.x * 0.98f : W, D.y * 0.96f));
+  if (!ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_NoSavedSettings | (h > 0 ? 0 : ImGuiWindowFlags_AlwaysAutoResize))) return false;
+  keepInside();
+  return true;
+}
+
 namespace {
 bool field(const char* label, std::string& v, const char* hint = nullptr, float w = -1) {
   ImGui::TextUnformatted(label);
@@ -38,8 +60,11 @@ bool beginDlg(const char* title, bool& open, float w) {
   if (open) { ImGui::OpenPopup(title); open = false; }
   ImVec2 c = ImGui::GetMainViewport()->GetCenter();
   ImGui::SetNextWindowPos(c, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+  w = std::min(w, ImGui::GetIO().DisplaySize.x * 0.98f);
   ImGui::SetNextWindowSizeConstraints(ImVec2(w, 0), ImVec2(w, ImGui::GetIO().DisplaySize.y * 0.9f));
-  return ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings);
+  if (!ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) return false;
+  keepInside();
+  return true;
 }
 // Piltastene i en liste. Gir true når valget er flyttet, så listen kan rulles til det (ikke i hvert bilde, for da virker ikke hjulet)
 bool listKeys(int& sel) {
@@ -218,7 +243,7 @@ void App::dialogs() {
       std::string q = upper(line.substr(a, c - a));
       std::vector<std::pair<std::string, std::string>> out;
       std::set<std::string> seen;
-      if (sim && (q.empty() || q[0] == '#'))
+      if (fresh() && (q.empty() || q[0] == '#'))
         for (auto& [k, v] : sim->ana->vars) { std::string t = v.n.str ? "#<" + v.n.name + ">" : "#" + std::to_string(v.n.n); if (startsWith(t, q) && seen.insert(t).second) out.push_back({t, v.note.empty() ? varInfo(v.n, sim->m->ctl) : v.note}); }
       for (auto& g : data["ref"]) {
         if (!lang::fits(g["t"], cur()->ctl)) continue;
@@ -433,19 +458,13 @@ void App::dialogs() {
       ImGui::EndPopup();
     }
   } else if (dlg == "stock") {
-    static Stock s; static std::string err;
-    if (open) {
-      Document* d = cur();
-      err.clear();
-      if (d->stock) s = *d->stock;
-      else if (sim && sim->m && guessStock(*sim->m, &tdefs).d > 0) {
-        s = Stock();
-        auto g = guessStock(*sim->m, &tdefs);
-        s.d = g.d; s.l = g.l; s.z = g.z; s.sub = g.hasSub; s.subL = g.subL;
-      } else {
-        s = Stock();
-        auto bb = sim ? sim->m->bounds() : std::nullopt;
-        if (bb) {
+    static Stock s; static std::string err; static bool want = false;  // want: forslaget venter på simuleringen
+    if (open) { err.clear(); want = !cur()->stock; s = want ? Stock() : *cur()->stock; }
+    if (want && fresh()) {
+      want = false;
+      const bool typed = stockJson(s) != stockJson(Stock());
+      if (!typed && !suggestStock(s)) {
+        if (auto bb = sim->m->bounds()) {
           auto upc = [](double v) { return std::ceil(v - 1e-6); };
           s.d = upc(std::max({std::fabs(bb->lo[0]), bb->hi[0], std::fabs(bb->lo[1]), bb->hi[1]}) * 2) + 2;
           s.l = upc(std::max(0.0, -bb->lo[2])) + 5;
@@ -455,7 +474,7 @@ void App::dialogs() {
       }
     }
     if (beginDlg(tr("Emne i plottet"), open, W)) {
-      ImGui::TextWrapped("%s", cur()->stock ? tr("Emnet vises i alle visninger. Med «Solid emne» på tas materialet bort etter hvert som verktøyene går.") : tr("Verdiene er foreslått ut fra banen. Rett dem til det virkelige emnet."));
+      ImGui::TextWrapped("%s", cur()->stock ? tr("Emnet vises i alle visninger. Med «Solid emne» på tas materialet bort etter hvert som verktøyene går.") : want ? tr("Simuleringen er ikke ferdig ennå.") : tr("Verdiene er foreslått ut fra banen. Rett dem til det virkelige emnet."));
       int t = s.cyl ? 0 : 1;
       ImGui::RadioButton(tr("Sylinder (rundt emne)"), &t, 0); ImGui::SameLine(); ImGui::RadioButton(tr("Blokk"), &t, 1);
       s.cyl = t == 0;
@@ -463,7 +482,7 @@ void App::dialogs() {
       if (s.cyl) { numField(tr("Diameter"), s.d); numField(tr("Innerdiameter (rør)"), s.id, tr("0 for massivt emne.")); numField(tr("Lengde"), s.l); numField(tr("Z på forkanten"), s.z, tr("Emnet går fra denne Z og bakover (minus).")); }
       else { numField(tr("X fra"), s.x0); numField(tr("X til"), s.x1); numField(tr("Y fra"), s.y0); numField(tr("Y til"), s.y1); numField(tr("Z fra (bunn)"), s.z0); numField(tr("Z til (topp)"), s.z1); }
       bool hasSub = false;
-      if (sim && sim->m) for (auto& st : sim->m->steps) if (st.sp == 2) { hasSub = true; break; }
+      if (fresh()) for (auto& st : sim->m->steps) if (st.sp == 2) { hasSub = true; break; }
       if (hasSub || s.subL != 0) {
         ImGui::Separator();
         ImGui::Checkbox(tr("Andre spindel jobber på samme emne"), &s.sub);
@@ -473,10 +492,7 @@ void App::dialogs() {
           ImGui::Checkbox(tr("Speil Y på andre spindel"), &s.subMir);
         }
       }
-      if (sim && sim->m && ImGui::Button(tr("Foreslå fra programmet"))) {
-        auto g = guessStock(*sim->m, &tdefs);
-        if (g.d > 0) { s.cyl = true; s.d = g.d; s.l = g.l; s.z = g.z; s.sub = g.hasSub; s.subL = g.subL; s.id = 0; }
-      }
+      if (fresh() && ImGui::Button(tr("Foreslå fra programmet"))) suggestStock(s);
       if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", tr("Diameter fra første planing, forkant fra ilgangene, og avstanden til andre spindel ut fra boringer og planing."));
       if (!err.empty()) { ImGui::PushStyleColor(ImGuiCol_Text, TH.err); ImGui::TextWrapped("%s", err.c_str()); ImGui::PopStyleColor(); }
       if (ImGui::Button(tr("Fjern emnet"))) { cur()->stock.reset(); plotExtra(); saveSession(); close(); }
@@ -584,8 +600,10 @@ void App::dialogs() {
     if (beginDlg(tr("Om ChipHappens"), open, W)) {
       ImGui::PushFont(fUiB, 0); ImGui::TextUnformatted("ChipHappens " NC_VERSJON); ImGui::PopFont();
       ImGui::TextWrapped("%s", tr("NC-editor med Macro B, simulering og tidsberegning for Mazak Integrex, DMG Mori NTX, Fanuc dreiebenk med C/Y og Mazak QuickTurn. Skrevet i C++ med Dear ImGui, GLFW og OpenGL."));
+      ImGui::PushTextWrapPos(0); // stien og navnet på skjermkortet kan være lange
       ImGui::TextDisabled(tr("Innstillinger og økt: %s"), cfgDir.c_str());
       ImGui::TextDisabled(tr("Grafikk: %s"), plot.glInfo.c_str());
+      ImGui::PopTextWrapPos();
       ImGui::TextWrapped("%s", tr("Skrifter: Barlow og JetBrains Mono (SIL Open Font License). Biblioteker: Dear ImGui, GLFW (zlib/MIT), nlohmann/json (MIT), portable-file-dialogs (WTFPL)."));
       if (priBtn(tr("Lukk")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) close();
       ImGui::EndPopup();
@@ -777,7 +795,7 @@ void App::timeReport() {
   }
   TimeCfg tc = O.tm(d->ctl);
   if (ImGui::Button(tr("Kalibrer")) && !isNil(mins) && mins > 0 && m.time > 0) {
-    double nf = tc.factor * mins / m.time;
+    double nf = m.opt.tm.factor * mins / m.time;  // korreksjonen tiden er regnet med. Ved dobbeltklikk er tc alt den nye
     tc.factor = std::max(10.0, std::min(500.0, nf));
     O.time[d->ctl] = tc;
     saveSettings();

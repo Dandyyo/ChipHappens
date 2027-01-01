@@ -102,7 +102,8 @@ void App::frameUI() {
   ImGuiIO& io = ImGui::GetIO();
   frame++;
   pollSim();
-  if (!gDropped.empty()) { auto d = gDropped; gDropped.clear(); openFiles(d); }
+  // en fil som slippes mens en dialog er åpen, venter til den er lukket: dialogen gjelder programmet som var åpent
+  if (!gDropped.empty() && dlg.empty()) { auto d = gDropped; gDropped.clear(); openFiles(d); }
   // avspilling
   if (playing && sim) {
     auto& m = *sim->m;
@@ -258,6 +259,8 @@ void App::runTest() {
     std::string cmd = s.substr(0, sp), arg = sp == std::string::npos ? "" : trim(s.substr(sp + 1));
     std::fprintf(stderr, "test: %s\n", s.c_str());
     if (cmd == "open") openFiles({arg});
+    else if (cmd == "drop") gDropped.push_back(arg);  // filen blir sluppet på vinduet
+    else if (cmd == "size") { int w = 0, h = 0; std::sscanf(arg.c_str(), "%d %d", &w, &h); glfwSetWindowSize((GLFWwindow*)window, w, h); wait = 6; return; }  // størrelsen på vinduet
     else if (cmd == "shot") { gPending.push_back({arg, ImVec4(0, 0, 0, 0)}); wait = 1; return; }
     else if (cmd == "plotshot") { gPending.push_back({arg, ImVec4(gPlotMin.x, gPlotMin.y, gPlotMax.x, gPlotMax.y)}); wait = 1; return; }
     else if (cmd == "lang") setLang(arg);
@@ -268,7 +271,8 @@ void App::runTest() {
       if (t) gPending.push_back({arg, ImVec4(t->Pos.x, t->Pos.y, t->Pos.x + t->Size.x, t->Pos.y + t->Size.y)}); else std::fprintf(stderr, "AVVIK ingen vindu\n");
       wait = 1; return;
     }
-    else if (cmd == "dlg") { if (arg == "cycle") cycleDlg(); else if (arg == "assist") openDlg(arg, {{"line", ed().cur.line}}); else openDlg(arg); wait = 4; return; }
+    else if (cmd == "dlg") { if (arg == "cycle") cycleDlg(); else if (arg == "assist") openDlg(arg, {{"line", ed().cur.line}}); else if (arg.rfind("send ", 0) == 0) openDlg("send", {{"dest", std::atoi(arg.c_str() + 5)}}); else openDlg(arg); wait = 4; return; }
+    else if (cmd == "ctl") { setCtl(cur(), arg); cur()->autoCtl = false; refresh(); }  // maskinen, som i statuslinjen
     else if (cmd == "meas") { measMode(std::atoi(arg.c_str())); wait = 2; return; }
     else if (cmd == "click") { char ax[8] = ""; double a = 0, b = 0; if (std::sscanf(arg.c_str(), "%7s %lf %lf", ax, &a, &b) == 3) plot.clickAt(ax, a, b); wait = 3; return; }
     else if (cmd == "measis") { bool ok = !measOut.empty() && measOut[0].find(arg) != std::string::npos; std::fprintf(stderr, "%s måling: %s\n", ok ? "OK" : "AVVIK", measOut.empty() ? "ingen" : measOut[0].c_str()); }
@@ -321,6 +325,7 @@ void App::runTest() {
     else if (cmd == "plot") O.plot = arg == "1";
     else if (cmd == "side") O.side = arg == "1";
     // vent N bilder. «ro» venter til alt i bakgrunnen er ferdig, og er det som skal brukes før en kontroll eller et bilde
+    else if (cmd == "sleep") std::this_thread::sleep_for(std::chrono::milliseconds(std::atoi(arg.c_str())));  // ett tregt bilde: bakgrunnsarbeidet blir ferdig imens
     else if (cmd == "ro") {
       if (!calm) t0 = ImGui::GetTime();
       calm = idle() ? calm + 1 : 1;
@@ -340,6 +345,7 @@ void App::runTest() {
       const std::string got = std::to_string(O.watches.size()) + " " + std::to_string(O.dests.size()) + " " + std::to_string(O.recent.size());
       std::fprintf(stderr, "%s lister: %s\n", got == arg ? "OK" : "AVVIK", got.c_str());
     }
+    else if (cmd == "statusis") std::fprintf(stderr, "%s status: %s\n", simStatus.find(arg) != std::string::npos ? "OK" : "AVVIK", simStatus.c_str());
     else if (cmd == "msgis") std::fprintf(stderr, "%s melding: %s\n", msgText.find(arg) != std::string::npos ? "OK" : "AVVIK", msgText.c_str());
     else if (cmd == "rmfile") std::remove(arg.c_str());
     else if (cmd == "key") { ed().focused = true; ImGuiKey k = arg == "enter" ? ImGuiKey_Enter : arg == "bs" ? ImGuiKey_Backspace : arg == "del" ? ImGuiKey_Delete : arg == "home" ? ImGuiKey_Home : arg == "end" ? ImGuiKey_End : arg == "down" ? ImGuiKey_DownArrow : arg == "up" ? ImGuiKey_UpArrow : ImGuiKey_None; ImGui::GetIO().AddKeyEvent(k, true); pendingUp = k; }
@@ -369,6 +375,11 @@ void App::runTest() {
     else if (cmd == "curis") { int l = 0, c = 0; const int q = std::sscanf(arg.c_str(), "%d %d", &l, &c); const Pos p = ed().cur; std::fprintf(stderr, "%s markør: linje %d kolonne %d\n", p.line + 1 == l && (q < 2 || p.col == c) ? "OK" : "AVVIK", p.line + 1, p.col); }
     else if (cmd == "topis") std::fprintf(stderr, "%s øverste linje er %d\n", ed().top() + 1 == std::atoi(arg.c_str()) ? "OK" : "AVVIK", ed().top() + 1);
     else if (cmd == "caretvis") std::fprintf(stderr, "%s markøren er på %.0f, plottet begynner på %.0f\n", ed().caretScreen.x < gPlotMin.x ? "OK" : "AVVIK", ed().caretScreen.x, gPlotMin.x);
+    else if (cmd == "dlgfits") {  // hele dialogen er inne i vinduet, så knappene kan nås
+      const ImGuiWindow* t = ImGui::GetTopMostPopupModal(); const ImVec2 D = ImGui::GetIO().DisplaySize;
+      const bool ok = t && t->Pos.x >= 0 && t->Pos.y >= 0 && t->Pos.x + t->Size.x <= D.x && t->Pos.y + t->Size.y <= D.y;
+      std::fprintf(stderr, "%s dialogen %s er på %.0f, %.0f og er %.0f x %.0f\n", ok ? "OK" : "AVVIK", dlg.c_str(), t ? t->Pos.x : 0, t ? t->Pos.y : 0, t ? t->Size.x : 0, t ? t->Size.y : 0);
+    }
     else if (cmd == "dlgis") std::fprintf(stderr, "%s dialog: %s\n", dlg == arg ? "OK" : "AVVIK", dlg.c_str());
     else if (cmd == "dlghel") {  // alt i dialogen vises uten rulling, så knappene kan ses
       const ImGuiWindow* t = ImGui::GetTopMostPopupModal();
@@ -395,6 +406,12 @@ void App::runTest() {
     else if (cmd == "back") back();
     // writefile FIL TEKST: en annen har lagret filen. Tiden settes fram, for den regnes i hele sekunder
     else if (cmd == "writefile") { auto k = arg.find(' '); const std::string f = arg.substr(0, k); files::writeAtomic(f, unescape(arg.substr(k + 1))); static int n = 0; std::error_code ec; const auto p = std::filesystem::u8path(f); std::filesystem::last_write_time(p, std::filesystem::last_write_time(p, ec) + std::chrono::seconds(5 * ++n), ec); }
+    else if (cmd == "mkprog") {  // mkprog N FIL: N matebevegelser uten F på hver sin linje, og så en utenfor X400
+      int n = 0, k = 0; std::sscanf(arg.c_str(), "%d %n", &n, &k);
+      std::string t = "%\nO7100 (LANGT)\nG21 G90 G95 G18 G54\nT0101 (CNMG 120408)\nG97 S1000 M3\nG0 X100. Z5.\n";
+      for (int i = 0; i < n; i++) t += "G1 X" + std::to_string(90 - i % 7) + ". Z-" + std::to_string(1 + i / 100) + ".\n";
+      if (!files::writeAtomic(arg.substr((size_t)k), t + "G0 Z50.\nX500.\nM30\n%\n")) std::fprintf(stderr, "AVVIK %s\n", s.c_str());
+    }
     else if (cmd == "mkfiles") {  // N MAPPE: N små programmer, der bare det siste er nytt
       int n = 0, k = 0; std::sscanf(arg.c_str(), "%d %n", &n, &k);
       const auto dir = std::filesystem::u8path(arg.substr((size_t)k)); std::filesystem::create_directories(dir);

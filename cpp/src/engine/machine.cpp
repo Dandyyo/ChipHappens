@@ -83,7 +83,8 @@ Machine::Machine(const std::vector<const Doc*>& docs, int main, const Opt& o) : 
 }
 
 void Machine::warn(const std::string& msg, const std::string& sev, bool once) {
-  if (probs.size() >= 500) return;  // listen er full: et program med feil på hver linje skal ikke bruke tid på resten
+  // Listen er full: et program med meldinger på hver linje skal ikke bruke tid på resten. En feil sent i programmet får likevel plass
+  if (probs.size() >= (sev == "feil" && !opt.legacyTime ? 1000u : 500u)) return;
   int doc = fr.empty() ? ix->docId : fr.back().ix->docId;
   std::string k = once ? msg : msg + std::to_string(line) + ":" + std::to_string(doc);
   if (seen.count(k)) return;

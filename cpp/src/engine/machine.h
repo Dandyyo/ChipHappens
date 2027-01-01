@@ -130,6 +130,7 @@ struct Machine : Ctx {
 
   // Ctx
   double get(const VK& k) override;
+  int depth() const { return (int)fr.size() - 1; }  // nivået nå, som i tf. -1: programmet er ferdig
   void warn(const std::string& msg) override { warn(msg, "info", true); }
   void warn(const std::string& msg, const std::string& sev, bool once = true);
 
