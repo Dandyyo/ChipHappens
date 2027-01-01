@@ -37,6 +37,14 @@ int main() {
   r = mill("BOR D8", "G0 X0. Y0. Z2.\nG1 Z-20. F1000"); near("bor fz", at(*r, 9).fz, 0.1, 0.002);
   r = go("%\nO1\nG21 G90 G95 G18 G54\nN1 T1 M6 (CNMG 120408)\nM202\nG10.9 X1\nG97 S500 M203\nG0 X94. Z2.\nG1 Z-30. F0.3\nG0 X96. Z2.\nX90.\nG1 Z-20. F0.2\nM30\n%", false, 95);
   near("dreiing ap", at(*r, 9).ap, 3.09, 0.15); near("dreiing f", at(*r, 9).fz, 0.3, 0.002); near("dreiing ap 2", at(*r, 12).ap, 2, 0.15);
+  // konstant skjærefart: S er m/min, og matingen per omdreining er den som står i programmet, på diameteren og ved planing
+  for (const char* S : {"G97 S500 M203\n(samme)\n", "G50 S3000\nG96 S200 M203\n"}) {
+    r = go(std::string("%\nO1\nG21 G90 G95 G18 G54\nN1 T1 M6 (CNMG 120408)\nM202\nG10.9 X1\n") + S + "G0 X94. Z2.\nG1 Z-30. F0.25\nG0 X104. Z5.\nX94. Z-2.\nG1 X40.\nG0 Z5.\nX86.\nG1 Z-20.\nM30\n%", false, 95);
+    const std::string n = S[2] == '7' ? "G97 " : "G96 ";
+    near(n + "lengde f", at(*r, 10).fz, 0.25, 0.002); near(n + "planing f", at(*r, 13).fz, 0.25, 0.003); near(n + "planing ap", at(*r, 13).ap, 2, 0.15); near(n + "lengde 2 f", at(*r, 16).fz, 0.25, 0.002);
+    std::vector<double> u; const auto p = loadPeaks(*r->m, r->L, LOAD_HEX, 1.6, u);
+    near(n + "topper i sponlykkelse", (double)p.size(), 0, 0);
+  }
   // topp: samme fres tar jevnt 1 mm, og så et steg med 6 mm
   std::string P; int l = 8; for (int i = 0; i < 6; i++) { char b[200]; std::snprintf(b, sizeof b, "G0 X-80. Y%d. Z-5.\nG1 X80. F1000\nG0 Z5.\n", -44 + i); P += b; }
   P += "G0 X-80. Y-33. Z-5.\nG1 X80. F1000"; l += 6 * 3 + 1;
