@@ -20,3 +20,16 @@ loft.step 4824.2352 2123.2500 1
 vridd.step 7653.3333 2364.2621 1
 hyperbel.step 10640.5234 3056.9534 1
 sammenstilling-in.step 93473.7259 23649.6698 5
+# kurven går gjennom aksen: nese med ellipse, parabel og sirkelbue, og et hull med ellipsebunn. -topp har ingen skjøt, og kurven
+# ligger på motsatt side og går motsatt vei. -grader har grader i TRIMMED_CURVE og ORIENTED_FACE
+ellipsenese.step 50265.4825 7133.1680 1
+ellipsenese-topp.step 50265.4825 7133.1680 1
+parabelnese.step 37699.1118 5902.0766 1
+ogive.step 59171.4855 8037.7039 1
+ogive-grader.step 59171.4855 8037.7039 1
+ellipsebunn.step 45867.2527 8323.4536 1
+# kule Ø400 i én flate (over 150 000 punkter), to bokser og en hul boks som flatemodell, og en sammenstilling der hver del
+# er nevnt en gang til for kontrollverdiene. Regnet for hånd
+kule-stor.step 33510321.6383 502654.8246 1
+flatemodell-skall.step 10000 4600 3
+kontrollverdier.step 6000 3400 3
