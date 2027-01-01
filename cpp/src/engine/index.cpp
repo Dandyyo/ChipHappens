@@ -85,6 +85,13 @@ static IndexP index0(const Doc& doc) {
   return ixp;
 }
 
+IndexP indexLines(const std::vector<std::string>& ls) {
+  Doc d; d.lines = ls;
+  auto ix = index0(d);
+  ix->doc = nullptr;
+  return ix;
+}
+
 namespace {
 struct Key { int id; long long ver; std::string ctl; const void* lines; };
 std::mutex mu;
@@ -121,10 +128,26 @@ std::string progName(const ProgId& o, const Index& ix) {
 }
 std::string progName(const Prog& p, const Index& ix) { return progName(p.o, ix); }
 
+int findLabel(const Prog& p, long long n, int from) {
+  auto it = p.labels.find(n);
+  if (it == p.labels.end()) return -1;
+  for (int l : it->second) if (l >= from) return l;
+  return it->second[0];
+}
+// Filnavnet uten mappe og endelse, skrevet som et programnavn
+static std::string fileName(std::string f) {
+  if (auto a = f.find_last_of("/\\"); a != std::string::npos) f = f.substr(a + 1);
+  if (auto b = f.rfind('.'); b != std::string::npos) f = f.substr(0, b);
+  f = upper(f);
+  f.erase(std::remove(f.begin(), f.end(), ' '), f.end());
+  return f;
+}
+
 bool findProg(const std::vector<IndexP>& all, const ProgId& o, const Index* first, Found& out) {
   auto look = [&](const Index* ix) {
     for (auto& p : ix->progs) if (p.o == o) { out = {ix, &p}; return true; }
-    if (!o.str) for (auto& p : ix->progs) if (!p.o.has && p.hasFo && p.fo == o.n) { out = {ix, &p}; return true; }
+    const bool nm = o.str && fileName(ix->docName) == o.s;  // filen SUB.EIA uten O-nummer er programmet <SUB>
+    for (auto& p : ix->progs) if (!p.o.has && (o.str ? nm : p.hasFo && p.fo == o.n)) { out = {ix, &p}; return true; }
     return false;
   };
   if (first && look(first)) return true;

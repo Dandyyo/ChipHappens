@@ -711,11 +711,11 @@ void Machine::jump(double n) {
   for (int x : it->second) if (x >= f.pc) { to = x; break; }
   f.pc = to;
 }
-void Machine::call(long long o, const std::vector<std::pair<int, double>>* locals, int kind, long long l) {
+void Machine::call(const ProgId& o, const std::vector<std::pair<int, double>>* locals, int kind, long long l) {
   if (l <= 0) return;
   if (fr.size() > 25) fail(tr("For mange underprogramnivåer"));
   Found r;
-  if (!findProg(all, pidNum(o), top().ix, r)) { warn(tr("Finner ikke program O") + pad4(o) + tr(" – åpne filen for å simulere kallet"), "info"); event(TK_CALL, opt.tm.extCall); return; }
+  if (!findProg(all, o, top().ix, r)) { warn((o.str ? std::string(tr("Finner ikke program")) + " " + progName(o, *ix) : tr("Finner ikke program O") + pad4(o.n)) + tr(" – åpne filen for å simulere kallet"), "info"); event(TK_CALL, opt.tm.extCall); return; }
   auto loc = kind == 2 ? std::make_shared<Loc>() : top().loc;
   Frame f{r.ix, r.p, r.p->start, loc, kind, l};
   if (locals) f.args = *locals;
@@ -786,7 +786,7 @@ void Machine::block(const Block& b, int i) {
     jump(n);
     return;
   }
-  if (!s->words.empty()) words(b, s->words);
+  if (!s->words.empty()) words(b, *s);
 }
 void Machine::print(const Block& b) {
   std::string t, src = b.out;
@@ -823,7 +823,8 @@ const char* Machine::counts(const Block& b, const std::vector<Word>& ws) const {
   }
   return drill ? "K" : "";
 }
-void Machine::words(const Block& blk, const std::vector<Word>& ws) {
+void Machine::words(const Block& blk, const Stmts& st) {
+  const auto& ws = st.words;
   double W[NW]; bool has[NW] = {}, dec[NW] = {};
   for (int i = 0; i < NW; i++) W[i] = NIL;
   std::vector<int> G; std::vector<int> M; std::vector<double> Ts;
@@ -854,7 +855,8 @@ void Machine::words(const Block& blk, const std::vector<Word>& ws) {
   for (int g : G) if (linksG.count(g)) { lk = g; break; }
   if (cg != INT_MIN || lk != INT_MIN) {
     double o = lk != INT_MIN ? (double)linksG[lk] : (H('P') ? Wv('P') : NIL);
-    if (isNil(o)) fail("G" + (cg == INT_MIN ? std::string("undefined") : gName(cg)) + tr(" mangler P (programnummer)"));
+    const bool nm = lk == INT_MIN && st.call.has;  // G65 <NAVN>
+    if (isNil(o) && !nm) fail("G" + (cg == INT_MIN ? std::string("undefined") : gName(cg)) + tr(" mangler P (programnummer)"));
     std::vector<std::pair<int, double>> loc;
     int set_ = 0, k = -1;
     for (auto& [L, val] : ev) {
@@ -864,8 +866,9 @@ void Machine::words(const Block& blk, const std::vector<Word>& ws) {
       else if (argOf(L)) loc.push_back({argOf(L), val});
     }
     long long l = H('L') ? dll(Wv('L')) : 1;
-    if (cg != INT_MIN && cg >= 660) { modal = Modal{roundLL(o), loc, l}; return; }
-    call(roundLL(o), &loc, 2, l);
+    const ProgId id = nm ? st.call : pidNum(roundLL(o));
+    if (cg != INT_MIN && cg >= 660) { modal = Modal{id, loc, l}; return; }
+    call(id, &loc, 2, l);
     return;
   }
   if (hasG(670)) modal.reset();
@@ -873,7 +876,7 @@ void Machine::words(const Block& blk, const std::vector<Word>& ws) {
     if (H('T')) pend = Wv('T');
     std::vector<std::pair<int, double>> loc;
     for (auto& [L, val] : ev) if (L && argOf(L)) loc.push_back({argOf(L), val});
-    call(linksM[x], &loc, 2);
+    call(pidNum(linksM[x]), &loc, 2);
     return;
   }
   if (!opt.legacyTime && md->g109 && hasG(1120)) return;  // Integrex: M, S, T og B i blokken går til den andre kanalen
@@ -984,7 +987,7 @@ void Machine::words(const Block& blk, const std::vector<Word>& ws) {
       fig = Fig{fr.size(), p, c, NIL, 0};
     };
     if (pv && !H('P')) { warn(tr("M98: programnummeret er en variabel uten verdi, kallet hoppes over. Sett startverdi under Makro."), "info", false); return; }
-    if (!pv) {
+    if (!pv && !st.call.has) {
       if (isNil(seq)) fail(tr("M98 mangler P eller H"));
       if (l <= 0) return;
       Frame& f = top();
@@ -997,16 +1000,17 @@ void Machine::words(const Block& blk, const std::vector<Word>& ws) {
       figur(l);
       return;
     }
-    long long o = roundLL(Wv('P'));
+    ProgId o = st.call.has ? st.call : pidNum(roundLL(Wv('P')));
     Found tmp;
-    if (o >= 10000 && !findProg(all, pidNum(o), top().ix, tmp)) { l = o / 10000; o %= 10000; }
+    // P30010 er tre ganger O0010 på Fanuc. Mazak har opptil åtte siffer i P og antallet i L
+    if (!st.call.has && o.n >= 10000 && (opt.legacyTime || !maz) && !findProg(all, o, top().ix, tmp)) { l = o.n / 10000; o.n %= 10000; }
     size_t n0 = fr.size();
     call(o, nullptr, 1, l);
     if (fr.size() > n0) figur(l);
     if (!isNil(seq) && fr.size() > n0) {
       Frame& f = top();
       auto it = f.p->labels.find(roundLL(seq));
-      if (it == f.p->labels.end()) fail(tr("M98: finner ikke N") + fmt(seq) + tr(" i O") + std::to_string(o));
+      if (it == f.p->labels.end()) fail(tr("M98: finner ikke N") + fmt(seq) + (o.str ? tr(" i ") + progName(o, *ix) : tr(" i O") + std::to_string(o.n)));
       f.pc = f.start = it->second[0];
     }
     return;
@@ -1516,7 +1520,7 @@ Machine::Contour Machine::contour(double P, double Q, bool finish) {
       if (b.empty || b.bad || (b.skip && opt.skip)) continue;
       line = i; cur = &b;
       for (auto& s : b.st.asg) set(b.evalRef(s.ref, *this), b.eval(s.e, *this));
-      if (!b.st.words.empty()) words(b, b.st.words);
+      if (!b.st.words.empty()) words(b, b.st);
       if (fr.size() != depth) {
         if (fr.size() > depth) fr.erase(fr.begin() + (long)depth, fr.end());
         fail(tr("Underprogramkall eller retur inne i konturen til en dreiesyklus støttes ikke"));

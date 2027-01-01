@@ -592,15 +592,14 @@ void App::dialogs() {
       std::string a = S.value("a", "10"), s = S.value("s", "10");
       field(tr("Start"), a); field(tr("Steg"), s);
       S["a"] = a; S["s"] = s;
-      ImGui::PushTextWrapPos(0); ImGui::TextDisabled("%s", tr("GOTO, M98 H/Q, M99 P og P/Q i G70–G73 oppdateres. Beregnede hopp (GOTO#1) må du kontrollere selv.")); ImGui::PopTextWrapPos();
+      ImGui::PushTextWrapPos(0); ImGui::TextDisabled("%s", tr("GOTO, M98 H/Q, M99 P og P/Q i G70–G73 og G270–G273 oppdateres. Beregnede hopp (GOTO#1) må du kontrollere selv.")); ImGui::PopTextWrapPos();
       if (ImGui::Button(tr("Avbryt"))) close();
       ImGui::SameLine();
       if (priBtn(tr("Omnummerer"))) {
         long long st = std::max(1LL, (long long)std::llround(N0(parseNum(a)) ? parseNum(a) : 10)), sp = std::max(1LL, (long long)std::llround(N0(parseNum(s)) ? parseNum(s) : 10));
         auto r = ops::renumber(cur()->text.lines, st, sp, mode == 0 ? "alle" : mode == 1 ? "fins" : "verktoy");
-        bool dyn = false;
-        for (auto& t : cur()->text.lines) { auto b = parse(t); if (b->st.go.has && b->st.go.f >= 0) dyn = true; }
-        applyLines(r.lines, tr("Omnummerert, ") + std::to_string(r.hop) + tr(" henvisninger oppdatert") + (dyn ? tr(". Programmet har beregnede hopp: kontroller dem.") : "") + (r.unsure.empty() ? "" : tr(". Linje ") + std::to_string(r.unsure[0] + 1) + tr(" viser til flere programmer: rett den selv.")));
+        if (r.last > 99999) { msg(tr("Ingenting er endret: N-numre har høyst fem sifre. Velg et mindre steg, eller bare linjer som har N."), 8); close(); }
+        else applyLines(r.lines, tr("Omnummerert, ") + std::to_string(r.hop) + tr(" henvisninger oppdatert") + (r.dyn ? tr(". Programmet har beregnede hopp: kontroller dem.") : "") + (r.unsure.empty() ? "" : tr(". Linje ") + std::to_string(r.unsure[0] + 1) + tr(" viser til et N-nummer som finnes flere steder: rett den selv.")));
         close();
       }
       ImGui::EndPopup();
@@ -623,14 +622,14 @@ void App::dialogs() {
       ImGui::RadioButton(tr("Hele programmet"), &rng, 0);
       if (has) { ImGui::SameLine(); ImGui::RadioButton((tr("Merkede linjer (") + std::to_string(sr.first + 1) + "–" + std::to_string(sr.second + 1) + ")").c_str(), &rng, 1); } else rng = 0;
       S["L"] = L; S["op"] = op; S["v"] = v; S["rng"] = rng;
-      ImGui::TextDisabled("%s", tr("Linjer med variabler, G28, G53, G65, G10 og lignende røres ikke. «Legg til» hopper også over G91."));
+      ImGui::PushTextWrapPos(0); ImGui::TextDisabled("%s", tr("Linjer med variabler, G28, G53, G65, G10 og lignende røres ikke, og heller ikke F i gjenging. «Legg til» hopper også over G91.")); ImGui::PopTextWrapPos();
       if (ImGui::Button(tr("Avbryt"))) close();
       ImGui::SameLine();
       if (priBtn(tr("Endre"))) {
         double x = parseNum(v);
         if (isNil(x)) msg(tr("Verdien må være et tall"));
         else {
-          auto r = ops::values(cur()->text.lines, AD[L], op == 0 ? '+' : op == 1 ? '*' : '=', x, O.calc, rng ? sr.first : 0, rng ? sr.second : 1 << 30);
+          auto r = ops::values(cur()->text.lines, AD[L], op == 0 ? '+' : op == 1 ? '*' : '=', x, O.calc, rng ? sr.first : 0, rng ? sr.second : 1 << 30, cur()->ctl);
           applyLines(r.lines, std::to_string(r.n) + tr(" verdier endret, ") + std::to_string(r.skip) + tr(" linjer hoppet over"));
           close();
         }

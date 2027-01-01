@@ -161,7 +161,8 @@ def gui(skript, win=False):
 
 
 enkle = {  # navn: hva den viser. Regnet for hånd, uten filer
-    'nytt': (), 'skjaredata': (), 'maal': (), 'kjoks': (), 'skjaervinkel': (), 'holdere': (), 'g40': (), 'styring': (), 'belastning': (), 'stikk': (), 'fortegn': (), 'innstillinger': (), 'maskiner': (), 'engelsk': (),
+    'nytt': (), 'skjaredata': (), 'maal': (), 'kjoks': (), 'skjaervinkel': (), 'holdere': (), 'g40': (), 'styring': (), 'belastning': (), 'stikk': (),
+    'fortegn': (), 'innstillinger': (), 'maskiner': (), 'engelsk': (), 'omforming': (),
 }
 
 
