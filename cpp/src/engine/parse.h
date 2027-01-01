@@ -73,6 +73,10 @@ struct Block {
   int whileE = -1; long long doN = -1; long long endN = -1;
   bool hasG(int g10) const { for (int g : G) if (g == g10) return true; return false; }
   bool hasM(double m) const { for (double x : M) if (x == m) return true; return false; }
+  // G130 (tornadogjenging), G136 og G137 (måling) og G140 (gravering) kaller en makro hos Mazak
+  bool mazMacro() const { return hasG(1300) || hasG(1360) || hasG(1370) || hasG(1400); }
+  // Makrokall: adressene er argumenter. T er ikke et verktøy, og M er ikke en M-kode
+  bool macroArgs() const { return mazMacro() || hasG(650) || hasG(660) || hasG(661); }
   const Word* word(char L) const { for (auto& w : st.words) if (w.L == L && !w.comma) return &w; return nullptr; }
   const ErrAt* err() const { return errs.empty() ? nullptr : &errs[0]; }
   // Evaluering

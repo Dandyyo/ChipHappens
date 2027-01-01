@@ -116,7 +116,7 @@ void Machine::finish() {
     double rot = std::max(s.dB, s.dC);
     if (rot > 1e-9 && s.len > 1e-9 && rotMax > 0) vm = std::min(vm, s.len * rotMax / rot);  // B/C kan ikke gå fortere
     if (s.len <= 1e-9 && rot > 1e-9) {  // bare dreiing i senter: F er grader per minutt
-      sec[i] += std::max(rotMax > 0 ? rot / rotMax : 0, s.tcp ? 0 : std::hypot(s.dB, s.dC) / vm);
+      sec[i] += std::max(rotMax > 0 ? rot / rotMax : 0, s.dt * 60);
       continue;
     }
     for (int j = s.a; j < s.b; j++) {

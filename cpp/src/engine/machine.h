@@ -94,6 +94,8 @@ struct Machine : Ctx {
   bool run(long long n = 1LL << 60);   // true når ferdig
   double valueAt(const std::string& key, int t) const;  // NaN = tom, *found=false hvis ikke satt
   bool valueAtFound(const std::string& key, int t, double& out) const;
+  const Hist* findHist(const std::string& key) const;  // også navn fra SETVN. nullptr: programmet har ikke satt den
+  bool computed(const VK& k) const;  // stilling, modalkoder, klokke og verktøynummer: get() regner dem, og historikken har dem ikke
   struct BB { V3 lo, hi; };
   std::optional<BB> bounds(int fltMode = 0, double fltV = 0) const;  // 0 alle, 1 verktøy k, 2 spindel
   void finish();     // tidsberegning etter kjøring
@@ -198,6 +200,7 @@ struct Machine : Ctx {
   std::optional<V3> refw;
   int tool = -1;
   std::array<double, 4> lastRot{0, NIL, 0, 0};
+  std::array<double, 4> fed{0, NIL, 0, 0};  // stillingen mating av A, B, C og C2 regnes fra: etter siste steg eller indeksering
   TimeState tstate;
   int spinMode = 1;              // 0 fres, 1 hovedspindel, 2 andre spindel
   std::array<bool, 3> spinRun{false, false, false};
