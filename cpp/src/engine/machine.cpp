@@ -352,8 +352,8 @@ void Machine::emit(int t, const std::vector<Pt>& list, bool ref, int ln) {
     if (isNil((*mir)[(size_t)ax[0]]) != isNil((*mir)[(size_t)ax[1]])) s.comp = m.comp == 41 ? 42 : 41;
   }
   if (!isNil(cyl)) s.cyl = cyl;
-  if (t > 0 && !ref && len > 1e-6 && opt.spinCheck && !opt.legacyTime && !spinRun[0] && !spinRun[1] && !spinRun[2] && !(m.mot == 33 || t == 4 || tap))
-    warn(tr("Matebevegelse mens ingen spindel går"), "advarsel");
+  if (t > 0 && !ref && len > 1e-6 && opt.spinCheck && !opt.legacyTime && !spinRun[0] && !spinRun[1] && !spinRun[2] && !(m.mot == 33 || t == 4 || tap) && !noSpin.count(m.T))
+    noSpin[m.T] = {(int)steps.size(), line, fr.empty() ? ix->docId : fr.back().ix->docId};
   if (tool < 0) mkTool(m.T, line, -1);
   s.ti = tool;
   Tool& tl0 = tools[tool];
@@ -457,6 +457,12 @@ void Machine::warnAt(int ln, int doc, const std::string& msg, const std::string&
   probs.push_back({doc, ln, sev, msg});
 }
 /* ---------- Kontroller ---------- */
+// Bare den første i programmet. En målesonde står stille, også når den mates frem til målingen: verktøy som bruker G31, regnes ikke med.
+void Machine::checkSpin() {
+  const std::array<int, 3>* f = nullptr;
+  for (auto& [T, s] : noSpin) if (!probeT.count(T) && (!f || s < *f)) f = &s;
+  if (f) warnAt((*f)[1], (*f)[2], tr("Matebevegelse mens ingen spindel går"), "advarsel");
+}
 // Turtall under mating. Meldingen settes på linjen der S står.
 void Machine::checkSpeed(double rpm) {
   const Mod& m = mod;
@@ -1310,7 +1316,7 @@ bool Machine::gcodes(const std::vector<int>& G, double* W, bool* has, bool* dec)
     }
     case 310: {
       V3 t;
-      if (target(t)) { emit(1, {P3(t)}); skipP = t; warn(tr("G31: simulatoren antar kontakt i sluttpunktet")); return true; }
+      if (target(t)) { probeT.insert(m.T); emit(1, {P3(t)}); skipP = t; warn(tr("G31: simulatoren antar kontakt i sluttpunktet")); return true; }
       return false;
     }
     case 700: case 710: case 720: case 730: case 740: case 750: case 760: turn(one / 10, W, has, dec); return false;

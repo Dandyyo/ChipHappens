@@ -60,6 +60,8 @@ static void gjenging() {
   u = go("maz", "G20 G90 G94 G17\nT1 M6\nM200\nG97 S500 M3\nG0 X0. Y0. Z2.\nG84 Z-1. R0.1 F0.05\nG84 Z-1. R0.1 F25.\nG80\nM30"); lik(u->steg(6, 1).rate, 25, "G84 i tommer, stigning"); lik(u->steg(7, 1).rate, 25, "G84 i tommer per minutt");
   // synkron gjenging starter spindelen selv, og da gjelder det veien opp også
   for (const char* c : {"maz", "fl", "ntx"}) { u = go(c, "G21\nT1 M6\nS500\nG0 X0. Z5.\n" + std::string(c[0] == 'm' ? "G95 G90 G17 " : "G99 ") + "G84 Z-20. R2. F1.25\nG80\nM30"); ok(!u->sier("ingen spindel går"), std::string(c) + ": G84 uten M3 varsler ikke"); }
+  // en målesonde står stille, og den skal ikke skjule at et senere verktøy mangler M3
+  for (std::string F : {"1", ""}) { u = go("maz", MAZ + "M5\nT99 M6\nM19\nG0 X0. Y0. Z5.\nG1 Z2. F1000\nG31 Z-10. F200\nG0 Z50.\nT2 M6\nG0 X5.\nG1 Z-2." + (F.empty() ? "" : " M3") + "\nM30"); ok(u->sier("ingen spindel går") == F.empty(), "måling med G31, og M3 etterpå: " + F); }
   for (const char* c : {"fl", "maz"}) {
     const bool m = std::string(c) == "maz";
     const std::string H = m ? "G21 G90 G94 G18\nG97 S500 M203\nG0 X32. Z2.\n" : "G21 G98\nG97 S500 M3\nG0 X32. Z2.\n";
