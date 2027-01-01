@@ -11,6 +11,6 @@
 3. Åpne **Oppsettark**, og trykk **Lagre og åpne oppsettark …**.
 4. Skriv ut fra nettleseren.
 
-Arket har verktøyliste med avkryssing, S, F, laveste Z og tid per verktøy, i tillegg til nullpunkter, emne, tider, bilde av plottet og plass til merknader. Verktøy og nullpunkter fra underprogrammer i andre åpne filer er også med, med filnavnet ved linjenummeret.
+Arket har verktøyliste med avkryssing, S, F, laveste Z og tid per verktøy, i tillegg til nullpunkter, emne, tider, bilde av plottet og plass til merknader. Verktøy og nullpunkter fra underprogrammer i andre åpne filer er også med, med filnavnet ved linjenummeret. Arket skrives på språket ChipHappens er stilt inn på.
 
 **Lagre verktøyliste som CSV …** gir bare listen, for regneark.
