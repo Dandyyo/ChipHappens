@@ -1385,7 +1385,7 @@ void runSolid(SolidRun& run, const Machine& m) {
     for (int q : st) if (S0[q].t > 0) for (int k = S0[q].a; k <= S0[q].b; k++) { rmin = std::min(rmin, std::hypot(m.pts[k * 3], m.pts[k * 3 + 1])); zl = std::min(zl, m.pts[k * 3 + 2]); zh = std::max(zh, m.pts[k * 3 + 2]); }
     const ToolDef& d = run.defs[s.ti];
     TurnShape sh = makeTurnShape(d, m, st, inner);
-    if (d.round()) centerTool(sh, d, run.start.h);
+    if (d.round() || (d.kind == ToolDef::UNKNOWN && sh.tz == 0 && sh.tr == 0)) centerTool(sh, d, run.start.h);  // et ukjent verktøy på aksen er et bor
     else { circle(sh.nose, sh.cz, sh.cr, std::max(0.05, std::min(d.R, 2.0)), 12); sh.nose = hull(sh.nose); rapidShape(sh, d, run.start.h); addHolder(sh, d, s, rmin, zh - zl); }
     return sh;
   };

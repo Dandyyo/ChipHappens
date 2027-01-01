@@ -131,6 +131,14 @@ static void ilgang() {
   }
 }
 
+// Et verktøy uten kommentar som bare går i senter, er et bor: opp og ned i sitt eget hull er ikke treff, men ilgang rett inn er det
+static void ukjentBor() {
+  const auto a = go(FL + SP + "G0 X0. Z5.\nG83 Z-30. R-3. Q6000 F0.12\nG80\nG0 Z50.\n" + SLUTT, "fl");
+  ok("ukjent bor i eget hull", a->run.hits.empty() && a->run.estHits.empty(), std::to_string(a->run.hits.size()) + " og " + std::to_string(a->run.estHits.size()));
+  const auto b = go(FL + SP + "G0 X0. Z5.\nG1 Z-10. F0.1\nG0 Z5.\nZ-14.\n" + SLUTT, "fl");
+  ok("ukjent bor i ilgang 4 mm inn i bunnen", b->pa(9, b->run.hits) == 1 && b->run.hits.size() == 1, std::to_string(b->run.hits.size()));
+}
+
 // Gjengestål inn i bakkene meldes som et vanlig stål
 static void gjenge() {
   Emne e{60, 80}; e.kjoks.on = true; e.kjoks.setSize(10); e.kjoks.setJaw(0); e.kjoks.z = -40;
@@ -200,7 +208,7 @@ static void sjekkpunkt() {
 }
 
 int main() {
-  plate(); bor(); tapp(); stikk(); ilgang(); gjenge(); langsAksen(); bue(); forslag(); sjekkpunkt();
+  plate(); bor(); tapp(); stikk(); ilgang(); ukjentBor(); gjenge(); langsAksen(); bue(); forslag(); sjekkpunkt();
   std::printf("%d kontroller, %d feil\n", antall, feil);
   return feil != 0;
 }
