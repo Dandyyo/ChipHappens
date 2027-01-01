@@ -116,10 +116,8 @@ void App::xformDlg() {
   dlgState["_o"] = false;
   bool has;
   auto sr = selRange(has);
-  if (open) { ImGui::OpenPopup(tr("Flytt, speil og roter kode")); rng = has ? 1 : 0; pkey.clear(); }
-  ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-  ImGui::SetNextWindowSize(ImVec2(760 * scale, std::min(660 * scale, ImGui::GetIO().DisplaySize.y * 0.92f)), ImGuiCond_Appearing);
-  if (!ImGui::BeginPopupModal(tr("Flytt, speil og roter kode"), nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
+  if (open) { rng = has ? 1 : 0; pkey.clear(); }
+  if (!beginModal(tr("Flytt, speil og roter kode"), open, 760 * scale, 660 * scale)) return;
   auto close = [&] { ImGui::CloseCurrentPopup(); dlg.clear(); };
   const char* KN[10] = {tr("Flytt"), tr("Speil"), tr("Roter"), tr("Skaler"), tr("Bytt adresse"), tr("Fjern adresse"), "R → I/J/K", "I/J/K → R", tr("Absolutt → inkrementelt"), tr("Inkrementelt → absolutt")};
   for (int i = 0; i < 10; i++) {

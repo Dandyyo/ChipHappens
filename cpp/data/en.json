@@ -2579,5 +2579,6 @@
 ", uten bilde av plottet. Slå på Plott under Vis for å få det med.": ", without a picture of the plot. Turn on Plot under View to include it.",
 "Plottet er skjult. Slå det på under Vis først.": "The plot is hidden. Turn it on under View first.",
 "De %d nyeste av %d filer vises. Bruk filteret for å finne resten.": "Showing the %d newest of %d files. Use the filter to find the rest.",
-"Mappen har flere enn %d filer, og bare så mange er lest.": "The folder has more than %d files, and only that many have been read."
+"Mappen har flere enn %d filer, og bare så mange er lest.": "The folder has more than %d files, and only that many have been read.",
+"De %d første av %d meldinger vises.": "Showing the first %d of %d messages."
 }

@@ -1,0 +1,136 @@
+; Stor skrift i et lite vindu: hele dialogen skal være inne i vinduet, så den kan lagres og lukkes
+putfile @UT@/cfg/chiphappens/settings.json {"ui":1.6}
+quit
+=== ny start
+size 1000 650
+open @EKS@/eksempel-integrex.eia
+ro
+dlg goto
+wait 4
+dlgfits
+winshot @UT@/goto.png
+close
+dlg lim
+wait 4
+dlgfits
+winshot @UT@/lim.png
+close
+dlg stock
+wait 4
+dlgfits
+winshot @UT@/stock.png
+close
+dlg renum
+wait 4
+dlgfits
+winshot @UT@/renum.png
+close
+dlg values
+wait 4
+dlgfits
+winshot @UT@/values.png
+close
+dlg prog
+wait 4
+dlgfits
+winshot @UT@/prog.png
+close
+dlg waits
+wait 4
+dlgfits
+winshot @UT@/waits.png
+close
+dlg keys
+wait 4
+dlgfits
+winshot @UT@/keys.png
+close
+dlg about
+wait 4
+dlgfits
+winshot @UT@/about.png
+close
+dlg time
+wait 4
+dlgfits
+winshot @UT@/time.png
+close
+goto 20
+dlg cycle
+wait 4
+dlgfits
+winshot @UT@/cycle.png
+close
+goto 23
+dlg assist
+wait 4
+dlgfits
+winshot @UT@/assist.png
+close
+dlg send
+wait 4
+dlgfits
+winshot @UT@/send.png
+close
+dlg dests
+wait 4
+dlgfits
+winshot @UT@/dests.png
+close
+dlg rename
+wait 4
+dlgfits
+winshot @UT@/rename.png
+close
+dlg report
+wait 4
+dlgfits
+winshot @UT@/report.png
+close
+sel 13 17
+dlg xform
+wait 4
+dlgfits
+winshot @UT@/xform.png
+close
+dlg snip
+wait 4
+dlgfits
+winshot @UT@/snip.png
+close
+dlg hist
+wait 4
+dlgfits
+winshot @UT@/hist.png
+close
+dlg job
+wait 4
+dlgfits
+winshot @UT@/job.png
+close
+dlg sheet
+wait 4
+dlgfits
+winshot @UT@/sheet.png
+close
+dlg timeline
+wait 4
+dlgfits
+winshot @UT@/timeline.png
+close
+dlg settings
+wait 4
+dlgfits
+winshot @UT@/settings.png
+close
+; båndet: knappene som ikke får plass, hentes fram med pilen til høyre
+ribbon plot
+wait 4
+shot @UT@/band1.png
+tap 985 150
+wait 4
+shot @UT@/band2.png
+tap 920 110
+dlgis lim
+close
+quit

@@ -128,8 +128,9 @@ void App::statusBar() {
   }
   ImGui::SameLine();
   int f = 0, w = 0;
-  if (sim) for (auto& x : allProbs()) { if (x.sev == "feil") f++; else if (x.sev == "advarsel") w++; }
-  std::string pt = f || w ? std::to_string(f) + tr(" feil, ") + std::to_string(w) + (w == 1 ? tr(" advarsel") : tr(" advarsler")) : tr("Ingen feil funnet");
+  const bool known = fresh();  // mens det regnes, er feilene fra det forrige programmet
+  if (known) for (auto& x : allProbs()) { if (x.sev == "feil") f++; else if (x.sev == "advarsel") w++; }
+  std::string pt = !known ? tr("Kontroll") : f || w ? std::to_string(f) + tr(" feil, ") + std::to_string(w) + (w == 1 ? tr(" advarsel") : tr(" advarsler")) : tr("Ingen feil funnet");
   ImGui::PushStyleColor(ImGuiCol_Text, f ? TH.err : TH.ink);
   if (ImGui::Button(pt.c_str())) { O.tab = "prob"; O.side = true; }
   ImGui::PopStyleColor();
@@ -672,6 +673,7 @@ void App::probTab() {
     ImGui::Dummy(ImVec2(1, 3));
     ImGui::PopID();
   });
+  if ((int)p.size() > n) { ImGui::PushTextWrapPos(0); ImGui::TextDisabled(tr("De %d første av %d meldinger vises."), n, (int)p.size()); ImGui::PopTextWrapPos(); }
   if (go >= 0) { const Prob x = p[(size_t)go]; Document* d = nullptr; for (auto& q : docs) if (q->id == x.doc) d = q.get(); gotoLine(x.line, d, std::max(0, x.s)); }
 }
 
@@ -706,10 +708,7 @@ void App::plotPanel(float w, float h) {
   if (ib(IC_BOX, tr("Emne"), d->stock.has_value())) openDlg("stock");
   if (ib(IC_LAYERS, tr("Solid emne: ta bort materialet underveis"), O.matSim)) {
     O.matSim = !O.matSim;
-    if (O.matSim && !d->stock && sim && sim->m) {
-      auto g = guessStock(*sim->m, &tdefs);
-      if (g.d > 0) { Stock k; k.d = g.d; k.l = g.l; k.z = g.z; k.sub = g.hasSub; k.subL = g.subL; d->stock = k; plotExtra(); saveSession(); msg(tr("Emnet er foreslått ut fra banen. Kontroller målene under Emne.")); }
-    }
+    if (Stock k; O.matSim && !d->stock && suggestStock(k)) { d->stock = k; plotExtra(); saveSession(); msg(tr("Emnet er foreslått ut fra banen. Kontroller målene under Emne.")); }
     saveSettings(); cutUpdate();
   }
   if (ib(IC_COLUMNS_2, tr("Snitt gjennom emnet"), O.section, O.matSim)) { O.section = !O.section; plot.section = O.section; for (auto& v : plot.vs) v.dirty = true; saveSettings(); }

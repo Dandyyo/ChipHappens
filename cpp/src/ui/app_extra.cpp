@@ -1165,7 +1165,6 @@ void App::snipDlg() {
     if (sel >= 0 && sel < (int)O.snippets.size()) { nm = O.snippets[sel].value("name", ""); ctl = O.snippets[sel].value("ctl", ""); txt = O.snippets[sel].value("text", ""); }
   };
   if (open) {
-    ImGui::OpenPopup(tr("Kodesnutter"));
     if (dlgState.contains("new")) {
       O.snippets.push_back({{"name", tr("Ny snutt")}, {"ctl", cur() ? cur()->ctl : ""}, {"text", dlgState["new"].get<std::string>()}});
       sel = (int)O.snippets.size() - 1; saveSettings();
@@ -1173,9 +1172,7 @@ void App::snipDlg() {
     sel = std::max(0, std::min(sel, (int)O.snippets.size() - 1));
     loadSel();
   }
-  ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-  ImGui::SetNextWindowSize(ImVec2(780 * scale, 520 * scale), ImGuiCond_Appearing);
-  if (!ImGui::BeginPopupModal(tr("Kodesnutter"), nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
+  if (!beginModal(tr("Kodesnutter"), open, 780 * scale, 520 * scale)) return;
   float H = ImGui::GetContentRegionAvail().y - 44 * scale;
   ImGui::BeginChild("l", ImVec2(250 * scale, H), ImGuiChildFlags_Borders);
   const std::vector<std::array<std::string, 2>> CN = [] { std::vector<std::array<std::string, 2>> v{{"", tr("Alle maskiner")}}; for (auto& m : machines()) v.push_back({m.id, tr(m.name)}); return v; }();
@@ -1233,10 +1230,7 @@ void App::histDlg() {
   bool open = dlgState.value("_o", true);
   dlgState["_o"] = false;
   Document* d = cur();
-  if (open) ImGui::OpenPopup(tr("Historikk"));
-  ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-  ImGui::SetNextWindowSize(ImVec2(720 * scale, 520 * scale), ImGuiCond_Appearing);
-  if (!ImGui::BeginPopupModal(tr("Historikk"), nullptr, ImGuiWindowFlags_NoSavedSettings)) return;
+  if (!beginModal(tr("Historikk"), open, 720 * scale, 520 * scale)) return;
   static std::shared_ptr<hist::Job> job;
   static long long jobVer = -1;
   auto halt = [&] { if (job) job->stop = true; job.reset(); histWait = false; };
@@ -1324,12 +1318,9 @@ void App::jobDlg() {
   static json J;
   if (open) {
     if (!loadJobs()) { dlg.clear(); return; }
-    ImGui::OpenPopup(tr("Jobbinfo"));
     J = jobs.contains(jobKey(d)) && jobs[jobKey(d)].is_object() ? jobs[jobKey(d)] : json::object();
   }
-  ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-  ImGui::SetNextWindowSize(ImVec2(560 * scale, 0), ImGuiCond_Appearing);
-  if (!ImGui::BeginPopupModal(tr("Jobbinfo"), nullptr, ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize)) return;
+  if (!beginModal(tr("Jobbinfo"), open, 560 * scale)) return;
   ImGui::TextDisabled("%s", d->name.c_str());
   ImGui::TextDisabled("%s", tr("Vises på oppsettarket. Lagres i innstillingene, ikke i NC-filen."));
   ImGui::Spacing();
@@ -1344,8 +1335,7 @@ void App::jobDlg() {
   }
   if (ImGui::Button(tr("Hent fra programmet"))) {
     // tittel (kommentar på O-linjen) som tegningsnummer, og REV
-    if (sim && sim->ana && sim->ana->ix && !sim->ana->ix->progs.empty()) {
-      std::string t = trim(sim->ana->ix->progs[0].title);
+    if (std::string t = trim(startTitle()); !t.empty()) {
       std::smatch m;
       static const std::regex rev("\\bREV\\.?\\s*([A-Z0-9-]+)", std::regex::icase);
       if (std::regex_search(t, m, rev)) { J["rev"] = m[1].str(); t = trim(t.substr(0, m.position(0))); }

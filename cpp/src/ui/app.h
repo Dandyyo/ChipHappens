@@ -50,6 +50,7 @@ struct SimResult {
 
 struct ToolSum { double t = 0, zmin = 1e300; };
 std::map<int, ToolSum> toolSums(const nc::Machine& m, int doc);  // per verktøylinje: tiden og laveste Z for alle gangene den er kjørt
+bool beginModal(const char* title, bool open, float w, float h = 0);  // dialog midt i vinduet, aldri større enn vinduet. h = 0: så høy som innholdet
 
 struct Pane { EditorView ed; Document* d = nullptr; };
 
@@ -76,7 +77,7 @@ struct App {
   std::mutex mu;
   std::thread worker;
   std::atomic<long long> gen{0};
-  long long wantGen = 0;
+  std::string simKey;  // nøkkelen til simuleringen som gjelder nå
   double changedAt = -1;
   std::string simStatus;
   std::map<std::string, std::shared_ptr<SimResult>> simCache;
@@ -135,6 +136,9 @@ struct App {
   void pollSim();
   void ready();
   bool fresh() { return sim && cur() && sim->docId == cur()->id; }  // simuleringen er av programmet som vises, ikke av det forrige
+  void simText();
+  bool suggestStock(Stock& k);  // emnet ut fra banen. false når simuleringen ikke er klar eller ingenting kan foreslås
+  std::string startTitle();     // kommentaren på O-linjen i programmet som startes
   void findStart(Document& d);
   nc::Opt simOpt(const Document& d) const;
   std::optional<nc::Limits> limOpt(const std::string& ctl) const;
