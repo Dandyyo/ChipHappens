@@ -861,7 +861,7 @@ void App::modelWindow() {
       if (s.maxMore > 0) ImGui::Text(tr("Mest igjen: %s%s mm"), s.maxMore >= std::max(5.0, r.tol * 20) - 0.01 ? tr("over ") : "", fmt(s.maxMore, 3).c_str());
       if (s.maxLess < 0) {
         ImGui::Text(tr("Dypest: %s mm ved Z%s, r %s"), ((-s.maxLess >= std::max(5.0, r.tol * 20) - 0.01 ? tr("over ") : "") + fmt(-s.maxLess, 3)).c_str(), fmt(s.pLess[2], 1).c_str(), fmt(std::hypot(s.pLess[0], s.pLess[1]), 1).c_str());
-        if (s.lineLess >= 0) { ImGui::TextUnformatted(tr("Skåret på")); ImGui::SameLine(0, 4 * scale); if (ImGui::SmallButton((tr("linje ") + std::to_string(s.lineLess + 1)).c_str())) for (auto& x : docs) if (x->id == s.docLess) gotoLine(s.lineLess, x.get()); }
+        if (const Step* q = plot.devStep()) { ImGui::TextUnformatted(tr("Skåret på")); ImGui::SameLine(0, 4 * scale); if (ImGui::SmallButton((tr("linje ") + std::to_string(q->line + 1)).c_str())) for (auto& x : docs) if (x->id == q->doc) { gotoLine(q->line, x.get()); break; } }
       }
       double cell = solidRun ? solidRun->start.h / 2 : 0;
       if (cell > r.tol) { ImGui::PushTextWrapPos(0); ImGui::TextDisabled(tr("Oppløsningen i emnet er opptil %s mm på tvers av vegger. Slå på «Fin oppløsning» for trange toleranser."), fmt(cell, 2).c_str()); ImGui::PopTextWrapPos(); }

@@ -648,8 +648,7 @@ void Plot::setSolid(std::shared_ptr<SolidRun> r) {
         if (pm != mo || pk != k) { placed = mo->placed(ref); placed.build(); pm = mo; pk = k; }
         deviation(mesh, placed, ref.tol, dv, &j->stop);
         if (dv.ok && dv.maxLess < 0 && !j->stop) {
-          int st = stepThatCut(*j->run, *j->m, dv.pLess, want, &cur);
-          if (st >= 0) { dv.lineLess = j->m->steps[st].line; dv.docLess = j->m->steps[st].doc; }
+          dv.stepLess = stepThatCut(*j->run, *j->m, dv.pLess, want, &cur);
         }
       }
       std::lock_guard<std::mutex> g(j->mu);

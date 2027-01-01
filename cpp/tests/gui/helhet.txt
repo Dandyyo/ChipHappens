@@ -1,0 +1,83 @@
+; Mange ting om hverandre, mens det regnes. Etterpå skal simuleringen, kontrollen og emnet være de samme som når programmene
+; åpnes på nytt fra disken i et nytt vindu
+size 1000 700
+plot 0
+putfile @UT@/a.eia %\nO8001 (A)\nG21 G90 G94 G40 G80 G49\n(GROVDREIING)\nT01.01 T02 M6 (CNMG DREIESTAL)\nG0 G53 X0. Y0.\nG53 Z0.\nG10.9 X1\nM202\nG53 B90.\nG54 G18\nG92 S3000 R1\nG96 S200 M203\nG95\nG0 X84. Z0.1\nG1 X-1.6 F0.2\nG0 X76. Z2.\nG1 Z-30. F0.3\nG2 X80. Z-32. R2.\nG0 X84.\nZ2.\nM98 P8002\nG0 X200. Z100.\nM205\nM30\n%\n
+putfile @UT@/b.eia %\nO8002 (B)\nG0 X70. Z2.\nG1 Z-20. F0.25\nX76.\nG0 X84.\nZ2.\nM99\n%\n
+open @UT@/b.eia
+open @UT@/a.eia
+ro
+stock 80 60 0
+matsim 1
+chuck 1 8 1
+; endringer før emnet er ferdig, også i underprogrammet i den andre filen
+goto 12
+key end
+type  (KOMMENTAR)
+wait 3
+split 1
+cmp 1
+pick b.eia
+ctl maz
+goto 4
+key end
+key enter
+type G1 X71. Z-21.
+wait 2
+pick a.eia
+ctl qt
+wait 1
+ctl maz
+lang en
+wait 2
+undo
+undo
+keys ctrl+y
+comp 1
+lang nb
+cmp 0
+dlg settings
+wait 3
+drop @UT@/b.eia
+matsim 0
+wait 1
+matsim 1
+keys escape
+wait 6
+pick a.eia
+goto 1
+key end
+key enter
+type (OVER)
+wait 2
+goto 20
+key end
+key enter
+type G1 X82. Z-33.
+undo
+undo
+wait 30
+keys ctrl+s
+wait 4
+ro
+toolwin T01
+toolset DNMG 150408
+ro
+avtrykk husk
+pick b.eia
+keys ctrl+s
+wait 4
+ro
+dirtyis 0
+avtrykk husk
+quit
+=== ny start
+ro
+dirtyis 0
+avtrykk likt
+pick a.eia
+ro
+dirtyis 0
+avtrykk likt
+emneis nytt
+quit

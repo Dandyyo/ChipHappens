@@ -40,6 +40,7 @@ class Plot {
   bool showSolid = true, section = true;
   void setSolid(std::shared_ptr<SolidRun> r);
   bool solidReady() const { return solid && sCount > 0; }
+  int meshSize() const { return sCount; }  // hjørner i nettet av emnet på skjermen (prøver)
   std::vector<ToolDef> tools;           // geometrien til verktøyene (tegnes i gjeldende posisjon)
   bool showTool = true;
   int holdMode = 0;             // holder: 0 gjennomsiktig, 1 hel, 2 skjult
@@ -51,6 +52,8 @@ class Plot {
   void setSolidCol(int c);
   const char* meshErr = nullptr;        // hvorfor nettet av emnet ikke kunne lages
   DevStats dev;                         // avviket for nettet som vises
+  // Steget som skar dypest. Linjen hentes fra simuleringen som vises: emnet beholdes når linjene over flyttes
+  const nc::Step* devStep() const { return dev.stepLess >= 0 && m && dev.stepLess < (int)m->steps.size() ? &m->steps[(size_t)dev.stepLess] : nullptr; }
   bool devBusy() const;
   bool busy() const;
   void pollMesh();                      // be om emnet i stillingen som vises, og hent nettet når det er klart

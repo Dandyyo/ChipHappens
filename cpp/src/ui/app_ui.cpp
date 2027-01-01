@@ -142,7 +142,10 @@ void App::statusBar() {
     if (x > ImGui::GetItemRectMax().x + 10) { ImGui::SameLine(x); ImGui::TextUnformatted(msgText.c_str()); }
     else {  // en lang melding får en egen boks over linjen, ellers ligger den oppå resten av linjen og kan ikke leses
       const float wrap = 640 * scale, m = 9 * scale;
-      const ImVec2 t = ImGui::CalcTextSize(msgText.c_str(), nullptr, false, wrap), b(W - 12 * scale, p.y - 10 * scale), a(b.x - t.x - 2 * m, b.y - t.y - 2 * m);
+      const ImVec2 t = ImGui::CalcTextSize(msgText.c_str(), nullptr, false, wrap);
+      ImVec2 b(W - 12 * scale, p.y - 10 * scale), a(b.x - t.x - 2 * m, b.y - t.y - 2 * m);
+      // i et lite vindu når dialogen ned hit: da øverst, så den ikke dekker knappene
+      if (const ImGuiWindow* q = ImGui::GetTopMostPopupModal(); q && q->Pos.x + q->Size.x > a.x && q->Pos.y + q->Size.y > a.y) { b.y -= a.y - 10 * scale; a.y = 10 * scale; }
       ImDrawList* f = ImGui::GetForegroundDrawList();
       f->AddRectFilled(a, b, TH.pn, 4 * scale);
       f->AddRect(a, b, TH.mut, 4 * scale);
