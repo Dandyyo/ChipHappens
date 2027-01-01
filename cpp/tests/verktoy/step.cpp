@@ -1,10 +1,10 @@
 // step FASIT.txt: leser STEP-filene i listen og kontrollerer volum, areal, antall legemer og at flatene er lukket.
 // TOM=n: gjør én enhet av hver type tom på tre måter, i hver fil, og prøv hver n-te (skal gi feilmelding eller manglende flater, aldri krasj)
 // step FIL.step: skriver målene. FUZZ=n: n ødelagte utgaver av hver fil i listen (skal aldri krasje eller henge)
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <ctime>
 #include <fstream>
 #include <set>
 #include <sstream>
@@ -93,9 +93,9 @@ int main(int c, char** v) {
         if (x.empty()) x = " ";
       }
       if (rnd(20) == 0) x.resize(rnd(x.size()));
-      const auto t0 = std::chrono::steady_clock::now();
+      const std::clock_t t0 = std::clock();  // prosessortiden: klokketiden blir lang når andre tester bruker maskinen
       loadStep(x, t, I, err);
-      const double sec = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+      const double sec = (double)(std::clock() - t0) / CLOCKS_PER_SEC;
       for (auto& p : t) for (float q : p) if (!std::isfinite(q)) { std::printf("AVVIK %s nr. %d: ugyldig punkt\n", name.c_str(), i); bad++; goto next; }
       next:
       if (sec > 20) { std::printf("TREG %s nr. %d: %.1f s\n", name.c_str(), i, sec); bad++; }
