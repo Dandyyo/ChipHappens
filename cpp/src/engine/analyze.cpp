@@ -53,6 +53,16 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs, bool legac
     }
     return "";
   };
+  // Verktøylisten CAM-programmer skriver øverst, én linje per verktøy: «(T1 | D10 ENDMILL | H1)». Uten den fikk første verktøy
+  // teksten til det siste i listen, og resten ingen.
+  auto tNo = [](const std::string& c) { return c.size() > 1 && (c[0] == 'T' || c[0] == 't') && isDig(c[1]) ? std::strtol(c.c_str() + 1, nullptr, 10) : -1L; };
+  std::map<long, std::string> tList;
+  if (!legacy) for (auto& b : ix.bl) {
+    if (b->word('T')) break;
+    if (b->cm.empty() || !b->st.words.empty()) continue;
+    const std::string c = trim(b->cm[0].t);
+    if (const long n = tNo(c); n > 0) tList.emplace(n, c);
+  }
   std::string lastT = "0"; bool tSince = false; std::string nextT; bool hasNext = false;
   for (auto& p : ix.progs) {
     std::vector<std::pair<long long, std::vector<int>>> ls(p.labels.begin(), p.labels.end());
@@ -125,6 +135,12 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs, bool legac
       tSince = false;
       std::string c1 = cmt(i);
       if (c1.empty()) c1 = tid(i);
+      if (!tList.empty()) {
+        const double tv = parseNum(lastT);
+        const long n = tNo(c1), t = tv >= 0 && tv < 1e9 ? (long)tv : -1, pl = doc.lathe && t >= 100 ? t / 100 : t;  // T0101 er verktøy 1
+        if (c1.empty() || (n > 0 && n != t && n != pl))
+          for (long q : {t, pl}) if (auto k = tList.find(q); k != tList.end()) { c1 = k->second; break; }
+      }
       if (c1.empty() && tc && i > 0 && !ix.bl[i - 1]->cm.empty()) c1 = trim(ix.bl[i - 1]->cm[0].t);
       std::string sub = c1;
       if (!ex.empty()) sub = sub.empty() ? ex : sub + ", " + ex;

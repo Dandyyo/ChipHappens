@@ -52,6 +52,8 @@ struct TurnShape {
 std::vector<std::array<double, 2>> insertPoly(const ToolDef& d, double beta, double e0, double ang, double& cz, double& cr, double* tz = nullptr, double* tr = nullptr);
 
 struct SolidRun {
+  long long gen = [] { static std::atomic<long long> n{0}; return ++n; }();  // til nøkler for mellomlagring: en ny beregning kan få samme adresse
+  uint64_t path = 0, key = 0;           // solidPath og solidKey for det som ble regnet
   Solid start;
   SubXf xf;
   std::vector<ToolDef> defs;            // per verktøyindeks
@@ -87,6 +89,10 @@ void inferGrooves(const nc::Machine& m, std::vector<ToolDef>& defs);
 bool fitGroove(const SolidRun& run, const nc::Machine& m, const std::vector<int>& ti, const std::function<float(double z, double r)>& dist, ToolDef& d);
 // Kjør hele programmet (kan ta litt tid; kalles i bakgrunnen)
 void runSolid(SolidRun& run, const nc::Machine& m);
+// Alt beregningen leser av banen, og av resten (verktøy, kompensert bane, emne og oppspenning), som ett tall. Er tallene like, blir
+// emnet likt: da kan en endring i kommentarer, S, F og M-koder beholde det som er regnet. Nye felt som runSolid leser, må inn her.
+uint64_t solidPath(const nc::Machine& m);
+uint64_t solidKey(const SolidRun& run, const std::string& stock);
 // Fortsett fra steg "from" til "to"
 void solidAdvance(const SolidRun& run, const nc::Machine& m, Solid& cur, int from, int to);
 // Emnet etter pos steg

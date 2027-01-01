@@ -55,6 +55,13 @@ static void gjenging() {
   u = go("maz", MAZ + "G0 X0. Y0. Z50.\nG84.2 Z-20. R2. F1.25 H0\nG80\nM30"); lik(u->steg(6, 1).rate, 625, "G84.2");
   u = go("maz", MAZ + "G0 X0. Y0. Z50.\nG284.2 Z-20. R-5. F625.\nG95 G284.2 Z-20. R-5. F1.25\nG80\nM30"); lik(u->steg(6, 1).rate, 625, "G284.2 i G94 er mm/min"); lik(u->steg(7, 1).rate, 625, "G284.2 i G95");
   u = go("fl", "G21 G98\nT0101\nG97 S500 M3\nG0 X0. Z5.\nG84 Z-20. R-3. F625.\nG80\nM30"); lik(u->steg(5, 1).rate, 625, "G84 i G98 på Fanuc er mm/min");
+  // 300 mm finnes ikke som stigning: da er F mm/min, slik bokens egne eksempler er skrevet (G84 Z-90. R3. F250 M03)
+  u = go("maz", MAZ + "G0 X0. Y0. Z50.\nG84 Z-20. R2. F625.\nG80\nM30"); lik(u->steg(6, 1).rate, 625, "G84 med mm/min i G94 på Integrex"); lik(u->steg(6, 1).dt * 60, 2.112, "G84 med mm/min, tid ned");
+  u = go("maz", "G20 G90 G94 G17\nT1 M6\nM200\nG97 S500 M3\nG0 X0. Y0. Z2.\nG84 Z-1. R0.1 F0.05\nG84 Z-1. R0.1 F25.\nG80\nM30"); lik(u->steg(6, 1).rate, 25, "G84 i tommer, stigning"); lik(u->steg(7, 1).rate, 25, "G84 i tommer per minutt");
+  // synkron gjenging starter spindelen selv, og da gjelder det veien opp også
+  for (const char* c : {"maz", "fl", "ntx"}) { u = go(c, "G21\nT1 M6\nS500\nG0 X0. Z5.\n" + std::string(c[0] == 'm' ? "G95 G90 G17 " : "G99 ") + "G84 Z-20. R2. F1.25\nG80\nM30"); ok(!u->sier("ingen spindel går"), std::string(c) + ": G84 uten M3 varsler ikke"); }
+  // en målesonde står stille, og den skal ikke skjule at et senere verktøy mangler M3
+  for (std::string F : {"1", ""}) { u = go("maz", MAZ + "M5\nT99 M6\nM19\nG0 X0. Y0. Z5.\nG1 Z2. F1000\nG31 Z-10. F200\nG0 Z50.\nT2 M6\nG0 X5.\nG1 Z-2." + (F.empty() ? "" : " M3") + "\nM30"); ok(u->sier("ingen spindel går") == F.empty(), "måling med G31, og M3 etterpå: " + F); }
   for (const char* c : {"fl", "maz"}) {
     const bool m = std::string(c) == "maz";
     const std::string H = m ? "G21 G90 G94 G18\nG97 S500 M203\nG0 X32. Z2.\n" : "G21 G98\nG97 S500 M3\nG0 X32. Z2.\n";
@@ -203,6 +210,8 @@ static void variabler() {
   // ID-koden i T er ikke en del av nummeret
   ok(!go("maz", "T001.01 M6\nG43 H1 Z50.\nT002.02 M6\nG43 H2 Z50.\nM30")->sier("brukes sammen med"), "H1 til T1.01"); ok(go("maz", "T001.01 M6\nG43 H2 Z50.\nM30")->sier("H2 brukes sammen med T1.01"), "H2 til T1.01");
   { std::string t; for (int i = 1; i < 5; i++) { auto q = std::to_string(i); t += "T" + q + ".01 M6\nG41 D" + std::to_string(50 + i) + " G1 X10. F100.\nG40 X0.\n"; } ok(!go("maz", t + "M30")->sier("brukes sammen med"), "D = T + 50 med ID-kode"); }
+  { std::string t; for (int i = 1; i < 4; i++) { auto q = std::to_string(i); t += "T100" + q + " M6\nG43 H" + q + " Z50.\n"; }
+    ok(!go("ntx", t + "G41 D3 G1 X10. F0.1\nG40 X0.\nM30")->sier("brukes sammen med"), "D følger H når T er 1001–1003"); ok(go("ntx", t + "G41 D2 G1 X10. F0.1\nG40 X0.\nM30")->sier("D2 brukes sammen med T1003"), "feil D når T er 1001–1003"); }
 }
 // Regler som virker samtidig
 static void samspill() {

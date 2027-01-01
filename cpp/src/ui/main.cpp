@@ -367,7 +367,16 @@ void App::runTest() {
     else if (cmd == "topis") std::fprintf(stderr, "%s øverste linje er %d\n", ed().top() + 1 == std::atoi(arg.c_str()) ? "OK" : "AVVIK", ed().top() + 1);
     else if (cmd == "caretvis") std::fprintf(stderr, "%s markøren er på %.0f, plottet begynner på %.0f\n", ed().caretScreen.x < gPlotMin.x ? "OK" : "AVVIK", ed().caretScreen.x, gPlotMin.x);
     else if (cmd == "dlgis") std::fprintf(stderr, "%s dialog: %s\n", dlg == arg ? "OK" : "AVVIK", dlg.c_str());
+    else if (cmd == "dlghel") {  // alt i dialogen vises uten rulling, så knappene kan ses
+      const ImGuiWindow* t = ImGui::GetTopMostPopupModal();
+      std::fprintf(stderr, "%s dialogen %s mangler %.0f punkter i høyden\n", t && t->ScrollMax.y <= 0 ? "OK" : "AVVIK", dlg.c_str(), t ? t->ScrollMax.y : -1);
+    }
     else if (cmd == "docis") std::fprintf(stderr, "%s program: %s\n", cur()->name == arg ? "OK" : "AVVIK", cur()->name.c_str());
+    else if (cmd == "emneis") {  // «husk», og så «likt» eller «nytt»: ble emnet regnet på nytt etter endringen?
+      static long long g0 = 0; const long long g = solidRun && solidFresh() ? solidRun->gen : -1;
+      if (arg == "husk") g0 = g;
+      else std::fprintf(stderr, "%s emnet er %s\n", g > 0 && (g == g0) == (arg == "likt") ? "OK" : "AVVIK", g < 0 ? "ikke regnet" : g == g0 ? "likt" : "nytt");
+    }
     else if (cmd == "simis") { std::string n; for (auto& d : docs) if (sim && d->id == sim->docId) n = d->name; std::fprintf(stderr, "%s simulert: %s\n", n == arg ? "OK" : "AVVIK", n.c_str()); }
     else if (cmd == "lines") std::fprintf(stderr, "%s antall linjer: %zu\n", (int)cur()->text.lines.size() == std::atoi(arg.c_str()) ? "OK" : "AVVIK", cur()->text.lines.size());
     else if (cmd == "foldis") std::fprintf(stderr, "%s brettet: %zu\n", (int)cur()->text.folded.size() == std::atoi(arg.c_str()) ? "OK" : "AVVIK", cur()->text.folded.size());
@@ -493,6 +502,7 @@ void App::runTest() {
     else if (cmd == "mark") { ed().setCursor({std::atoi(arg.c_str()) - 1, 0}); toggleMark(); }
     else if (cmd == "hopmark") { hopMark(std::atoi(arg.c_str())); std::fprintf(stderr, "bokmerke: linje %d av %zu\n", ed().cur.line + 1, cur()->text.marks.size()); }
     else if (cmd == "searchall") { allFind = true; allQ = arg; searchAll(); std::fprintf(stderr, "søk i alle: %zu treff\n", allHits.size()); }
+    else if (cmd == "fixlineis") { const int l = fixProbs.empty() ? 0 : fixProbs[0].line + 1; std::fprintf(stderr, "%s første treff i kjoksen: linje %d\n", l == std::atoi(arg.c_str()) ? "OK" : "AVVIK", l); }
     else if (cmd == "posmarks") { posMarksUpdate(); int e = 0; for (auto& q : posMarks) e += q.sev == 0; std::fprintf(stderr, "feilmerker: %zu, %d feil\n", posMarks.size(), e); }
     else if (cmd == "probhas") { bool f = false; for (auto& p : allProbs()) f = f || p.msg.find(arg) != std::string::npos; std::fprintf(stderr, "%s kontroll: %s\n", f ? "OK" : "AVVIK", arg.c_str()); }
     // bp LINJE: stoppunkt av og på. marksis A,B C: bokmerker på linje A og B, og stoppunkt på C. «-» er ingen

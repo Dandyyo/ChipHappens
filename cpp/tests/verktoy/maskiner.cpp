@@ -89,6 +89,8 @@ int main(int argc, char**) {
            {"ntx", "G97 S3200 M13\nG1 Z-5.\nM5\nG1 Z-6.", true, 3, true},
            {"ntx", "M304\nG97 S900 M204\nG1 Z-5.", false, 4, false},
            {"ntx", "G97 S900 M203\nG1 Z-5.\nM205\nG1 Z-6.", true, 3, false},
+           {"ntx", "G97 S3200 M13\nG1 Z-5.\nM46\nG1 Z-6.", false, 0, false},  // M46 slipper C-aksen: resten er dreiing, også før spindelen startes
+           {"maz", "M902\nM200\nG97 S3200 M3\nG1 Z-5.\nM302\nG1 Z-6.", false, 0, false},
            {"maz", "G97 S900 M203\nM5\nG1 Z-5.", false, 3, false},
            {"maz", "G97 S900 M203\nM205\nG1 Z-5.", true, 3, false},
            {"maz", "G97 S900 M303\nM305\nG1 Z-5.", true, 3, false},

@@ -154,7 +154,7 @@ void App::dialogs() {
       ImGui::SetNextItemWidth(-1);
       if (ImGui::InputText("##n", &n, ImGuiInputTextFlags_EnterReturnsTrue)) ok = true;
       S["n"] = n;
-      if (ImGui::Button(tr("Avbryt"))) close();
+      if (ImGui::Button(tr("Avbryt")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) close();
       ImGui::SameLine();
       if ((priBtn(tr("Endre")) || ok) && !trim(n).empty()) {
         for (auto& x : docs) if (x->id == S.value("doc", -1)) { x->name = trim(n); x->path.clear(); x->text.setDirty(); }
@@ -494,7 +494,7 @@ void App::dialogs() {
       field(tr("Start"), a); field(tr("Steg"), s);
       S["a"] = a; S["s"] = s;
       ImGui::PushTextWrapPos(0); ImGui::TextDisabled("%s", tr("GOTO, M98 H/Q, M99 P og P/Q i G70–G73 og G270–G273 oppdateres. Beregnede hopp (GOTO#1) må du kontrollere selv.")); ImGui::PopTextWrapPos();
-      if (ImGui::Button(tr("Avbryt"))) close();
+      if (ImGui::Button(tr("Avbryt")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) close();
       ImGui::SameLine();
       if (priBtn(tr("Omnummerer"))) {
         long long st = std::max(1LL, (long long)std::llround(N0(parseNum(a)) ? parseNum(a) : 10)), sp = std::max(1LL, (long long)std::llround(N0(parseNum(s)) ? parseNum(s) : 10));
@@ -524,7 +524,7 @@ void App::dialogs() {
       if (has) { ImGui::SameLine(); ImGui::RadioButton((tr("Merkede linjer (") + std::to_string(sr.first + 1) + "–" + std::to_string(sr.second + 1) + ")").c_str(), &rng, 1); } else rng = 0;
       S["L"] = L; S["op"] = op; S["v"] = v; S["rng"] = rng;
       ImGui::PushTextWrapPos(0); ImGui::TextDisabled("%s", tr("Linjer med variabler, G28, G53, G65, G10 og lignende røres ikke, og heller ikke turtallsgrensen eller F i gjenging. «Legg til» hopper også over G91.")); ImGui::PopTextWrapPos();
-      if (ImGui::Button(tr("Avbryt"))) close();
+      if (ImGui::Button(tr("Avbryt")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) close();
       ImGui::SameLine();
       if (priBtn(tr("Endre"))) {
         double x = parseNum(v);
@@ -546,7 +546,7 @@ void App::dialogs() {
           if (ImGui::Selectable((progName(p, ix) + "  " + p.title).c_str(), on)) { cur()->prog = p.start; cur()->progO = p.o.has ? progName(p, ix) : ""; refresh(); close(); saveSession(); }
         }
       }
-      if (ImGui::Button(tr("Lukk"))) close();
+      if (ImGui::Button(tr("Lukk")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) close();
       ImGui::EndPopup();
     }
   } else if (dlg == "waits") {

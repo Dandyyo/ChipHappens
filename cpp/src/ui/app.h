@@ -45,6 +45,7 @@ struct SimResult {
   std::map<std::pair<int, int>, std::vector<int>> lineMap;  // (dok, linje) -> steg
   std::string key;
   std::string error;
+  uint64_t path = 0;  // solidPath: like tall gir likt emne
   double ms = 0;
 };
 

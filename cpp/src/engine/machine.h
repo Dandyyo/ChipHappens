@@ -245,6 +245,9 @@ struct Machine : Ctx {
   struct Off { char L; double T, n; int line, doc; };
   std::vector<Off> offs;              // H og D i bruk per verktøy
   void checkOffsets();
+  std::map<double, std::array<int, 3>> noSpin;  // verktøy -> steg, linje og dokument for den første matingen uten spindel
+  std::set<double> probeT;            // verktøy som måler med G31
+  void checkSpin();
   double tilt() const;
   bool vec(double a, V3& out) const;
   void swap(int h);

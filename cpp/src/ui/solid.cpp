@@ -790,7 +790,7 @@ struct Runner {
     // Rett ut fra en vegg skraper spissen kilen på noen få grader som skjærkanten lot stå. Det er ikke et treff: etter mating prøves
     // ilgangen med enden flyttet litt fra veggen (6°, høyst 1,2 mm), og neste ilgang begynner der
     P2 o0{0, 0}, o1{0, 0};
-    if (rapid && st && !d->round() && d->kind != ToolDef::GROOVE) {
+    if (rapid && st && !d->round() && d->kind != ToolDef::GROOVE && !(d->kind == ToolDef::UNKNOWN && sh.tz == 0 && sh.tr == 0)) {  // et ukjent verktøy på aksen er et bor
       if (skewAt == i) o0 = skew;
       const Step* q = i > 0 ? &m.steps[(size_t)i - 1] : nullptr;
       const double dz = P[s.b * 3 + 2] - P[s.a * 3 + 2], dr = std::fabs(sr(P[s.b * 3], P[s.b * 3 + 1])) - std::fabs(sr(P[s.a * 3], P[s.a * 3 + 1])), l = std::hypot(dz, dr);
@@ -1449,6 +1449,36 @@ static int subLater(const SolidRun& run, const Machine& m, int i) {
   for (size_t k = m.steps.size(); k-- > (size_t)i && !(sub && main);) { const Step& s = m.steps[k]; if (s.sp == 2) sub = true; else if (s.t > 0 && !s.ref) main = true; }
   return !sub ? 0 : main || m.steps[(size_t)i].sp != 2 ? 1 : 2;
 }
+namespace {
+struct Mix {
+  uint64_t h = 1469598103934665603ull;
+  void put(double x) { uint64_t b; std::memcpy(&b, &x, sizeof b); h = (h ^ b) * 0x9E3779B97F4A7C15ull; h ^= h >> 29; }
+  template <class... A> void all(A... a) { (put((double)a), ...); }
+  void text(const std::string& s) { put((double)s.size()); for (char c : s) put((double)c); }
+};
+}  // namespace
+uint64_t solidPath(const Machine& m) {
+  Mix k;
+  k.all(m.steps.size(), m.tools.size());
+  for (auto& s : m.steps) {
+    k.all(s.t, s.ref, s.dir, s.corner, s.a, s.b, s.T, s.len, s.B, s.C, s.hasV, s.v[0], s.v[1], s.v[2], s.rotV, s.a0, s.a1, s.b0, s.b1, s.hd, s.sp, s.k, s.ti, s.tcp, s.mill, s.comp, s.plane, s.cyl);
+    if (s.t == 4) k.all(s.F, s.rpm);  // stigningen
+  }
+  for (double x : m.pts) k.put(x);
+  for (auto& t : m.tools) k.put(t.T);
+  return k.h;
+}
+uint64_t solidKey(const SolidRun& run, const std::string& stock) {
+  Mix k;
+  k.all((uint32_t)run.path, (uint32_t)(run.path >> 32));
+  k.text(stock);
+  for (auto& d : run.defs) {
+    k.all(d.kind, d.R, d.ang, d.w, d.known, d.angText, d.shape, d.ic, d.kr, d.face, d.ref, d.inferred, d.sa, d.saSide, d.cr, d.lc, d.tip, d.neck, d.rot, d.z, d.comp, d.dr, d.hd, d.out, d.src, d.bare);
+    k.text(d.name);
+  }
+  for (auto& c : run.comp) { k.all(c.step0, c.step1, c.st.size()); for (float x : c.p) k.put(x); for (int i : c.st) k.put(i); }
+  return k.h;
+}
 void runSolid(SolidRun& run, const Machine& m) {
   auto t0 = std::chrono::steady_clock::now();
   const auto& S0 = m.steps;
@@ -1473,7 +1503,7 @@ void runSolid(SolidRun& run, const Machine& m) {
     for (int q : st) if (S0[q].t > 0) for (int k = S0[q].a; k <= S0[q].b; k++) { rmin = std::min(rmin, std::hypot(m.pts[k * 3], m.pts[k * 3 + 1])); zl = std::min(zl, m.pts[k * 3 + 2]); zh = std::max(zh, m.pts[k * 3 + 2]); }
     const ToolDef& d = run.defs[s.ti];
     TurnShape sh = makeTurnShape(d, m, st, inner);
-    if (d.round()) centerTool(sh, d, run.start.h);
+    if (d.round() || (d.kind == ToolDef::UNKNOWN && sh.tz == 0 && sh.tr == 0)) centerTool(sh, d, run.start.h);  // et ukjent verktøy på aksen er et bor
     else { circle(sh.nose, sh.cz, sh.cr, std::max(0.05, std::min(d.R, 2.0)), 12); sh.nose = hull(sh.nose); rapidShape(sh, d, run.start.h); addHolder(sh, d, s, rmin, zh - zl); }
     return sh;
   };
@@ -1558,11 +1588,12 @@ SolidGuess guessStock(const Machine& m, const std::vector<ToolDef>* defs) {
   SolidGuess g;
   const auto& P = m.pts;
   double rmax = 0, zmax = -1e30, zmin1 = 1e30, zmax2 = -1e30, rmax2 = 0, rface = 0;
-  double zbore = 0, zfront = -1e30;  // dypeste boring i senter, og lengst frem et annet verktøy enn stikkstålet har skåret
+  double zbore = 0, zfront = -1e30;  // dypeste boring og fresing, og lengst frem et annet verktøy enn stikkstålet har skåret
   std::vector<double> faceZ, partZ;   // planing, og flater som er stukket
   auto parting = [&](const Step& s) { return defs && s.ti >= 0 && s.ti < (int)defs->size() && (*defs)[(size_t)s.ti].kind == ToolDef::GROOVE; };
   for (auto& s : m.steps) {
-    if (s.t == 0 || s.ref || s.mill) continue;
+    if (s.t == 0 || s.ref) continue;
+    if (s.mill) { if (s.sp != 2) for (int k = s.a; k <= s.b; k++) zbore = std::min<double>(zbore, P[k * 3 + 2]); continue; }
     bool axial = true;
     for (int k = s.a; k <= s.b; k++) if (std::fabs(P[k * 3]) > 0.05 || std::fabs(P[k * 3 + 1]) > 0.05) { axial = false; break; }
     for (int k = s.a; k <= s.b; k++) {
@@ -1637,7 +1668,10 @@ SolidGuess guessStock(const Machine& m, const std::vector<ToolDef>* defs) {
     }
     g.l = std::ceil(g.z + g.subL + 1);
   }
-  else g.l = std::ceil(g.z + (main < 1 ? std::max(main, -zbore) : main) + 5);  // bare planing og boring: boret viser hvor langt inn delen går
+  else {  // sier ikke dreiingen noe om lengden, viser boret eller fresen hvor langt inn delen går
+    const double inn = g.z + (main < 1 ? std::max(main, -zbore) : main);
+    g.l = inn > 0 ? std::ceil(inn + 5) : 50;  // ingenting er skåret bak forkanten: lengden er ukjent
+  }
   if (g.l <= 0) g.l = 50;
   return g;
 }

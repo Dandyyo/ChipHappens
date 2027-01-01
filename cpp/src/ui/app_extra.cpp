@@ -93,10 +93,10 @@ void App::cutUpdate() {
     }
     return;
   }
-  json k = {sim->gen, O.matSim, O.showComp, toolsRev, O.solidFine};
-  if (d->stock) { auto& s = *d->stock; k.push_back({s.on, s.cyl, s.d, s.id, s.l, s.z, s.x0, s.x1, s.y0, s.y1, s.z0, s.z1, s.sub, s.subL, s.subC, s.subMir});
-    for (auto& c : s.ch) k.push_back(c.on ? chuckJson(c) : json(0)); }  // alle feltene, så ingen kan glemmes
-  std::string key = dumpSafe(k);
+  json k = {sim->gen, O.matSim, O.showComp, toolsRev}, kst = {O.solidFine};
+  if (d->stock) { auto& s = *d->stock; kst.push_back({s.on, s.cyl, s.d, s.id, s.l, s.z, s.x0, s.x1, s.y0, s.y1, s.z0, s.z1, s.sub, s.subL, s.subC, s.subMir});
+    for (auto& c : s.ch) kst.push_back(c.on ? chuckJson(c) : json(0)); }  // alle feltene, så ingen kan glemmes
+  const std::string stockKey = dumpSafe(kst), key = dumpSafe(k) + stockKey;
   if (key == cutKey) return;
   cutKey = key;
   solidErr.clear();
@@ -108,18 +108,26 @@ void App::cutUpdate() {
   auto cps = compensate(*sim->m, tinfo);
   plot.setComp(O.showComp ? cps : std::vector<CompPath>{});
   plot.tools = tdefs;
-  if (solidPending) solidPending->cancel = true;
-  solidPending.reset();
   // ved endring av verktøy vises det gamle emnet til det nye er klart
   bool want = O.matSim && d->stock && d->stock->on;
+  auto run = std::make_shared<SolidRun>();
+  run->path = sim->path; run->defs = tdefs; run->comp = std::move(cps);
+  run->key = solidKey(*run, stockKey);
+  // Kommentarer, S, F og M-koder endrer ikke emnet. Bare linjene og belastningen må regnes på nytt
+  if (want && solidRun && solidFresh() && solidRun->key == run->key) {
+    if (solidPending) { solidPending->cancel = true; solidPending.reset(); }
+    loadStats(); fixUpdate(); loadUpdate();
+    for (auto& v : plot.vs) v.dirty = true;
+    return;
+  }
+  const bool going = want && solidPending && solidPending->key == run->key;
+  if (!going) { if (solidPending) solidPending->cancel = true; solidPending.reset(); }
   if (!want || !solidRun || !solidFresh()) { solidRun.reset(); fixProbs.clear(); cutL.clear(); loadPk.clear(); loadProbs.clear(); matHits.clear(); bodyHits.clear(); loads.clear(); matMs = 0; plot.setSolid(nullptr); }
   for (auto& v : plot.vs) v.dirty = true;
-  if (!O.matSim || !d->stock || !d->stock->on) return;
-  auto run = std::make_shared<SolidRun>();
+  if (!want) return;
+  if (going) { solidGen = sim->gen; return; }
   run->chuck[0] = d->stock->ch[0]; run->chuck[1] = d->stock->ch[1];
   if (!d->stock->sub) run->chuck[1].on = false;
-  run->defs = tdefs;
-  run->comp = std::move(cps);
   const Stock& st = *d->stock;
   run->xf.on = st.sub; run->xf.L = st.subL; run->xf.C = st.subC; run->xf.mirY = st.subMir;
   try {
@@ -1258,7 +1266,7 @@ void App::histDlg() {
   std::vector<hist::Row> rows; std::string err; bool listed;
   { std::lock_guard<std::mutex> g(job->mu); rows = job->rows; err = job->err; listed = job->listed; }
   int act2 = -1, what = 0;
-  if (ImGui::BeginTable("h", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerH, ImVec2(0, ImGui::GetContentRegionAvail().y - 44 * scale))) {
+  if (ImGui::BeginTable("h", 5, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_BordersInnerH, ImVec2(0, ImGui::GetContentRegionAvail().y - (rows.empty() ? 62 : 44) * scale))) {
     ImGui::TableSetupScrollFreeze(0, 1);
     ImGui::TableSetupColumn(tr("Lagret"), ImGuiTableColumnFlags_WidthStretch);
     ImGui::TableSetupColumn(tr("Linjer"), ImGuiTableColumnFlags_WidthFixed, 70 * scale);

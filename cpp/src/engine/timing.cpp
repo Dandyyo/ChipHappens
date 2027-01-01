@@ -57,6 +57,7 @@ void Machine::finish() {
   if (lathe) inferAxes();
   cornerEnd();
   if (opt.ck.comp) checkOffsets();
+  checkSpin();
   // hendelser per steg
   std::vector<double> evAt(N + 1, 0.0);
   std::vector<char> brk(N + 1, 0);

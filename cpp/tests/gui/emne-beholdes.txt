@@ -1,0 +1,60 @@
+; en endring som ikke flytter verktøyet, skal ikke regne emnet på nytt
+open @EKS@/eksempel-aksel.nc
+ro
+guess
+matsim 1
+ro
+emneis nytt
+emneis husk
+goto 12
+key end
+type  (KONTROLL)
+ro
+emneis likt
+key enter
+type M8
+ro
+emneis likt
+; bare visningen
+comp 1
+ro
+emneis likt
+; flere tegn etter hverandre, og tilbake igjen
+type 9
+undo
+ro
+emneis likt
+; en ny bevegelse gir nytt emne
+key enter
+type G1 X61. Z-3. F0.2
+ro
+emneis nytt
+emneis husk
+undo
+ro
+emneis nytt
+emneis husk
+chuck 1 8 1
+ro
+emneis nytt
+emneis husk
+; treffene følger linjene når det kommer en linje over dem
+fixlineis 11
+goto 1
+key end
+key enter
+ro
+emneis likt
+fixlineis 12
+; et annet verktøy gir nytt emne
+toolwin T0303
+toolset STIKKSTAL 4MM
+ro
+emneis nytt
+; et annet program er et annet emne
+open @EKS@/eksempel-ntx.nc
+ro
+guess
+ro
+emneis nytt
+quit
