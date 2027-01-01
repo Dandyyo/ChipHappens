@@ -1,0 +1,372 @@
+// Omforming og omnummerering av kode. Tilfeldige, men riktige programmer for alle maskinene kjøres før og etter i
+// simulatoren: banen skal være lik (omregning) eller flyttet akkurat som bedt om (flytt, speil, roter og skaler).
+// Det som ikke kan endres riktig, skal nektes eller meldes. «omforming 50000» prøver flere programmer, «omforming 1 77» bare frø 77
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <functional>
+#include <memory>
+#include <random>
+#include <string>
+
+#include "engine/analyze.h"
+#include "engine/machine.h"
+#include "engine/xform.h"
+#include "ui/checks.h"
+
+using namespace nc;
+using Lines = std::vector<std::string>;
+
+static int bad = 0, n = 0;
+static void ok(bool b, const std::string& what) { n++; if (!b) { bad++; std::printf("AVVIK %s\n", what.c_str()); } }
+
+struct Run { Doc d; std::unique_ptr<Machine> m; };
+static std::unique_ptr<Run> run(const Lines& L, const std::string& ctl, bool skip = true) {
+  static long long ver = 1;
+  auto r = std::make_unique<Run>();
+  r->d.id = 1; r->d.ver = ver++; r->d.lines = L; r->d.ctl = ctl;
+  Opt o; o.tm = timeDefaults(ctl); o.skip = skip;
+  r->m = std::make_unique<Machine>(std::vector<const Doc*>{&r->d}, 1, o);
+  r->m->run(); r->m->finish();
+  return r;
+}
+static V3 pt(const Machine& m, int i) { return {m.pts[(size_t)i * 3], m.pts[(size_t)i * 3 + 1], m.pts[(size_t)i * 3 + 2]}; }
+static std::string fault(const Machine& m) { for (auto& p : m.probs) if (p.sev == "feil") return std::to_string(p.line + 1) + ": " + p.msg; return ""; }
+static std::string join(const Lines& L) { std::string s; for (auto& l : L) s += l + "\n"; return s; }
+
+// ---------- tilfeldige programmer ----------
+struct Gen {
+  std::mt19937 g;
+  std::string ctl;
+  bool la, mill, geo;         // G-kodesystem A, fresing i G17, skal flyttes eller roteres
+  Lines L;
+  bool inc = false;           // G91
+  bool full = false;          // bare X og Z, ikke U og W
+  double p[3] = {0, 0, 0};    // posisjonen som den er skrevet
+  int label = 10, from = 0;
+
+  Gen(unsigned seed, const std::string& c, bool move) : g(seed * 7919), ctl(c), la(machineDef(c).sysA), geo(move) { mill = !la && R(2); }
+  int R(int k) { return (int)(g() % (unsigned)k); }
+  double U(double a, double b) { return std::round((a + (b - a) * (g() / 4294967296.0)) * 1000) / 1000; }
+  static double r3(double v) { return std::round(v * 1000) / 1000; }
+  static std::string num(double v) { const std::string s = fmt(r3(v), 3); return s.find('.') == std::string::npos ? s + "." : s; }
+  void add(const std::string& s) { L.push_back(s); }
+  // Ett mål: absolutt, i G91 eller som U/W
+  std::string to(int a, double v) {
+    const double d = v - p[a]; p[a] = r3(v);
+    if (la && !full && a != 1 && R(3) == 0) return std::string(" ") + "UVW"[a] + num(d);
+    return std::string(" ") + "XYZ"[a] + num(!la && inc ? d : v);
+  }
+  void mode(bool want) { if (inc != want) { inc = want; add(inc ? "G91" : "G90"); } }
+  std::string some() { if (la || R(4)) return ""; inc = !inc; return inc ? "G91 " : "G90 "; }
+  void all() { mode(false); full = true; std::string s = "G0" + to(0, U(10, 60)); if (mill) s += to(1, U(-30, 30)); add(s + to(2, U(1, 10))); full = false; }
+
+  void line() {
+    std::string s = some() + (R(3) ? "G1" : "G0"), q;
+    for (int i = 0; i < 3; i++) if (R(2) && (i != 1 || mill)) q += to(i, i == 0 ? U(5, 70) : U(-40, 5));
+    if (q.empty()) q = to(0, U(5, 70));
+    add(s + q + (R(4) ? "" : " F100"));
+    if (R(3) == 0) add(to(2, U(-40, 5)).substr(1));
+  }
+  void arc() {  // XY på fres, ZX på dreiebenk. Hver tredje er en halvsirkel eller lengre
+    const int a = mill ? 0 : 2, b = mill ? 1 : 0;
+    const double kb = mill ? 1 : 2, r = U(1, 20), w0 = U(0, 6.28), w = R(3) ? U(0.2, 3) : R(2) ? PI : U(3.3, 6);
+    const bool cw = R(2);
+    const double ca = p[a] - r * std::cos(w0), cb = p[b] / kb - r * std::sin(w0), w1 = w0 + (cw ? -w : w), pa = p[a], pb = p[b];
+    std::string s = some() + (cw ? "G2" : "G3");
+    s += to(a, ca + r * std::cos(w1)); s += to(b, (cb + r * std::sin(w1)) * kb);
+    add(s + (w < 3 && R(2) ? " R" + num(r) : std::string(mill ? " I" : " K") + num(ca - pa) + (mill ? " J" : " I") + num(cb - pb / kb)));
+  }
+  void drill() {
+    mode(false);
+    const bool r99 = R(2);
+    if (mill) {
+      add("G0" + to(2, 5));
+      const double rr = U(1, 4);
+      add(std::string(r99 ? "G99 " : "G98 ") + (R(2) ? "G81" : "G83 Q2.") + to(0, U(5, 50)) + to(1, U(-30, 30)) + " Z" + num(U(-15, -3)) + " R" + num(rr) + " F100");
+      if (R(2)) add(to(0, U(5, 50)).substr(1));
+      if (r99) p[2] = rr;
+      add("G80");
+    } else {
+      add("G0 X0. Z5.");
+      if (la) add(std::string(r99 ? "G99 " : "G98 ") + (R(2) ? "G83 Z-20. Q2000" : "G85 Z-10.") + " R-2. F0.1"); else add("G283 Z-20. R-2. Q2. F0.1");
+      add("G80"); all();
+    }
+  }
+  void turn() {  // G90, G92 og G94
+    if (mill) return line();
+    if (R(2)) mode(false);
+    const bool i = inc; all(); mode(i);
+    add("G0" + to(0, 70) + to(2, 3));
+    const double x = p[0], z = p[2], X = U(20, 60);
+    std::string s = std::string(la ? "G9" : "G29") + "024"[R(3)] + to(0, X) + to(2, U(-40, -5)) + (R(2) ? " R-1.5" : "") + " F1.";
+    add(s); p[0] = x; p[2] = z;
+    if (R(2)) { add(to(0, X - 1).substr(1)); p[0] = x; }
+    add("G0" + to(0, 75));
+  }
+  void contour() {
+    if (mill) return arc();
+    mode(false);
+    const std::string G = la ? "G7" : "G27", P = std::to_string(label), Q = std::to_string(label + 1);
+    label += 2;
+    full = true; add("G0" + to(0, 80) + to(2, 2)); full = false;
+    add(G + "1 U2. R0.5"); add(G + "1 P" + P + " Q" + Q + " U0.4 W0.1 F0.3");
+    const double a = U(10, 30), z1 = U(-20, -5);
+    add("N" + P + " G0" + to(0, a)); add("G1" + to(2, z1));
+    if (R(2)) add("G2" + to(0, a + 10) + to(2, z1 - 5) + " R5.");
+    add("G1" + to(0, a + 20)); add(to(2, z1 - U(8, 20)).substr(1)); add("N" + Q + to(0, 80));
+    p[0] = 80; p[2] = 2;
+    if (R(3)) { add("G0" + to(0, 100) + to(2, 20)); return; }
+    if (R(2)) { full = true; add("G0" + to(0, 90) + to(2, 3)); full = false; }
+    add(G + "0 P" + P + " Q" + Q); all();
+  }
+  void jump() {
+    const std::string N = std::to_string(label++);
+    const double q[3] = {p[0], p[1], p[2]};
+    auto loop = [&](const std::string& end) { if (geo) all(); line(); line(); mode(false); add(end); };
+    switch (R(4)) {
+      case 0: case 1: { const bool i = inc; add(R(2) ? "GOTO " + N : "IF [#1 EQ 1] GOTO " + N); line(); mode(i); for (int k = 0; k < 3; k++) p[k] = q[k]; add("N" + N); break; }
+      case 2: add("#2=0"); add("N" + N + " #2=#2+1"); loop("IF [#2 LT 3] GOTO " + N); break;
+      case 3: add("#2=0"); add("WHILE [#2 LT 2] DO1"); add("#2=#2+1"); loop("END1"); break;
+    }
+    if (geo) all();
+  }
+  void other() {
+    switch (R(7)) {
+      case 0: add("M98 P100"); break;
+      case 1: if (!la) mode(true); add(la ? "G28 U0 W0" : "G28 Z0"); break;
+      case 2: add("G53 G0 X100. Z150."); break;
+      case 3: { const bool i = inc; line(); while (L.back()[0] != 'G') L.pop_back(); L.back() = "/" + L.back(); mode(i); break; }
+      case 4: add(la ? "T0202" : "T2 M6"); break;
+      case 5: add("G55"); break;
+      case 6: { const double x = p[0], z = p[2]; add("G1" + to(0, x + 30) + " ,C2. F100"); add(to(2, z - 30).substr(1)); return; }
+    }
+    all();
+  }
+  void make() {
+    for (const char* s : {"%", "O1", la ? "G21 G18 G99 G54" : mill ? "G21 G90 G94 G17 G54" : "G21 G90 G95 G18 G54", la ? "T0101" : "T1 M6", la ? "G97 S500 M3" : mill ? "M200" : "M202"}) add(s);
+    if (!la) { add(mill ? "G10.9 X0" : "G10.9 X1"); add(mill ? "G97 S1000 M3" : "G97 S500 M203"); }
+    add("#1=" + std::to_string(R(2)));
+    from = (int)L.size(); all();
+    for (int k = 3 + R(8); k > 0; k--) switch (R(8)) {
+      case 0: case 1: line(); break;
+      case 2: arc(); break;
+      case 3: drill(); break;
+      case 4: turn(); break;
+      case 5: if (geo && R(2)) line(); else contour(); break;
+      case 6: jump(); break;
+      case 7: other(); break;
+    }
+    for (const char* s : {"M30", "O100", "G0 X3. Z3.", "M99", "%"}) add(s);
+  }
+};
+
+// Avstand fra et punkt til en linje gjennom punktene
+static double away(const V3& p, const std::vector<V3>& q) {
+  double m = 1e9;
+  for (size_t i = 0; i < q.size(); i++) {
+    const V3 a = q[i], b = q[std::min(i + 1, q.size() - 1)], d{b[0] - a[0], b[1] - a[1], b[2] - a[2]}, e{p[0] - a[0], p[1] - a[1], p[2] - a[2]};
+    const double l = d[0] * d[0] + d[1] * d[1] + d[2] * d[2], t = l > 0 ? std::max(0.0, std::min(1.0, (d[0] * e[0] + d[1] * e[1] + d[2] * e[2]) / l)) : 0;
+    m = std::min(m, std::hypot(e[0] - d[0] * t, std::hypot(e[1] - d[1] * t, e[2] - d[2] * t)));
+  }
+  return m;
+}
+// Hva er galt med banen i B, når den skal være banen i A etter f? tol gjelder endepunktene. «?» når A selv er feil
+static std::string compare(const Lines& A, const Lines& B, const std::string& ctl, const std::function<V3(V3)>& f, int from, double tol, bool skip) {
+  auto r0 = run(A, ctl, skip), r1 = run(B, ctl, skip);
+  if (!fault(*r0->m).empty()) return "?";
+  if (!fault(*r1->m).empty()) return "feil etter: " + fault(*r1->m);
+  auto &s0 = r0->m->steps, &s1 = r1->m->steps;
+  if (s0.size() != s1.size()) return "ulikt antall steg, " + std::to_string(s0.size()) + " og " + std::to_string(s1.size());
+  int sub = 0; while (A[(size_t)sub] != "O100") sub++;
+  for (size_t i = 0; i < s0.size(); i++) {
+    if (from && (s0[i].line <= from || s0[i].line >= sub || s0[i].ref)) continue;  // flyttes ikke
+    std::vector<V3> q;
+    for (int k = s0[i].a; k <= s0[i].b; k++) q.push_back(f(pt(*r0->m, k)));
+    const V3 e = pt(*r1->m, s1[i].b);
+    double d = std::hypot(e[0] - q.back()[0], std::hypot(e[1] - q.back()[1], e[2] - q.back()[2]));
+    const bool rough = A[(size_t)s0[i].line].find(" P") != std::string::npos;  // grovdreiing: snitt mot en bue som er delt i rette biter
+    if (d <= (rough ? 0.03 : tol)) {
+      d = 0;
+      if (!from || (i && !s0[i - 1].ref && s0[i - 1].line < sub)) for (int k = s1[i].a; k <= s1[i].b; k++) d = std::max(d, away(pt(*r1->m, k), q));
+      if (d <= std::max(2.5 * tol, rough ? 0.03 : 0.012)) continue;
+    }
+    return "linje " + std::to_string(s0[i].line + 1) + ", " + std::to_string(d) + " mm";
+  }
+  return "";
+}
+static void paths(unsigned first, unsigned count) {
+  static const char* CTL[] = {"maz", "ntx", "fl", "qt"};
+  static const char* NAME[] = {"flytt", "speil", "roter", "skaler", "", "", "til I/J/K", "til R", "til G91", "til G90"};
+  int done[10] = {0}, shown = 0;
+  for (unsigned s = first; s < first + count; s++) {
+    const bool geo = s % 2;
+    Gen G(s, CTL[s / 2 % 4], geo);
+    G.make();
+    for (int kind = geo ? Xform::MOVE : Xform::TO_IJK; kind <= (geo ? Xform::SCALE : Xform::TO_ABS); kind++) {
+      Xform x; x.ctl = G.ctl; x.kind = kind;
+      int a = 0, b = 0;
+      while (G.L[(size_t)b] != "M30") b++;
+      const double kx = G.mill ? 1 : 2;  // X er diameter på dreiebenk
+      double tol = kind == Xform::TO_R ? 0.008 : 0.0025;
+      std::function<V3(V3)> f = [](V3 p) { return p; };
+      if (geo) { a = G.from; tol = 0.02; }
+      else if (G.R(2)) { a = G.R(b); b = a + 1 + G.R(b - a); }  // et utvalg
+      if (kind == Xform::MOVE) { x.d = {G.U(-9, 9), G.mill ? 3.5 : 0, G.U(-9, 9)}; f = [d = x.d, kx](V3 p) { return V3{p[0] + d[0] / kx, p[1] + d[1], p[2] + d[2]}; }; }
+      if (kind == Xform::MIRROR) { const size_t i = G.mill ? (size_t)G.R(2) : 2; x.axis = (int)i; x.c[i] = 4.25; f = [i](V3 p) { p[i] = 8.5 - p[i]; return p; }; }
+      if (kind == Xform::ROTATE) {
+        x.ang = G.R(2) ? 90 : G.U(-180, 180);
+        const double c = std::cos(x.ang * D2R), q = std::sin(x.ang * D2R);
+        if (G.mill) f = [c, q](V3 p) { return V3{p[0] * c - p[1] * q, p[0] * q + p[1] * c, p[2]}; }; else f = [c, q](V3 p) { return V3{p[2] * q + p[0] * c, p[1], p[2] * c - p[0] * q}; };
+      }
+      if (kind == Xform::SCALE) { const double k = G.U(0.5, 2); x.k = {k, k, k}; x.c = {2, 0, -3}; f = [k, kx](V3 p) { return V3{2 / kx + (p[0] - 2 / kx) * k, p[1] * k, -3 + (p[2] + 3) * k}; }; }
+      auto r = xform(G.L, a, b, x);
+      std::string e;
+      if (!r.n) { if (r.lines != G.L) e = "endret uten å si fra"; }
+      else if (geo && (!r.skipped.empty() || (kind == Xform::SCALE && !r.notes.empty()))) continue;  // meldt: brukeren må rette resten selv
+      else for (bool skip : {true, false}) { e = compare(G.L, r.lines, G.ctl, f, geo ? a : 0, tol, skip); if (!e.empty()) break; }
+      if (e == "?") continue;
+      done[kind] += r.n > 0;
+      ok(e.empty(), "frø " + std::to_string(s) + ", " + G.ctl + ", " + NAME[kind] + " av linje " + std::to_string(a + 1) + "–" + std::to_string(b) + ": " + e);
+      if (!e.empty() && shown++ < 3) std::printf("--- før\n%s--- etter\n%s", join(G.L).c_str(), join(r.lines).c_str());
+    }
+  }
+  for (int k = 0; k < 10; k++) if (*NAME[k] && count >= 1000) ok(done[k] > (int)count / 50, std::string(NAME[k]) + " ble nesten alltid nektet: " + std::to_string(done[k]) + " av " + std::to_string(count / 2));
+}
+
+// ---------- bestemte tilfeller ----------
+static const char* MILL = "O1\nG21 G90 G94 G17 G54\nT1 M6\nM200\nG10.9 X0\nG97 S1000 M3\n";
+// Linjene i «body» etter endringen. «-» foran når noe er hoppet over, og «!» når ingenting ble endret
+static std::string change(const std::string& body, Xform x, const std::string& ctl = "maz", int from = 0) {
+  const Lines H = splitLines(ctl == "maz" ? MILL : "O1\nG21 G18 G99 G54\nT0101\nG97 S500 M3\n");
+  Lines L(H.begin(), H.end() - 1);
+  const int a = (int)L.size();
+  for (auto& l : splitLines(body)) L.push_back(l);
+  x.ctl = ctl;
+  auto r = xform(L, a + from, (int)L.size(), x);
+  std::string s = !r.ok ? "!" : !r.skipped.empty() ? "-" : "";
+  for (size_t i = (size_t)a; i < r.lines.size(); i++) s += (i > (size_t)a ? "|" : "") + r.lines[i];
+  return s;
+}
+static void want(const std::string& what, const std::string& got, const std::string& w) { ok(got == w, what + ":\n  fikk   " + got + "\n  ventet " + w); }
+static void cases() {
+  Xform inc, abs, toR, mv, rot;
+  inc.kind = Xform::TO_INC; abs.kind = Xform::TO_ABS; toR.kind = Xform::TO_R; mv.d = {0, 0, 5}; rot.kind = Xform::ROTATE; rot.ang = 90;
+  // det G91 ville gitt en annen betydning
+  for (const char* s : {"G53 Z0.", "G28 Z10.", "G81 X5. Y5. Z-5. R2. F100", "M98 P5", "G65 P5 A1.", "GOTO 99", "G10 L2 P1 X5.", "G52 X5.", "G1 X20. F100 ?", "/G90 G1 X20. F100"})
+    want(std::string("nektes i G91: ") + s, change(std::string("G0 X10. Y0. Z5.\n") + s + "\nG0 X30. Y0. Z5.", inc, "maz", 1), std::string("!G0 X10. Y0. Z5.|") + s + "|G0 X30. Y0. Z5.");
+  want("G90 tilbake foran M30", change("G0 X10. Y0. Z5.\nX20.\nM30\n%", inc, "maz", 1), "G0 X10. Y0. Z5.|G91X10.|G90|M30|%");
+  want("ELSE med mål", change("G0 X10. Y0. Z5.\nIF [#1 EQ 1] THEN Z-5. ELSE Z-6.", mv), "-G0 X10. Y0. Z10.|IF [#1 EQ 1] THEN Z-5. ELSE Z-6.");
+  // C er en lengde i G12.1 og går den programmerte veien i G7.1, men ellers den korteste
+  want("C i G12.1", change("G0 X100. C0.\nG12.1\nG1 X100. C0. F100\nC190.\nC-10.\nG13.1", inc, "maz", 3), "G0 X100. C0.|G12.1|G1 X100. C0. F100|G91C190.|C-200.|G90|G13.1");
+  want("C i G7.1", change("G7.1 C50.\nG1 Z0. C0. F100\nC350.\nC0.\nG7.1 C0", inc, "maz", 2), "G7.1 C50.|G1 Z0. C0. F100|G91C350.|C-350.|G90|G7.1 C0");
+  want("C ellers", change("G0 X10. C0.\nC350.", inc, "maz", 1), "G0 X10. C0.|G91C-10.|G90");
+  want("C mer enn en halv runde i G91", change("G0 X10. C0.\nG91 C270.", abs, "maz", 1), "!G0 X10. C0.|G91 C270.");
+  // buer: avrundingen må ikke flytte senteret
+  want("halvsirkel med R nektes", change("G0 X10. Y0.\nG2 X10.001 Y-20.001 I0. J-10. F100", toR), "-G0 X10. Y0.|G2 X10.001 Y-20.001 I0. J-10. F100");
+  want("kvart sirkel med R", change("G0 X10. Y0.\nG2 X20. Y-10. I0. J-10. F100", toR), "G0 X10. Y0.|G2 X20. Y-10. R10. F100");
+  // fire desimaler
+  { Xform x; x.d = {5, 0, 0}; want("fire desimaler", change("G0 X1.2345 Y0.", x), "G0 X6.2345 Y0."); }
+  {
+    std::string s = "G0 X0. Y0.";
+    for (int i = 0; i < 400; i++) { char b[60]; std::snprintf(b, sizeof b, "\nG1 X%.4f Y%.4f F100", i * 0.12345, i * 0.07657); s += b; }
+    std::string t = MILL + s;
+    Xform x = inc; x.ctl = "maz";
+    auto a = run(splitLines(t), "maz"), b = run(xform(splitLines(t), 7, 1 << 20, x).lines, "maz");
+    const V3 p = pt(*a->m, a->m->steps.back().b), q = pt(*b->m, b->m->steps.back().b);
+    ok(std::hypot(p[0] - q[0], p[1] - q[1]) < 1e-6, "400 linjer til G91: avvik " + std::to_string(std::hypot(p[0] - q[0], p[1] - q[1])));
+    s = "G0 X0. Y0.\nG91";
+    for (int i = 0; i < 500; i++) s += "\nG1 X0.1 F100\nY0.1";
+    t = MILL + s;
+    x = rot; x.ang = 30;
+    b = run(xform(splitLines(t), 6, 1 << 20, x).lines, "maz");
+    const V3 e = pt(*b->m, b->m->steps.back().b);
+    ok(std::hypot(e[0] - 50 * (std::cos(PI / 6) - 0.5), e[1] - 50 * (std::cos(PI / 6) + 0.5)) < 1e-3, "1000 linjer i G91 rotert: avviket vokser ikke");
+  }
+  // sykluser
+  { Xform x; x.d = {2, 0, 5}; want("gjenge, spor og måling flyttes", change("G0 X30. Z5.\nG76 X22. Z-20. P974 Q200 F1.5\nG75 X30. Z-20. P2000 Q2000 F0.1\nG31 Z-5. F100.", x, "fl"), "G0 X32. Z10.|G76 X24. Z-15. P974 Q200 F1.5|G75 X32. Z-15. P2000 Q2000 F0.1|G31 Z0. F100."); }
+  want("G28 meldes", change("G0 X10. Z5.\nG28 Z10.\nG53 Z0.", mv), "-G0 X10. Z10.|G28 Z10.|G53 Z0.");
+  want("R i G283 er en avstand", change("G0 X10. Z5.\nG283 X10. Z-20. R3. Q5. F100", mv), "G0 X10. Z10.|G283 X10. Z-15. R3. Q5. F100");
+  { Xform x; x.kind = Xform::MIRROR; x.axis = 2; want("dybden speiles ikke", change("G0 X0. Z5.\nG83 Z-30. R-3. Q5000 F0.1", x, "fl"), "-G0 X0. Z-5.|G83 Z-30. R-3. Q5000 F0.1"); }
+  { Xform x; x.kind = Xform::SCALE; x.k = {2, 2, 2}; want("konus skaleres", change("G0 X60. Z2.\nG90 X50. Z-10. R-2. F0.2", x, "fl"), "G0 X120. Z4.|G90 X100. Z-20. R-4. F0.2");
+    x.ctl = "maz"; auto r = xform({"G90 G17", "G83 X1. Y1. Z-5. R2. Q1. F100"}, 0, 2, x); ok(r.notes.size() == 1 && r.notes[0].find("Q i borsykluser") == 0, "stikkdybden meldes"); }
+  // speiling: retningen på buer og radiuskorreksjon
+  {
+    Xform x; x.kind = Xform::MIRROR; x.axis = 0;
+    want("G2 settes bare inn på en bue", change("G2 X10. Y0. R5. F100\nG33 Z-5. F1.\nG1 X5.", x, "maz", 1), "G2 X10. Y0. R5. F100|G33 Z-5. F1.|G1 X-5.");
+    want("modal bue", change("G2 X10. Y0. R5. F100\nX20.R5.", x, "maz", 1), "G2 X10. Y0. R5. F100|G3X-20.R5.");
+    x.ctl = "maz";
+    auto r = xform({"G90 G17 G0 X0. Y0.", "G41 D1 X10.", "G1 Y20. F100", "G40 X0."}, 2, 4, x);
+    ok(r.warn && r.notes[0].find("G41/G42 står på") == 0, "G41 foran utvalget meldes");
+    r = xform({"G90 G17 G0 X0. Y0.", "G41 D1 X10.", "G1 Y20. F100", "G40 X0."}, 0, 3, x);
+    ok(r.warn && r.notes[0].find("G41/G42 står på") == 0, "G41 som står på etter utvalget, meldes");
+    r = xform({"G90 G17 G0 X0. Y0.", "G2 X10. Y0. R5. F100", "M8", "X20. R5."}, 0, 2, x);
+    ok(r.skipped.size() == 1 && r.skipped[0].first == 3, "bue som fortsetter etter utvalget, meldes");
+    r = xform({"G90 G17 G0 X0. Y0.", "G2 X10. Y0. R5. F100", "M8", "G1 X20."}, 0, 2, x);
+    ok(r.skipped.empty() && !r.warn, "ingen melding når neste linje har egen G-kode");
+    r = xform({"G90 G17 G0 X0. Y0.", "G41 D1 X10.", "G1 Y20. F100", "G40 X0."}, 0, 4, x);
+    ok(!r.warn && r.lines[1] == "G42 D1 X-10.", "G41 i utvalget byttes: " + r.lines[1]);
+  }
+  { Xform x; x.ctl = "maz"; x.d = {5, 0, 0}; auto r = xform({"G10.9 X0", "G0 X1.", "G10.9 X1", "X1."}, 0, 4, x); ok(r.warn && r.notes[0].find("X er radius") == 0, "radius og diameter i samme utvalg meldes"); }
+  // skrivefeil, parametere og G90/G91 fra kallet
+  want("linje som ikke kan tolkes, meldes", change("G0 X0. Y0. Z5.\nG1 Z-10. F100 ?", mv), "-G0 X0. Y0. Z10.|G1 Z-10. F100 ?");
+  want("parametere er ikke koordinater", change("G10 L50\nN5130 P1 R10.\nG11\nG0 Z5.", mv), "G10 L50|N5130 P1 R10.|G11|G0 Z10.");
+  want("underprogram etter G91 G28", change("G0 X0. Y0. Z5.\nG91 G28 Z0.\nM30\nO2\nG0 Z5.\nM99", mv), "G0 X0. Y0. Z10.|G91 G28 Z0.|M30|O2|G0 Z10.|M99");
+  want("underprogram kalt i G91", change("G91 M98 P2\nM30\nO2\nG0 Z5.\nM99", mv), "-G91 M98 P2|M30|O2|G0 Z5.|M99");
+  { Xform x; x.kind = Xform::SWAP; x.from = 'X'; x.to = 'Y'; want("ELSE-delen byttes også", change("IF [#1 EQ 1] THEN X5. ELSE X6.", x), "IF [#1 EQ 1] THEN Y5. ELSE Y6."); }
+}
+
+// ---------- omnummerering, verdier og varsler ----------
+static std::string renum(const std::string& t, const char* mode = "alle") { return join(ops::renumber(splitLines(t), 10, 10, mode).lines); }
+static void numbers() {
+  auto is = [](const std::string& what, const std::string& got, const std::string& w) { want(what, got, w + "\n"); };
+  is("G271 og G270", renum("G271 U2. R0.5\nG271 P1 Q2 U0.4 W0.1\nN1 G0 X1.\nN2 X2.\nG270 P1 Q2"), "N10 G271 U2. R0.5\nN20 G271 P30 Q40 U0.4 W0.1\nN30 G0 X1.\nN40 X2.\nN50 G270 P30 Q40");
+  is("bare verktøyskifter", renum("T1 M6\nG271 P1 Q2 U0.4 W0.1\nN1 G0 X1.\nN2 X2.\nN3 X3.", "verktoy"), "N10 T1 M6\nG271 P20 Q30 U0.4 W0.1\nN20 G0 X1.\nN30 X2.\nX3.");
+  is("G73 som borsyklus", renum("N2 G0 X1.\nG98 G73 X1. Y1. Z-9. R2. Q2 P5 F100\nN5 X2."), "N10 G0 X1.\nN20 G98 G73 X1. Y1. Z-9. R2. Q2 P5 F100\nN30 X2.");
+  is("maskinparametere", renum("N1 G10 L50\nN5130 P1 R10\nG11\nN2 G0 X1."), "N10 G10 L50\nN5130 P1 R10\nG11\nN20 G0 X1.");
+  is("GOTO i ELSE", renum("N5 G0 X1.\nIF [#1 EQ 1] THEN #2=1 ELSE GOTO 5"), "N10 G0 X1.\nN20 IF [#1 EQ 1] THEN #2=1 ELSE GOTO10");
+  is("samme nummer to ganger: fremover først", renum("N5 G0 X1.\nGOTO 5\nN5 G0 X2.\nGOTO 5"), "N10 G0 X1.\nN20 GOTO30\nN30 G0 X2.\nN40 GOTO10");
+  is("H i et kall med navn", renum("M98 <DEL> H5\nN5 G0 X1.\nM30\nO<DEL>\nN5 G0 X2.\nM99"), "N10 M98 <DEL> H10\nN20 G0 X1.\nN30 M30\nO<DEL>\nN10 G0 X2.\nN20 M99");
+  ok(ops::usesN({"G271 P10 Q20 U0.4"}) && !ops::usesN({"G73 X1. Y1. Z-9. R2. Q2. P5"}) && ops::usesN({"IF [#1 EQ 1] THEN #2=1 ELSE GOTO 5"}), "usesN");
+  want("fjern N", join(ops::unnumber(splitLines("N1 G10 L50\nN5130 P1 R10\nG11\nN2 G0 X1."))), "G10 L50\nN5130 P1 R10\nG11\nG0 X1.\n");
+  ok(ops::renumber(Lines(10001, "G0 X1."), 10, 10, "alle").last == 100010, "høyeste nummer");
+  ok(ops::renumber({"GOTO #1"}, 10, 10, "alle").dyn && !ops::renumber({"GOTO 1", "N1"}, 10, 10, "alle").dyn, "beregnede hopp");
+  want("mellomrom i programnavn", ops::spaces({"M98<DEL2A>L2"})[0], "M98<DEL2A>L2");
+
+  auto val = [](const std::string& s, char L, char op, double v, const char* ctl, bool calc = true) { auto r = ops::values(splitLines(s), L, op, v, calc, 0, 1 << 30, ctl); return join(r.lines) + std::to_string(r.n) + "/" + std::to_string(r.skip); };
+  want("Q i µm", val("G76 X22. Z-20. P974 Q1250 F1.5", 'Q', '*', 0.75, "fl"), "G76 X22. Z-20. P974 Q938 F1.5\n1/0");
+  want("Q i G70 er et N-nummer", val("G71 P10 Q20 U0.4 W0.1\nG74 Z-9. Q2000 F0.1", 'Q', '*', 0.5, "fl"), "G71 P10 Q20 U0.4 W0.1\nG74 Z-9. Q1000 F0.1\n1/1");
+  want("P i ms", val("G4 P125", 'P', '*', 0.5, "maz"), "G4 P63\n1/0");
+  want("S i hele tall", val("G97 S1234 M3", 'S', '*', 0.85, "maz"), "G97 S1049 M3\n1/0");
+  want("stigning", val("G1 X1. F100\nG84 Z-9. R2. F1.5\nX5. F1.5\nG80\nG1 X1. F100", 'F', '*', 0.9, "maz"), "G1 X1. F90\nG84 Z-9. R2. F1.5\nX5. F1.5\nG80\nG1 X1. F90\n2/2");
+  want("ELSE", val("IF [#1 EQ 1] THEN Z5. ELSE Z6.", 'Z', '+', 1, "maz"), "IF [#1 EQ 1] THEN Z6. ELSE Z7.\n2/0");
+}
+static std::string warns(const std::string& t, const std::string& ctl) {
+  Doc d; static long long ver = 1; d.id = 2; d.ver = ver++; d.lines = splitLines(t); d.ctl = ctl;
+  std::string s;
+  for (auto& p : analyze(d, {&d}).probs) s += std::to_string(p.line + 1) + " " + p.msg + "; ";
+  return s;
+}
+static void checks() {
+  auto has = [](const std::string& t, const char* ctl, const std::string& w, bool want = true) { const std::string s = warns(t, ctl); ok((s.find(w) != std::string::npos) == want, std::string(ctl) + " «" + t + "» " + (want ? "skal gi" : "skal ikke gi") + " «" + w + "»: " + s); };
+  has("O1\nG0 C90\nM30", "fl", "2 C90 mangler desimalpunkt"); has("O1\nG0 H90\nM30", "qt", "2 H90 mangler desimalpunkt"); has("O1\nG0 X10 Z5.\nM30", "ntx", "2 X10 mangler desimalpunkt");
+  has("O1\nG92 X24 Z-20. F1.5\nM30", "fl", "2 X24 mangler desimalpunkt"); has("O1\nG0 C90\nM30", "maz", "mangler desimalpunkt", false);
+  has("O1\nIF [#1 EQ 1] THEN #2=1 ELSE GOTO 5\nM30", "maz", "N5 finnes ikke");
+  has("O1\nM98 P30010\nM30", "fl", "O0010 er ikke åpnet"); has("O1\nM98 P30010\nM30", "fl", "O30010", false);
+  has("O1\nM98 <DEL>\nM30", "maz", "<DEL> er ikke åpnet"); has("O1\nM98 <DEL>\nM30", "maz", "mangler P", false);
+  // kall med navn kjøres
+  auto r = run(splitLines("O1\nG21 G90 G54 G0 X0. Z5.\nM98 <DEL>\nM98 <O2> L2\nG65 <DEL>\nG0 X5.\nM30\nO2\nG0 X20.\nM99\nO<DEL>\nG0 X10.\nM99"), "maz");
+  std::string s;
+  for (auto& q : r->m->steps) s += std::to_string(q.line + 1) + " ";
+  ok(fault(*r->m).empty() && s == "2 12 9 9 12 6 ", "kall med navn: " + s + fault(*r->m));
+  for (const char* t : {"TAPP M8 LH", "TAPP M8X1.25-LH", "FRES D10 L.H.", "BOR D8 VENSTRE", "VENSTREGJENGE M8", "LEFT HAND DRILL", "BOR D5 L.H"}) ok(leftHand(t), std::string("venstreskjærende: ") + t);
+  for (const char* t : {"BOR D8 SPIRAL.HSS", "FRES FULL.HM D10", "BOR D8 VENSTRE SIDE", "BOR LEFT SPINDLE", "FRES D10 ALH", "BOR LHSS", "SENTERBOR VENSTRE SPINDEL"}) ok(!leftHand(t), std::string("ikke venstreskjærende: ") + t);
+}
+
+int main(int argc, char** argv) {
+  const unsigned count = argc > 1 ? (unsigned)std::atoi(argv[1]) : 3000;
+  paths(argc > 2 ? (unsigned)std::atoi(argv[2]) : 1, count);
+  cases(); numbers(); checks();
+  std::printf("%d av %d like\n", n - bad, n);
+  return bad ? 1 : 0;
+}
