@@ -33,7 +33,7 @@ struct Document {
   int prog = -1;      // linjen der programmet som simuleres, starter. -1: det første i filen
   std::string progO;  // O-nummeret til det, så det finnes igjen når linjene over endres
   int64_t mtime = -1;
-  std::string vk() const { return nc::isMT(ctl) ? "m" : "d"; }
+  std::string vk() const { return nc::machineDef(ctl).mill ? "f" : nc::isMT(ctl) ? "m" : "d"; }
 };
 
 struct SimResult {

@@ -89,7 +89,7 @@ Analysis analyze(const Doc& doc, const std::vector<const Doc*>& docs, bool legac
   for (int i = 0; i < (int)ix.bl.size(); i++) {
     if (pr0(i)) continue;
     const Block& b = *ix.bl[i];
-    for (auto& e : b.errs) prob(i, "feil", e.msg, e.s, e.e);
+    for (auto& e : b.errs) prob(i, "feil", e.msg, md.osp ? -1 : e.s, md.osp ? -1 : e.e);  // på Okuma gjelder stedet den oversatte linjen
     if (b.empty && b.cm.empty()) continue;
     auto w = [&](char L) { return b.word(L); };
     const Prog* pr = progOf(ix, i);
