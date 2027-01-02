@@ -270,8 +270,9 @@ bool readMachineFile(const std::string& file, const std::string& text, MachineFi
   if (!j->is_object()) { err = tr("filen skal begynne med { og slutte med }"); return false; }
   auto word = [&](const char* k, std::string& v) { if (!j->contains(k)) return true; if (!(*j)[k].is_string()) { err = std::string(k) + ": " + tr("skal være en tekst i anførselstegn"); return false; } v = (*j)[k]; return true; };
   out.id = lower(file.substr(0, file.rfind('.')));
+  if (!validMachineId(out.id)) out.id = machineIdFrom(out.id);  // «Min maskin.json» uten id
   if (!word("id", out.id) || !word("based_on", out.based)) return false;
-  if (!validMachineId(out.id)) { err = "id «" + out.id + tr("»: bruk bare små bokstaver a–z, tall, - og _, i id eller i filnavnet"); return false; }
+  if (!validMachineId(out.id)) { err = "id «" + out.id + tr("»: bruk bare små bokstaver a–z, tall, - og _"); return false; }
   if (j->contains("format") && (!(*j)["format"].is_number_integer() || (*j)["format"] != 1)) { err = tr("format: filen er laget for en nyere versjon av ChipHappens"); return false; }
   j->erase("id"); j->erase("based_on"); j->erase("format");
   out.json = j;

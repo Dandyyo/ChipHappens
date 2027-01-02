@@ -231,6 +231,7 @@ nc::Doc App::engineDoc(const Document& d) const {
   }
   return e;
 }
+// Mangler filen til maskinen, beholdes navnet, og programmet regnes som Fanuc dreiebenk til filen er på plass igjen
 void App::setCtl(Document* d, const std::string& c) { d->ctl = normCtl(c); }
 // Linjeslutten i en tekst. Har teksten ingen (en tom fil, eller bare én linje), gjelder standarden
 static std::string eolOf(const std::string& text, const std::string& std_) {

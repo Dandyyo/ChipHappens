@@ -345,7 +345,7 @@ void Machine::emit(int t, const std::vector<Pt>& list, bool ref, int ln) {
   s.T = m.T; s.F = t == 4 && !tap && !isNil(m.E) && !opt.legacyTime ? m.E : m.F; s.S = m.S; s.len = len; s.dt = dt; s.ref = ref;
   s.w = m.wp ? "54.1P" + std::to_string(m.wp) : std::to_string(m.wcs);
   s.B = abc[1]; s.C = ang();
-  if (mt) s.hasV = vec(eA, s.v);
+  if (mt || (md->mill && !opt.legacyTime && rot && rot->twp && rot->al)) s.hasV = vec(eA, s.v);  // på fres: langs Z, også i et dreid plan (G68.2)
   if (md->mill && !opt.legacyTime && !s.hasV) { s.v = {0, 0, 1}; s.hasV = true; }
   if (s.hasV && !(rot && rot->twp && rot->al)) {
     double b1 = tilt(), b0 = b1;

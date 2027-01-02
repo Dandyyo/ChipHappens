@@ -81,6 +81,7 @@ struct MachineError { std::string file, msg; };
 // Leser standardmaskinene og brukerens filer på nytt. En fil med feil tas ikke med, og grunnen står i svaret
 std::vector<MachineError> loadMachines(const std::vector<MachineText>& own);
 const std::vector<MachineText>& standardMachines();  // filene som er bygget inn
+const MachineDef* standardDef(const std::string& id);  // slik den følger med, også når brukeren har en egen med samme id
 bool knownMachine(const std::string& id);
 // Ukjent navn gir Fanuc dreiebenk. «mill» er en enkel fres som bare testene mot JavaScript bruker
 const MachineDef& machineDef(const std::string& id);

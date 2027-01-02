@@ -16,7 +16,7 @@
 namespace nc {
 
 namespace {
-struct List { std::vector<MachineDef> v; int gen = 0; };
+struct List { std::vector<MachineDef> v, std_; int gen = 0; };
 std::mutex mu;
 std::vector<std::unique_ptr<List>> all;  // også de gamle: pekere til en MachineDef skal alltid være gyldige
 std::atomic<const List*> now{nullptr};
@@ -66,6 +66,7 @@ std::unique_ptr<List> build(const std::vector<MachineText>& own, std::vector<Mac
   for (auto& s : src) make(*s);
   for (auto& s : src) {
     if (s->state != 2) continue;
+    if (!s->own) l->std_.push_back(s->d);
     Src* w = byId[s->f.id];
     if (w != s.get() && w->state == 2) continue;  // erstattet av brukerens egen. Har den feil, brukes standardmaskinen
     l->v.push_back(s->d);
@@ -101,6 +102,7 @@ std::vector<MachineError> loadMachines(const std::vector<MachineText>& own) {
 }
 const std::vector<MachineDef>& machines() { return cur().v; }
 int machinesGen() { return cur().gen; }
+const MachineDef* standardDef(const std::string& id) { for (auto& m : cur().std_) if (m.id == id) return &m; return nullptr; }
 bool knownMachine(const std::string& id) { for (auto& m : machines()) if (m.id == id) return true; return false; }
 const MachineDef& machineDef(const std::string& id) {
   for (auto& m : machines()) if (m.id == id) return m;

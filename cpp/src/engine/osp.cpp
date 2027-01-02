@@ -156,7 +156,7 @@ struct Trans {
         if (x.name == "CALL") { const bool d = x.val.size() > 1 && std::all_of(x.val.begin() + 1, x.val.end(), isDig); arg = d ? "M98 P" + x.val.substr(1) : "M98 <" + x.val + ">"; }
         else if (x.name == "MODIN" || x.name == "MODOUT") note("MODIN", tr("Okuma MODIN (underprogram etter hver bevegelse) er ikke med i simuleringen."));
       } else if (x.name == "G") { std::string g = x.val; while (g.size() > 1 && g[0] == '0') g.erase(0, 1); G.push_back(g); }
-      else if (x.name == "M") M.push_back(number(x.val) ? (int)parseNum(x.val) : 0);
+      else if (x.name == "M") { if (number(x.val)) M.push_back((int)parseNum(x.val)); }
       else if (x.name == "N") arg += x.val;  // konturen i G85 NLAP1
       else if (x.name == "T") T = x.val;
       else if (!x.name.empty()) W[x.name[0]] = x.val;
@@ -190,8 +190,9 @@ struct Trans {
     const int n = (int)parseNum(h->second);
     return n < 1 ? "" : n <= 6 ? "G" + std::to_string(53 + n) : "G54.1 P" + std::to_string(n - 6);
   }
+  // Lengder og vinkler skrives med desimalpunkt, så innstillingen «X100 = 0,100 mm» ikke gjelder. Okuma regner vanligvis X500 som 500 mm
   void tail(std::string& o, std::map<char, std::string>& W, const std::vector<int>& M, const std::string& order) {
-    for (char k : order) { auto i = W.find(k); if (i != W.end()) put(o, std::string(1, k) + i->second); }
+    for (char k : order) { auto i = W.find(k); if (i != W.end()) put(o, std::string(1, k) + (std::string("XYZUVWABCIJKRQ").find(k) != std::string::npos ? full(i->second) : i->second)); }
     for (int m : M) if (m != 98 && m != 99 && m != 96 && m != 97 && m != 198) put(o, "M" + std::to_string(m));  // M98 og M99 er trykket på bakdokken, ikke underprogram
   }
 
@@ -273,7 +274,7 @@ struct Trans {
       std::string f = has('F') ? W['F'] : "";
       if (has('J') && number(f) && number(W['J']) && parseNum(W['J']) > 0) f = dec(parseNum(f) / parseNum(W['J']));
       if (has('A')) note("71A", tr("Okuma G71 med A (konisk gjenge) vises som sylindrisk. Bruk I."));
-      put(o, "G76 X" + W['X'] + " Z" + W['Z'] + " K" + half(W['H']) + " D" + (has('D') ? half(W['D']) : half(half(half(W['H'])))) + (has('I') ? " R" + full(W['I']) : "") + (f.empty() ? "" : " F" + full(f)));
+      put(o, "G76 X" + full(W['X']) + " Z" + full(W['Z']) + " K" + half(W['H']) + " D" + (has('D') ? half(W['D']) : half(half(half(W['H'])))) + (has('I') ? " R" + full(W['I']) : "") + (f.empty() ? "" : " F" + full(f)));
       std::map<char, std::string> e; std::vector<int> m2; for (int m : M) if ((m < 32 || m > 34) && (m < 73 || m > 75)) m2.push_back(m);  // måten det mates inn på
       tail(o, e, m2, "");
       return o;
@@ -283,7 +284,7 @@ struct Trans {
     if (has('W')) { note("W", tr("Okuma: W-aksen (andre spindel) er ikke med i simuleringen.")); W.erase('W'); }
     W.erase('U'); W.erase('D'); W.erase('E'); W.erase('J');
     if (!(turrets && W.size() == 1 && G.empty() && M.empty())) W.erase('P');
-    if (inc) for (auto [a, b] : std::initializer_list<std::pair<char, char>>{{'X', 'U'}, {'Z', 'W'}, {'Y', 'V'}, {'C', 'H'}}) if (has(a)) { W[b] = W[a]; W.erase(a); }
+    if (inc) for (auto [a, b] : std::initializer_list<std::pair<char, char>>{{'X', 'U'}, {'Z', 'W'}, {'Y', 'V'}, {'C', 'H'}}) if (has(a)) { W[b] = full(W[a]); W.erase(a); }
     if (!inc) W.erase('H');
     tail(o, W, M, "XUYVZWCHBIKRSFP");
     if (!corner.empty()) { const size_t m = o.find(" M"); o.insert(m == std::string::npos ? o.size() : m, " " + corner); }
@@ -336,7 +337,7 @@ int ospLooks(const std::vector<std::string>& lines) {
     if (lone("RTS") || word("CALL O")) k += 2;
     if (const size_t e = word("NLAP")) { (void)e; k += 2; la += 2; }
     if ((lone("G85") || lone("G87")) && c.find(" N") != std::string::npos && c.find(" N") > c.find("G8")) { k += 2; la += 2; }
-    if (lone("G15") && word("H") ) { k += 2; mi++; }
+    if (lone("G15") && word("H") && !lone("G43")) { k += 2; mi++; }
     if (lone("G56") && word("H") && k) mi++;
     if (const size_t e = word("VC"); e && isDig(c[e]) && c.find('=') != std::string::npos) k += 2;
     if (c[1] == '$' && c.find(".MIN%") != std::string::npos) k += 2;

@@ -163,14 +163,14 @@ def gui(skript, win=False):
 
 enkle = {  # navn: hva den viser. Regnet for hånd, uten filer
     'nytt': (), 'skjaredata': (), 'maal': (), 'kjoks': (), 'skjaervinkel': (), 'holdere': (), 'g40': (), 'styring': (), 'belastning': (), 'stikk': (),
-    'fortegn': (), 'innstillinger': (), 'maskiner': (), 'engelsk': (), 'omforming': (), 'tolking': (), 'historikk': (f'{UT}/historikk',),
+    'fortegn': (), 'innstillinger': (), 'maskiner': (), 'maskinfiler': (f'{UT}/maskinfiler',), 'okuma': (), 'fresemaskin': (), 'engelsk': (), 'omforming': (), 'tolking': (), 'historikk': (f'{UT}/historikk',),
     'emneform': (), 'straaler': (), 'verktoytekst': (), 'textops': (), 'syklus': (),
 }
 
 
 def alle():
     T = [('motor', 'motor', motor), ('motor', 'motor-privat', motor_privat), ('motor', 'grensesjekker', grense)]
-    for fil, m, v in (('eksempel-integrex.eia', 'maz', 208), ('eksempel-ntx.nc', 'ntx', 92), ('eksempel-quickturn.nc', 'qt', 195), ('eksempel-aksel.nc', 'fl', 61)):
+    for fil, m, v in (('eksempel-integrex.eia', 'maz', 208), ('eksempel-ntx.nc', 'ntx', 92), ('eksempel-quickturn.nc', 'qt', 195), ('eksempel-aksel.nc', 'fl', 61), ('eksempel-okuma.min', 'okuma-lb', 79), ('eksempel-fres.nc', 'fanuc-mill', 143)):
         T.append(('emne', 'eksempel-' + m, eksempel(fil, m, v)))
     T.append(('emne', 'avspilling', avspilling))
     T += [('regn', n, enkel(n, *a)) for n, a in enkle.items()]
